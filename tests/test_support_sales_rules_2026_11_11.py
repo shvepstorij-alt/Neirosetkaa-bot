@@ -1152,7 +1152,7 @@ class Owner17NovTests(unittest.TestCase):
         from support_agent.faq import load_faq
         topics = {t['id']: t['answer'] for t in load_faq()['topics']}
         self.assertIn('App Store / iCloud', topics['off_catalog_app'])
-        self.assertIn('Kimi', next(a for a in topics.values() if 'восстановить заблокированный аккаунт Claude' in a))
+        self.assertIn('Kimi', next(a for a in topics.values() if 'вряд ли восстановит заблокированный аккаунт' in a))
 
 
 class PlaybookTests(unittest.TestCase):

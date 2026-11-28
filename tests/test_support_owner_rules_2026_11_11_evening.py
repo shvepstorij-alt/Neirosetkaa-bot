@@ -38,7 +38,8 @@ class PlainTopicTests(unittest.TestCase):
         self.assertIn('Медиаматериалы и покупки', usable_answer('app_download'))
         self.assertIn('баланс', usable_answer('app_download'))
         self.assertIn('uptodown', usable_answer('app_download'))
-        self.assertIn('не получится', usable_answer('claude_account_blocked'))
+        # Owner 29.11.2026: «вряд ли восстановит» + new account or another service.
+        self.assertIn('вряд ли восстановит', usable_answer('claude_account_blocked'))
 
 
 class OutlookTests(unittest.TestCase):

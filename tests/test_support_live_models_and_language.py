@@ -112,7 +112,8 @@ class ServiceRules12_11Tests(unittest.TestCase):
         from support_agent.faq import collect_fields
         from support_agent.payment_guide import render
         nav = {'bot_navigation': {'status': 'available', 'username': 'neirosetkaa_bot', 'catalog_webapp': True}}
-        self.assertIn('OpenRouter', usable_answer('deepseek_topup'))
+        # Owner 29.11.2026: DeepSeek и другие API — через «Другой сервис», почта, пароль и ссылка на сервис.
+        self.assertIn('Другой сервис', usable_answer('deepseek_topup'))
         self.assertIn('в долларах', usable_answer('linkpay_currency'))
         self.assertIn('почту и пароль', usable_answer('linkpay_no_vpn'))  # owner 26.11.2026: другой VPN или почта и пароль
         self.assertIn('тот же аккаунт', usable_answer('renewal_same_account'))

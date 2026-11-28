@@ -716,8 +716,10 @@ class Bench15Fixes(unittest.TestCase):
     def test_unknown_service_gets_other_service(self):
         from support_agent.payment_guide import render
         guide = render('', '', '', {'bot_navigation': {'status': 'available', 'username': 'neirosetkaa_bot', 'catalog_webapp': True}})
-        out = hard_routes.apply({'reply': guide, 'handoff': False, 'evidence': {}}, {'burst': 'нетфликс можете оплатить?', 'tariffs': []})
+        out = hard_routes.apply({'reply': guide, 'handoff': False, 'evidence': {}}, {'burst': 'дуолинго можете оплатить?', 'tariffs': []})
         self.assertIn('Другой сервис', out['reply'])
+        gift = hard_routes.apply({'reply': guide, 'handoff': False, 'evidence': {}}, {'burst': 'нетфликс можете оплатить?', 'tariffs': []})
+        self.assertIn('Гифт-карты', gift['reply'])
         same = hard_routes.apply({'reply': guide, 'handoff': False, 'evidence': {}}, {'burst': 'как оплатить подписку?', 'tariffs': []})
         self.assertEqual(same['reply'], guide)
 
