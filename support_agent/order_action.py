@@ -83,7 +83,7 @@ async def decide(service, job, number, context=None, source='text'):
                        note + '. Pro: запрошен токен файлом.', number, row, 'manual', owner_alert=True)
     if activation == 'pending_window':
         burst = str((context or {}).get('burst') or '')
-        if re.search(r'(?i)не\s+(?:открыва|работа|получа|актив|загружа|грузит)|ошибк|завис|бел\w+\s+экран', burst):
+        if re.search(r'(?i)не\s+(?:открыва|работа|получа|актив|загружа|грузит|понял|поняла|понятно)|как\s+активир|ошибк|завис|бел\w+\s+экран', burst):
             # Owner 28.11.2026: the button is still valid but does not work for the client → the owner's fix, not «press it».
             try:
                 from .turn_understanding import _faq_answer

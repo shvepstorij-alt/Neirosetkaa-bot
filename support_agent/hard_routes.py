@@ -411,7 +411,7 @@ def _wrong_plan_act(answer, burst, context):
 # --- 14. «я оплатила Zoom» without the bot's notice → the order number first (owner 21.11.2026, round 5) --------
 # live 6: «хочется оплаченный текущий профиль» is a wish, not a payment — only the client's own «оплатил(а)/купил(а)».
 _PAID_FREE = re.compile(r'(?i)(?:^|[\s,.!])(?:я\s+)?(?:уже\s+)?(?:оплатил|оплатила|оплатили|купил|купила|купили)\b(?!\s*\?)')
-_NOT_YET = re.compile(r'(?i)\bесли\b|\bкак\b[^\n]{0,20}оплат|можно\s+(?:ли\s+)?оплат|хочу\s+оплат|хочется|чтобы\s+оплат|не\s+(?:могу|получа\w*|вышло)\s+оплат|ещё\s+не|еще\s+не')
+_NOT_YET = re.compile(r'(?i)\bесли\b|\bкак\b[^\n]{0,20}оплат|можно\s+(?:ли\s+)?оплат|хоч\w*|хотим|хотел\w*|планиру\w*|ps\s?5|playstation|xbox|консол|хочется|чтобы\s+оплат|не\s+(?:могу|получа\w*|вышло)\s+оплат|ещё\s+не|еще\s+не')
 ORDER_FIRST = 'Подскажите, пожалуйста, номер заказа из бота — проверю и подскажу следующий шаг.'
 
 
@@ -804,8 +804,13 @@ def _unknown_names(burst):
     return [w for w in words if not _COMMON.match(w.strip('.-'))]
 
 
+_GIFT_BRANDS = re.compile(r'(?i)netflix|нетфликс|google\s*play|гугл\s*плей|amazon|амазон|twitch|тв[иі]ч|steam|стим|roblox|роблокс|battle\.?net|riot|xbox|playstation|psn|nintendo|нинтендо|гифт|gift')
+
+
 def _offcat_detect(burst, context, answer):
     reply = str(answer.get('reply') or '')
+    if _GENERIC_GUIDE.search(reply) and _GIFT_BRANDS.search(burst) and len(burst) < 160:
+        return True
     return (bool(_GENERIC_GUIDE.search(reply)) and bool(_PAY_ASK.search(burst)) and len(burst) < 160
             and bool(_unknown_names(burst)))
 
@@ -813,7 +818,9 @@ def _offcat_detect(burst, context, answer):
 def _offcat_act(answer, burst, context):
     evidence = dict(answer.get('evidence') or {})
     evidence.update(owner_text_used=True, hard_route_auto=True)
-    return dict(answer, reply=_faq('off_catalog') or answer.get('reply'), handoff=False, evidence=evidence)
+    # Night 27.11: Netflix, Steam, Google Play… are sold as gift cards in the shop — not «Другой сервис».
+    topic = 'games_consoles' if _GIFT_BRANDS.search(burst) else 'off_catalog'
+    return dict(answer, reply=_faq(topic) or _faq('off_catalog') or answer.get('reply'), handoff=False, evidence=evidence)
 
 
 # --- 0. a link to a service that is not in the catalogue → steps to «Другой сервис» (owner 26.11.2026) ----------

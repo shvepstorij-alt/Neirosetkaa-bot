@@ -637,7 +637,7 @@ def build_cases(catalog):
         'role': 'client', 'text': 'как оплатить клод макс 20',
         'payment_asked': True,
         'expect': {'hold': False, 'service': 'claude',
-                   'need': ['почт', 'иностранной карты', 'согласн'],
+                   'need': ['почт', 'App Store', 'согласн'],
                    'forbid': ['Organization', 'Активировать Claude', 'sessionKey', '2-5', 'Я оплатил', 'почту и пароль']}},
     ])
     add('pay-claude-pro-auto', [{

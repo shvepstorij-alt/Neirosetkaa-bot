@@ -1696,9 +1696,11 @@ class Service:
         if owner_open_step(context) and not _paid.parse(context.get('burst')) and not self._step_question(context, images):
             # Owner 21.11.2026: Alexander is doing his own step — the client gets a short honest ack
             # (may be auto-sent), and the owner is alerted. Hard rules (anger, «вы бот?») still apply.
-            ack=tidy(self._owner_step_ack(context, images), context)
-            await self.maybe_owner_alert(job, ack)
-            return ack
+            ack=self._owner_step_ack(context, images)
+            if ack is not None:
+                ack=tidy(ack, context)
+                await self.maybe_owner_alert(job, ack)
+                return ack
         if not images:
             # Owner 21.11.2026: quick answers see the chat — mid-step «спасибо, пошла искать» is not a closing.
             from .owner_scenarios import quick_reply
@@ -1750,8 +1752,9 @@ class Service:
                  if str(o.get('order') or '').lstrip('#')==seen]
             # Owner 25.11.2026: the client's own fresh paid order with no activation yet → act on it (repeat activation),
             # even when the number is not in this message — «ChatGPT» after «проверка не проходит».
+            problem_now=re.search(r'(?i)не\s+(?:актив|работа|пришл|появ|получа|открыва|прош|понял|поняла)|кнопк|ошибк|активир|провер',burst_now)
             actionable=bool(own and own[0].get('paid') and own[0].get('state_code') in ('not_checked','fulfilled_recorded','pending_window')
-                            and _ORDER_TOPIC.search(burst_now+' '+recent_client))
+                            and problem_now)
             if seen and not actionable and not ((seen in re.sub(r'\D',' ',burst_now).split() or images) and _ORDER_TOPIC.search(burst_now+' '+str(images and 'заказ' or ''))):
                 seen=''
             if seen:
@@ -1852,6 +1855,12 @@ class Service:
         """Owner 21.11.2026: the client answered Alexander's hands-on step (code, password, screenshot, data)."""
         from .turn_understanding import _STATUS_PING
         burst=str((context or {}).get('burst') or '')
+        # Night 24–27.11: «на почте ничего нет», «не получается», «думаю» is not data for Alexander's step —
+        # the model answers with one concrete action (Spam folder, screenshot) instead of «Хорошо, Александр продолжит».
+        if not images and len(burst)<=200 and re.search(
+                r'(?i)ничего\s+(?:нет|не\s+приш)|не\s+(?:приш\w*|приход\w*|получа\w*|получил\w*|выходит|работа\w*|могу|вижу|нахожу|открыва\w*)|'
+                r'\bдума\w*|подума\w*|не\s+знаю|страшно|сомнева', burst):
+            return None
         if re.search(r'(?i)есть\s+подписк|подписк\w*\s+(?:появил|есть|активн|работа)|вс[её]\s+(?:получилось|работает|ок|готово)|'
                      r'получилось|заработал\w*|появил\w*\s+(?:подписк|plus|плюс|pro)|👌|спасибо,?\s+всё',burst) \
                 and not re.search(r'(?i)не\s+(?:получилось|работает|появил)',burst):
