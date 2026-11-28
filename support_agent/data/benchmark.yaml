@@ -919,7 +919,7 @@ cases:
   forbid: ["будет на связи"]
 - id: exam-a-deepseek-topup
   client: "можно пополнить апи дипсика?"
-  need: ["openrouter"]
+  need: ["другой сервис"]
   forbid: ["нельзя"]
 - id: exam-a-linkpay-currency
   client: "ссылка на оплату в евро открывается, так норм?"

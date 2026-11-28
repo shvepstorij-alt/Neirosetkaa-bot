@@ -7,13 +7,13 @@
 services:
   - id: chatgpt
     name: ChatGPT
-    aliases: [chatgpt, chat gpt, gpt, чат гпт, чатгпт, чатжпт, гпт, жпт, чате гпт, чата гпт, гпшка, гптшка, гпт-шка, гптэшка, джипити, чатджипити, чат джипити, чатгптшка, чатик]
+    aliases: [chatgpt, chat gpt, gpt, чат гпт, чатгпт, чатжпт, гпт, жпт, чате гпт, чата гпт, гпшка, гптшка, гпт-шка, гптэшка, джипити, чатджипити, чат джипити, чатгптшка, чатик, чат джпт, чатджпт, джпт, гпт плюс, gpt plus, чатгпт плюс, openai, опенаи]
   - id: claude
     name: Claude
-    aliases: [claude, клод, клода, клоде, клоду]
+    aliases: [claude, клод, клода, клоде, клоду, клауд, клоуд, клодик, claude ai]
   - id: grok
     name: SuperGrok
-    aliases: [grok, грок, супергрок, super grok, supergrok]
+    aliases: [grok, грок, супергрок, super grok, supergrok, грока, гроке, grok bot, грок бот]
   - id: perplexity
     name: Perplexity
     aliases: [perplexity, перплексити, перплекс]
@@ -22,10 +22,10 @@ services:
     aliases: [cursor, курсор, курсора, курсоре]
   - id: lovable
     name: Lovable
-    aliases: [lovable, ловабл, лавабл]
+    aliases: [lovable, ловабл, лавабл, лавбл]
   - id: midjourney
     name: Midjourney
-    aliases: [midjourney, миджорни, миджерни, мидджорни, мидджерни, миджорней, миджа, мидж, midj]
+    aliases: [midjourney, миджорни, миджерни, мидджорни, мидджерни, миджорней, миджа, мидж, midj, мж, миджорн]
   - id: canva
     name: Canva
     aliases: [canva, канва, канве, канву]
@@ -40,7 +40,7 @@ services:
     aliases: [heygen, хейген, хейджен]
   - id: elevenlabs
     name: ElevenLabs
-    aliases: [elevenlabs, eleven labs, элевенлабс, илевенлабс, элевен]
+    aliases: [elevenlabs, eleven labs, элевенлабс, илевенлабс, элевен, 11labs, елевен]
   - id: suno
     name: Suno
     aliases: [suno, суно]
@@ -55,22 +55,22 @@ services:
     aliases: [zoom, зум, зума, зуме, зуму]
   - id: spotify
     name: Spotify
-    aliases: [spotify, спотифай, спотик]
+    aliases: [spotify, спотифай, спотик, спотифи]
   - id: capcut
     name: CapCut
-    aliases: [capcut, cap cut, капкат, капкут]
+    aliases: [capcut, cap cut, капкат, капкут, кап кат, капкута]
   - id: freepik
     name: Freepik
-    aliases: [freepik, фрипик]
+    aliases: [freepik, фрипик, magnific, магнифик]
   - id: genspark
     name: Genspark
     aliases: [genspark, генспарк, дженспарк]
   - id: github
     name: GitHub
-    aliases: [github, git hub, гитхаб, гитхабе]
+    aliases: [github, git hub, гитхаб, гитхабе, copilot, копилот, github copilot]
   - id: higgsfield
     name: Higgsfield
-    aliases: [higgsfield, higgsfield ai, хиггсфилд, хигсфилд]
+    aliases: [higgsfield, higgsfield ai, хиггсфилд, хигсфилд, хиггс, хигс]
   - id: kimi
     name: Kimi
     aliases: [kimi, кими]
@@ -94,19 +94,19 @@ services:
     aliases: [telegram premium, тг прем, тг премиум, телеграм премиум]
   - id: youtube
     name: YouTube
-    aliases: [youtube, you tube, ютуб, ютуба, ютубе]
+    aliases: [youtube, you tube, ютуб, ютуба, ютубе, ютьюб, ютюб]
   - id: zai
     name: Z.ai
-    aliases: [z.ai, zai, зи ай]
+    aliases: [z.ai, zai, зи ай, glm, зет ай, z ai]
   - id: codex
     name: Codex
     aliases: [codex, кодекс]
   - id: gemini
     name: Gemini
-    aliases: [gemini, гемини, джемини]
+    aliases: [gemini, гемини, джемини, гемени, джемени, google one, гугл ван]
   - id: notion
     name: Notion
-    aliases: [notion, ноушен, ноушн]
+    aliases: [notion, ноушен, ноушн, нотион]
   - id: motion
     name: Motion
     aliases: [motion, моушен, моушн]
