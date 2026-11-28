@@ -17145,8 +17145,21 @@ async def setup_webhook_server():
                 await bot.send_message(ADMIN_ID, text)
             except Exception as _e_sr:
                 logging.warning(f"support resend notify: {_e_sr}")
+        async def _sr_resend(_oid_sr):
+            # Помощник сам не меняет код заказа: если код «мёртв», решает Александр.
+            if str(_oid_sr or "").strip():
+                try:
+                    _pk_sr = ""
+                    _pool_sr = await get_pool()
+                    async with _pool_sr.acquire() as _c_sr:
+                        _pk_sr = await _c_sr.fetchval("SELECT pack FROM fk_orders WHERE order_id=$1", str(_oid_sr).strip())
+                    if str(_pk_sr or "").startswith("shop:chatgpt"):
+                        return await gpt_resend_activation(_oid_sr, new_code_if_dead=False)
+                except Exception as _e_srp:
+                    logging.warning(f"support resend pack {_oid_sr}: {_e_srp}")
+            return await gpt_resend_activation(_oid_sr)
         app.router.add_post('/api/support/resend_activation', make_support_resend_handler(
-            fetch=_sr_fetch_facts, claim=activation_cooldown, resend=gpt_resend_activation, notify=_sr_notify))
+            fetch=_sr_fetch_facts, claim=activation_cooldown, resend=_sr_resend, notify=_sr_notify))
     except Exception as _e_srr:
         logging.error(f"маршрут повторной активации не подключён: {_e_srr}")
     app.router.add_post("/api/cabinet", api_cabinet_handler)
@@ -18111,7 +18124,7 @@ async def _gpt_prefer_ph(user_id: int, order_id: str, code: str, plan_key: str,
     return _new, _note
 
 
-async def gpt_resend_activation(order_id: str) -> tuple:
+async def gpt_resend_activation(order_id: str, new_code_if_dead: bool = True) -> tuple:
     """Повторно шлёт клиенту кнопку активации ChatGPT по заказу.
 
     Та же логика, что у кнопки «Отправить кнопку активации ещё раз» в
@@ -18190,6 +18203,68 @@ async def gpt_resend_activation(order_id: str) -> tuple:
                                "повторная выдача не нужна.")
         except Exception as _e_ad:
             logging.warning(f"gpt_resend already_done: {_e_ad}")
+    # 29.11.2026: клиент получал повторную кнопку и видел ТУ ЖЕ ошибку.
+    # Причина: повтор переиспользует код заказа, а код мог быть «мёртвым» для
+    # автоматики — у aichongz заказ по нему провалился (метка final) или код
+    # помечен сайтом как использованный/недействительный. Каждая новая кнопка
+    # с таким кодом снова заканчивалась «Автоматически не получилось».
+    # Теперь: идёт заказ на сайте — кнопку не шлём; код мёртв — при выдаче
+    # Александром берём НОВЫЙ код (старый помечаем, в пул он не вернётся),
+    # а автоматический повтор от помощника передаёт решение Александру.
+    _dead_why = ""
+    if _own:
+        _code_chk = str(_pend.get("code") or "").strip().upper()
+        try:
+            _a9m_rs = await _a9_mark_get(_code_chk)
+        except Exception as _e_a9rs:
+            logging.warning(f"gpt_resend a9 mark {_code_chk}: {_e_a9rs}")
+            _a9m_rs = {"_unreadable": True}
+        if _a9m_rs.get("_unreadable"):
+            return False, (f"Не смог прочитать состояние кода <code>{_code_chk}</code> на aichongz — "
+                           f"код не меняю. Проверь: <code>/gpt_why {_code_chk}</code>")
+        if _a9m_rs.get("final"):
+            _dead_why = "aichongz: прошлый заказ по коду провалился, сайт код не освободил"
+        elif _a9m_rs.get("watch") or _a9m_rs.get("rv"):
+            return False, (f"По коду <code>{_code_chk}</code> на aichongz уже идёт заказ "
+                           f"({'ручная проверка у продавца' if _a9m_rs.get('rv') else 'бот следит'}). "
+                           f"Новая кнопка дала бы клиенту ту же ошибку — дождись результата: "
+                           f"<code>/gpt_why {_code_chk}</code>")
+        if not _dead_why:
+            try:
+                _pool_rs = await get_pool()
+                async with _pool_rs.acquire() as _c_rs:
+                    _st_rs = await _c_rs.fetchval(
+                        "SELECT COALESCE(check_status,'') FROM gpt_codes WHERE UPPER(code)=$1", _code_chk)
+                if str(_st_rs or "").lower() in ("used", "invalid"):
+                    _dead_why = f"код помечен сверкой как «{_st_rs}»"
+            except Exception as _e_strs:
+                logging.warning(f"gpt_resend code status {_code_chk}: {_e_strs}")
+        if _dead_why:
+            if not new_code_if_dead:
+                return False, (f"Код заказа <code>{_code_chk}</code> не годится для повтора ({_dead_why}): "
+                               f"новая кнопка дала бы клиенту ту же ошибку. Выдай повтор из карточки заказа "
+                               f"(возьму новый код) или активируй вручную: <code>/gpt_why {_code_chk}</code>")
+            _old_dead = _code_chk
+            _code_new, _prov_new = await _gpt_pick_code(_plan_key)
+            if not _code_new:
+                return False, (f"Код заказа не годится для повтора ({_dead_why}), а свободных кодов "
+                               f"ChatGPT ({_plan_key}) нет — активируй вручную.")
+            try:
+                await _a9_flag_code(_pend["code"], "error",
+                                    f"снят с заказа {_oid} при повторной выдаче: {_dead_why}")
+            except Exception as _e_fl:
+                logging.warning(f"gpt_resend flag old {_old_dead}: {_e_fl}")
+            if _a9m_rs:
+                # Метка старого кода с этим заказом иначе заблокирует активацию
+                # нового кода (проверка «по заказу идёт другой код», п. 1г).
+                try:
+                    _a9m_rs["oid"] = f"swapped:{_oid}"
+                    _a9m_rs["swapped_to"] = str(_code_new)
+                    await _a9_mark_set(_old_dead, _a9m_rs)
+                except Exception as _e_mk2:
+                    logging.warning(f"gpt_resend a9 mark move {_old_dead}: {_e_mk2}")
+            _own = False
+            _pend = None
     _route_note = ""
     if _own:
         _code = _pend["code"]
@@ -18210,6 +18285,11 @@ async def gpt_resend_activation(order_id: str) -> tuple:
                     logging.warning(f"gpt_resend release lock: {_e_rga}")
             if _c2 != _code:
                 _code, _reused = _c2, False
+    elif _dead_why:
+        _code, _prov = _code_new, _prov_new
+        _reused = False
+        _route_note = (f"♻️ Прежний код <code>{_old_dead}</code> снят с заказа ({_dead_why}) и помечен — "
+                       f"выдан новый.")
     else:
         _code, _prov = await _gpt_pick_code(_plan_key)
         _reused = False
