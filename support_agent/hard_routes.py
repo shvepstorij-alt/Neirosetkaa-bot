@@ -541,6 +541,9 @@ def _price_detect(burst, context, answer):
         return False
     if _TROUBLE.search(burst):
         return False  # live 6 (#D-60): «оформила Go, но не отражается» is a problem, not a purchase
+    from .turn_understanding import install_only
+    if install_only(burst):
+        return False  # 30.11.2026: «Хочу скачать чат джипити» — how to install the app, not the price list
     priced = bool(_PRICE_Q.search(burst))
     buying = bool(_BUY_Q.search(burst)) and '₽' not in reply  # «мидджорни хочу купить» gets the prices too
     if not (priced or buying):

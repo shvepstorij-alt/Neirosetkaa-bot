@@ -961,7 +961,21 @@ def _situation(value):
 
 
 def validate(understanding, context):
-    return _situation_consistent(_validate(understanding, context), context)
+    validated = _situation_consistent(_validate(understanding, context), context)
+    burst = str((context or {}).get('burst') or '')
+    if (isinstance(validated, dict) and install_only(burst)
+            and validated.get('owner_topic') in ('none', 'unknown_answer', 'tech_setup', '', None)
+            and any(re.search('(?i)' + row[1], burst) for row in _APPS)):
+        # 30.11.2026: «Хочу скачать чат джипити» — the app question gets the owner's install answer even if the model missed it.
+        validated['owner_topic'] = 'app_download'
+        validated['payment_asked'] = False
+    elif (isinstance(validated, dict) and 'на какое устройство нужно приложение' in str((context or {}).get('answers_to') or '')
+            and len(burst) <= 60 and re.search('(?i)' + _IPHONE + '|' + _ANDROID + '|' + _DESKTOP, burst)
+            and validated.get('owner_topic') in ('none', 'unknown_answer', 'tech_setup', '', None)):
+        # «Айфон» after our device question continues the app answer, not a new topic.
+        validated['owner_topic'] = 'app_download'
+        validated['payment_asked'] = False
+    return validated
 
 
 _QUESTION = re.compile(r'(?i)\?|\b(?:как|какой|какая|какие|сколько|можно|почему|зачем|где|когда|куда|что\s+делать|подскажите|подскажи|помогите|помоги|поможете|имеется\s+ли|есть\s+ли|нужно\s+ли)\b')
@@ -2099,6 +2113,8 @@ def package(understanding, context, db=None, chat=None):
             validated['tariff'] = named_plan[0]
             validated['tariff_id'] = named_plan[0].get('id') or ''
             kind = kind_for(validated.get('service_id') or '', named_plan[0].get('plan') or '', context.get('tariffs') or [])
+    if install_only(context.get('burst')):
+        validated['payment_asked'] = False  # 30.11.2026: «хочу скачать ChatGPT» — the app, not the payment steps
     options = [] if validated.get('payment_asked') or composed or cont else matching_tariffs(context, validated.get('service_id'))
     if options and not _asked_tariff_before(context) and not wants_catalog(validated, context):
         # Owner 25.11.2026: the tariff list is for a client who is choosing or buying — not for a course bonus,
@@ -2427,7 +2443,9 @@ def _enforce_turn_policy_core(answer, understanding, context, freshness=None):
         if prices is None:
             prices = _allowed_prices(context.get('tariffs') or [], context.get('nominals') or [], '', '',
                                      _context_prices(context))
-        platform_text = _install_reply(burst_text, context) if topic == 'app_download' else ''
+        device_asked = 'на какое устройство нужно приложение' in str((context or {}).get('answers_to') or '')
+        platform_text = (_install_reply(burst_text + (' скачать' if device_asked else ''), context)
+                         if topic == 'app_download' else '')
         if topic == 'app_download' and not platform_text and not re.search(
                 '(?i)' + _IPHONE + '|' + _ANDROID + '|' + _DESKTOP, burst_text):
             platform_text = DEVICE_ASK
@@ -2659,9 +2677,21 @@ _NOT_BUYING = re.compile(r'(?i)бесплатн|бонус|курс|вип|\bvip
 _BUYING = re.compile(r'(?i)сколько|цен|стоит|тариф|вариант|купить|оформ|подключ|оплат(?:ить|у)|хочу|нужн\w*\s+подписк|какие')
 
 
+_INSTALL_ASK = re.compile(r'(?i)скача\w*|скачива\w*|установ\w*|загруз\w*|приложени\w*|download|install')
+_STRONG_BUY = re.compile(r'(?i)куп\w*|оформ\w*|оплат\w*|сколько|цен[аыу]?\b|стоит|стоимост|тариф|подписк|\bplus\b|плюс|\bpro\b|\bgo\b|продл')
+
+
+def install_only(burst):
+    """30.11.2026: «Хочу скачать чат джипити» is about the app, not a purchase — no catalog, no payment card."""
+    text = str(burst or '')
+    return bool(_INSTALL_ASK.search(text)) and not _STRONG_BUY.search(text)
+
+
 def wants_catalog(validated, context):
     """True when the client is choosing or buying — then the tariff list helps."""
     burst = str((context or {}).get('burst') or '')
+    if install_only(burst):
+        return False
     if validated.get('intent') in ('price', 'list_options', 'choose_tariff'):
         return not _NOT_BUYING.search(burst)
     if _NOT_BUYING.search(burst) or (context or {}).get('course_bonus'):
