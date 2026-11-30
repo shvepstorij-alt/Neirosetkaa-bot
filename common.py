@@ -6698,11 +6698,13 @@ async def api_shop_pay_handler(request: web.Request) -> web.Response:
                                           reason=f"оплата заказа {order_id}", conn=conn):
                     return web.json_response({"ok": False, "error": "Недостаточно монеток"})
             if _coins_used > 0 and _rest == 0:
-                # Полностью оплачено монетками — заказ сразу оплачен.
+                # Полностью оплачено монетками. Заказ кладём «ждёт оплаты» и сразу
+                # проводим через ОБЩУЮ выдачу (deliver_coin_order ниже) — так
+                # клиент получает автоматическую активацию, как после СБП.
                 await conn.execute(
                     "INSERT INTO fk_orders (order_id, user_id, credits, amount_rub, pack, "
-                    "promo_code, coins_spent, status, paid_at) "
-                    "VALUES ($1,$2,0,0,$3,$4,$5,'paid',NOW()) ON CONFLICT (order_id) DO NOTHING",
+                    "promo_code, coins_spent) "
+                    "VALUES ($1,$2,0,0,$3,$4,$5) ON CONFLICT (order_id) DO NOTHING",
                     order_id, int(uid), _pack_shop(key, idx, _p_sel.get("name","")), _promo_applied, _coins_used)
                 # Вебхука по такому заказу не будет — промокод отмечаем сами,
                 # в той же транзакции. Повторный аудит 29.09.2026, пункт №13.
@@ -6777,25 +6779,10 @@ async def api_shop_pay_handler(request: web.Request) -> web.Response:
                 pass
         except Exception:
             pass
-        # Полная оплата монетками — пишем клиенту в чат бота, иначе он видит
-        # подтверждение только внутри мини-аппа и не понимает, что дальше.
+        # Полная оплата монетками — общая выдача: инструкция/код/аккаунт
+        # придут клиенту в чат так же, как после оплаты СБП. 30.11.2026
         if _coins_used > 0 and _rest == 0:
-            await send_payment_receipt(order_id)
-            try:
-                await bot.send_message(
-                    int(uid),
-                    f"🪙 <b>Оплачено монетками!</b>\n\n"
-                    f"📦 <b>{s.get('name', key)} {s['plans'][idx].get('name', '')}</b>\n"
-                    f"🪙 Списано: <b>{_coins_used}₽</b>\n"
-                    f"🧾 Заказ: <code>{('#' + str(_num)) if _num else order_id}</code>\n\n"
-                    f"Александр активирует подписку в течение часа 👇",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="✅ Написать Александру",
-                                              url=f"https://t.me/{PERSONAL_USERNAME}")],
-                    ]))
-            except Exception as _e_notify:
-                logging.warning(f"api_shop_pay: не отправил клиенту подтверждение: {_e_notify}")
+            asyncio.create_task(deliver_coin_order(order_id, int(uid), int(price)))
 
         return web.json_response({
             "ok": True, "url": url, "orderId": order_id, "num": _num,
@@ -16015,6 +16002,32 @@ async def _sms_shop_to_coins(user_id, order_id, shop_key, amount_rub) -> None:
     except Exception:
         pass
 
+
+async def deliver_coin_order(order_id: str, user_id: int, total_rub: int) -> bool:
+    """Заказ оплачен ЦЕЛИКОМ монетками → та же выдача, что после оплаты СБП:
+    коды ChatGPT/Claude/Perplexity, аккаунты из запаса, новый аккаунт и т.д.
+    Раньше такой заказ уходил в «Александр активирует в течение часа», и
+    автоматическая активация не приходила (30.11.2026).
+    Заказ должен лежать в fk_orders со статусом 'pending' и amount_rub=0.
+    Если выдача упадёт, заказ останется 'pending', и фоновый возврат вернёт
+    монетки — клиент не потеряет их."""
+    try:
+        return await fk_credit_paid_order(
+            order_id, {"user_id": int(user_id), "credits": 0, "amount": int(total_rub)},
+            source="coins")
+    except Exception as e:
+        logging.error(f"deliver_coin_order {order_id}: {e}", exc_info=True)
+        try:
+            await bot.send_message(
+                ADMIN_ID,
+                f"🚨 <b>Заказ за монетки не выдан</b>\n👤 {await _who_user(user_id)}\n"
+                f"🆔 <code>{order_id}</code>\n<code>{str(e)[:200]}</code>\n\n"
+                f"Заказ остался «ждёт оплаты»: проверь и выдай вручную или верни монетки.",
+                parse_mode="HTML")
+        except Exception:
+            pass
+        return False
+
 async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webhook") -> bool:
     """Зачисляет кредиты по оплаченному заказу.
 
@@ -16141,21 +16154,26 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
     # раньше исключение log_payment возвращало False уже ПОСЛЕ успешного
     # начисления, и по такому ответу нельзя было понять, начислять вручную
     # или нет. Это лог, а не деньги.
-    try:
-        await log_payment(user_id, credits, int(amount_rub), "freekassa")
-    except Exception as _log_err:
-        logging.error(f"FK: не записал журнал платежа order={order_id}: {_log_err}")
-    try:
-        await process_referral_bonus(user_id, order_amount=float(amount_rub or 0))
-        await process_premium_referral(user_id, order_id, amount_rub)
-    except Exception as _ref_err:
-        logging.error(f"FK referral post-processing error order={order_id}: {_ref_err}")
+    # Заказ, оплаченный ЦЕЛИКОМ монетками (source="coins"), — это не деньги:
+    # не пишем его в журнал платежей FreeKassa, не начисляем с него
+    # реферальные монетки и доход партнёра. 30.11.2026
+    _real_money = source != "coins"
+    if _real_money:
+        try:
+            await log_payment(user_id, credits, int(amount_rub), "freekassa")
+        except Exception as _log_err:
+            logging.error(f"FK: не записал журнал платежа order={order_id}: {_log_err}")
+        try:
+            await process_referral_bonus(user_id, order_amount=float(amount_rub or 0))
+            await process_premium_referral(user_id, order_id, amount_rub)
+        except Exception as _ref_err:
+            logging.error(f"FK referral post-processing error order={order_id}: {_ref_err}")
 
-    # ── Доход партнёра (B2B) ────────────────────────────────────────────────
-    try:
-        await process_partner_earning(user_id, order_id, amount_rub)
-    except Exception as _pe:
-        logging.error(f"partner earning order={order_id}: {_pe}")
+        # ── Доход партнёра (B2B) ────────────────────────────────────────────
+        try:
+            await process_partner_earning(user_id, order_id, amount_rub)
+        except Exception as _pe:
+            logging.error(f"partner earning order={order_id}: {_pe}")
 
     # Если был промокод - инкрементим используемость.
     # Промокод хранится в заказе БД (в payload вебхука FreeKassa его нет!).
@@ -16684,7 +16702,10 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             _amt_i = int(amount_rub)
         except Exception:
             _amt_i = amount_rub
-        if _coins_spent > 0:
+        if source == "coins":
+            _amount_block = f"\U0001fa99 Оплачено монетками: <b>{_coins_spent}\u20bd</b>\n"
+            _method_str = "\U0001fa99 Монетки"
+        elif _coins_spent > 0:
             _amount_block = (f"\U0001f4b5 \u0421\u0411\u041f: <b>{amount_rub}\u20bd</b>\n"
                              f"\U0001fa99 \u041c\u043e\u043d\u0435\u0442\u043a\u0430\u043c\u0438: <b>{_coins_spent}\u20bd</b>\n"
                              f"\U0001f4b0 \u0418\u0442\u043e\u0433\u043e: <b>{_amt_i + _coins_spent}\u20bd</b>\n")

@@ -1152,10 +1152,12 @@ async def shop_full_coins(cb: CallbackQuery, state: FSMContext):
                 if not await deduct_coins(uid, coins_used, conn=_c_fc):
                     raise _NoCoins()
                 _paid_ok = True
+                # Заказ «ждёт оплаты» — ниже его проводит общая выдача
+                # (deliver_coin_order), как после оплаты СБП. 30.11.2026
                 await _c_fc.execute(
                     "INSERT INTO fk_orders (order_id, user_id, credits, amount_rub, pack, "
-                    "coins_spent, promo_code, status, paid_at) "
-                    "VALUES ($1,$2,0,0,$3,$4,$5,'paid',NOW()) ON CONFLICT (order_id) DO NOTHING",
+                    "coins_spent, promo_code) "
+                    "VALUES ($1,$2,0,0,$3,$4,$5) ON CONFLICT (order_id) DO NOTHING",
                     order_id, uid, _pack_shop(key, plan_idx, p.get("name","")), coins_used,
                     (_promo_code.strip().upper() if _promo_code else None))
                 # Промокод отмечаем ЗДЕСЬ: у заказа, оплаченного монетками,
@@ -1202,35 +1204,20 @@ async def shop_full_coins(cb: CallbackQuery, state: FSMContext):
     if not _paid_ok:
         return
 
-    await send_payment_receipt(order_id)
     new_coins = await get_coins(uid)
-    username = cb.from_user.username or cb.from_user.full_name
-    await cb.message.edit_text(
-        f"\U0001fa99 <b>Оплачено монетками!</b>\n\n"
-        f"{tg_emoji(s)} <b>{s['name']} {p['name']}</b>\n"
-        f"\U0001fa99 Списано: <b>{coins_used}\u20bd</b>\n"
-        f"\U0001fa99 Остаток монеток: <b>{new_coins:.0f}\u20bd</b>\n"
-        f"🧾 Заказ: <code>{('#' + str(_onum)) if _onum else order_id}</code>\n\n"
-        f"Александр активирует подписку в течение часа \U0001f447",
-        parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="\u2705 Написать Александру", url=f"https://t.me/{PERSONAL_USERNAME}")],
-            [_eib("Главное меню", "back_main")],
-        ])
-    )
     try:
-        await service_card_send(order_id, 
-            ADMIN_ID,
-            f"\U0001fa99 <b>Заказ оплачен монетками (магазин)</b>\n\n"
-            f"\U0001f464 {await _who_user(uid)}\n"
-            f"\U0001f4e6 {tg_emoji(s)} {s['name']} {p['name']}\n"
-            f"\U0001fa99 Монетки: {coins_used}\u20bd\n"
-            f"\U0001f4b5 СБП: 0\u20bd\n"
-            f"\U0001f194 Заказ: <code>{order_id}</code>",
-            parse_mode="HTML"
-        )
+        await cb.message.edit_text(
+            f"\U0001fa99 <b>Оплачено монетками!</b>\n\n"
+            f"{tg_emoji(s)} <b>{s['name']} {p['name']}</b>\n"
+            f"\U0001fa99 Списано: <b>{coins_used}\u20bd</b> · остаток: <b>{new_coins:.0f}\u20bd</b>\n"
+            f"🧾 Заказ: <code>{('#' + str(_onum)) if _onum else order_id}</code>\n\n"
+            f"Инструкция и активация придут следующим сообщением 👇",
+            parse_mode="HTML")
     except Exception:
         pass
+    # Та же выдача, что после оплаты СБП: коды, аккаунты, новый аккаунт и т.д.
+    from common import deliver_coin_order
+    await deliver_coin_order(order_id, uid, int(coins_used))
     await cb.answer()
 
 
