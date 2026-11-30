@@ -29,7 +29,7 @@ from config import (
 from db import (
     add_credits_batch, ensure_user, fk_get_order, get_coins, get_credits, get_gen_count,
     get_pool, get_user, is_blocked, attach_partner_client,
-    mark_started, attach_referrer_late,
+    mark_started, attach_referrer_late, get_setting, set_setting,
 )
 from keyboards import (
     _eib, kb_image_brands, kb_main, kb_reply, kb_video_brands, tg_emoji_ui,
@@ -172,12 +172,36 @@ async def cmd_start(message: Message, state: FSMContext):
         try:
             if await attach_referrer_late(uid, referred_by):
                 logging.info(f"ref: приглашение {uid} ← {referred_by} засчитано постфактум")
+                # Раньше пригласившему здесь ничего не приходило — для него это
+                # выглядело так, будто бот друга «не увидел». 30.11.2026
+                try:
+                    await bot.send_message(
+                        referred_by,
+                        f"🎉 <b>По твоей ссылке пришёл новый пользователь!</b>\n\n"
+                        f"💰 <b>+{REF_BONUS} кредитов</b> начислятся тебе, когда он сделает первую покупку.",
+                        parse_mode="HTML")
+                except Exception:
+                    pass
         except Exception as _e_lr:
             logging.warning(f"ref: поздняя привязка {uid}: {_e_lr}")
     elif referred_by and not is_new:
         # Человек уже пользовался ботом — приглашение не считается (так и задумано).
         # Пишем в лог: иначе на жалобу «друг пришёл, а не засчиталось» ответить нечем.
         logging.info(f"ref: {uid} уже запускал бота — приглашение от {referred_by} не засчитано")
+        # Сообщаем пригласившему, почему не засчитано, — иначе непонятно,
+        # «сломалась» ли рефералка. Не чаще раза на пару (флаг в settings).
+        try:
+            _flag = f"ref_notcounted:{referred_by}:{uid}"
+            if not await get_setting(_flag, ""):
+                await set_setting(_flag, "1")
+                await bot.send_message(
+                    referred_by,
+                    "ℹ️ По твоей ссылке перешёл человек, который <b>уже пользовался ботом раньше</b>, "
+                    "поэтому он не засчитан как новый реферал. Засчитываются только те, кто "
+                    "впервые открывает бота по твоей ссылке.",
+                    parse_mode="HTML")
+        except Exception as _e_nc:
+            logging.warning(f"ref not-counted notify: {_e_nc}")
     try:
         await mark_started(uid)
     except Exception as _e_ms:
