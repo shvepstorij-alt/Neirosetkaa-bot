@@ -142,7 +142,7 @@ class ReplayTests(unittest.TestCase):
     def tearDown(self):
         self.file.close()
 
-    def say(self, text):
+    def say(self, text, model=True):
         self.mid += 1
         now = time.time()
         self.cid = self.store.ingest('biz', 50, self.mid, 'client', text, {}, now)
@@ -152,9 +152,13 @@ class ReplayTests(unittest.TestCase):
         self.assertIsNotNone(job, text)
         before = len(self.model.payloads)
         answer = asyncio.run(self.service.generate(job))
-        self.assertEqual(len(self.model.payloads), before + 1)
-        self.assertEqual(self.model.payloads[-1]['burst'], text)
-        self.assertLessEqual(len(self.model.payloads[-1]['history']), 15)  # owner 21.11.2026: dialog-first window
+        if model:
+            self.assertEqual(len(self.model.payloads), before + 1)
+            self.assertEqual(self.model.payloads[-1]['burst'], text)
+            self.assertLessEqual(len(self.model.payloads[-1]['history']), 15)  # owner 21.11.2026: dialog-first window
+        else:
+            # 30.11.2026: a course client is answered before the model (asks for the course e-mail).
+            self.assertEqual(len(self.model.payloads), before)
         self.assertTrue(answer and answer.get('reply'), text)
         for banned in CANNED:
             self.assertNotIn(banned, answer['reply'])
@@ -213,7 +217,7 @@ class ReplayTests(unittest.TestCase):
         self.assertFalse(paid['handoff'])
         self.assertIsNone(block_reason(paid, paid['evidence'], 'Оплатил, но не могу активировать'))
 
-        bonus = self.say('Нужно оформить бонусную подписку, я купил обучение')
+        bonus = self.say('Нужно оформить бонусную подписку, я купил обучение', model=False)
         self.assertIn('почту', bonus['reply'].casefold())
         self.assertNotIn('одобрен', bonus['reply'].casefold())
         self.assertFalse(bonus['handoff'])
