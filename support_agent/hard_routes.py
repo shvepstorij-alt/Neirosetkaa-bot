@@ -606,7 +606,7 @@ def _region_act(answer, burst, context):
 
 
 # --- 17. a year or several months at once: honest answer from the catalogue (owner 21.11.2026) ---------------
-_YEARLY = re.compile(r'(?i)на\s+(?:целый\s+)?год|годов\w*|на\s+(?:\d+|два|три|четыре|пять|шесть|несколько)\s+месяц\w*|полгода|'
+_YEARLY = re.compile(r'(?i)на\s+(?:целый\s+)?год|годов\w*|на\s+(?:[2-9]|1[0-2]|\d{2,}|два|три|четыре|пять|шесть|несколько)\s+месяц\w*|полгода|'
                      r'сразу\s+на\s+(?:\d+|несколько)|12\s+месяц|year|annual')
 _YEAR_PLAN = re.compile(r'(?i)год|годов|year|annual|12\s*мес')
 

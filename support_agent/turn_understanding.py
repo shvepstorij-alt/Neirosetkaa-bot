@@ -1733,7 +1733,7 @@ _TOPIC_NEEDS = {
     'appstore_region': r'(?i)регион|стран',
     'games_consoles': r'(?i)\bps\s?[345]?\b|playstation|плейстейшн|плойк|xbox|иксбокс|хбокс|game\s*pass|гейм\s*пасс|psn|игр[уыа]|\bгта\b|\bgta\b|консол',
     'course_bonus_claude': r'(?i)клод|claude|клауд',
-    'course_bonus_start': r'(?i)бонус|курс|напишите[^\n]{0,40}александр|neirosetkaalex',
+    'course_bonus_start': r'(?i)бонус|курс(?!ор)|обучени|куратор|уч[её]б|\bвип\b|\bvip\b|напишите[^\n]{0,40}александр|neirosetkaalex',
     'partnership': r'(?i)сотруднич|партн[её]р|коллаб|интеграц|предлагаю\s+реклам|реклам\w*\s+(?:у\s+вас|в\s+(?:вашем|моём|моем|канал))|взаимн',
     'off_catalog_app': r'(?i)приложени|прилож|\bapp\b|айфон|iphone|ios|app\s*store',
     'vpn_needed': r'vpn|впн|випиэн|прокси|v2ray', 'vpn_help': r'vpn|впн|випиэн|прокси|v2ray',
@@ -1745,7 +1745,7 @@ _TOPIC_NEEDS = {
     'chatgpt_token_how': r'токен|сесси|session|token',
     'linkpay_how': r'ссылк|link',
     'course_bonus': r'курс|обучени|бонус|подар|эксперт|expert',
-    'course_subscriptions': r'курс|обучени',
+    'course_subscriptions': r'курс|обучени|куратор|уч[её]б',
     'foreign_payment': r'карт|paypal|пейпал|kaspi|каспи|заграниц|за\s+границ|abroad|из\s+(?:казахстан|беларус|украин|европ|сша|герман)\w*|иностран|зарубеж|валют',
 }
 

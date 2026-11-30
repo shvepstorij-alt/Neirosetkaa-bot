@@ -836,7 +836,7 @@ def run_suite():
                 answer = asyncio.run(service.generate(job))
                 store.db.execute("UPDATE messages SET state='done' WHERE chat=? AND mid=?", (cid, job['mid']))
                 last_reply = answer.get('reply') or ''
-                context = service._last_turn_context or {}
+                context = getattr(service, '_last_turn_context', None) or {}
                 if turn.get('expect'):
                     checked += 1
                     before_total += 1

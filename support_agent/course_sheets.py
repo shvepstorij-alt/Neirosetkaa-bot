@@ -116,20 +116,69 @@ def owner_card(identity, email, result):
 
 
 _ASKED = re.compile(r'(?i)почт\w*[^.\n]{0,60}(?:курс|регистрир)|бонус')
-_COURSE = re.compile(r'(?i)курс|бонус(?!\w*\s+монет)|\bвип\b|\bvip\b|положен\w*[^.\n]{0,30}(?:подписк|месяц|тариф)|подарочн|бесплатн\w*\s+(?:месяц|подписк)')
+_COURSE = re.compile(r'(?i)курс(?!ор)|куратор|бонус(?!\w*\s+монет)|\bвип\b|\bvip\b|положен\w*[^.\n]{0,30}(?:подписк|месяц|тариф)|подарочн|бесплатн\w*\s+(?:месяц|подписк)')
 
 
 def course_email_turn(burst, history):
     """The current message carries an e-mail and the chat is about the course bonus (recent turns)."""
     if not EMAIL.search(str(burst or '')) and '[email скрыт]' not in str(burst or ''):
         return False
-    if _COURSE.search(str(burst or '')):
+    if _COURSE.search(str(burst or '')) or _START_COURSE.search(str(burst or '')):
         return True
     for message in list(history or [])[-8:]:
         text = str((message or {}).get('text') or '')
         role = (message or {}).get('role')
         if role in ('assistant', 'owner') and _ASKED.search(text):
             return True
-        if role == 'client' and _COURSE.search(text):
+        if role == 'client' and (_COURSE.search(text) or _START_COURSE.search(text)):
             return True
     return False
+
+
+# 30.11.2026: клиенты курса пишут «в рамках обучения мне доступна бонусная подписка», «мне сказали вам написать,
+# чтобы оформить кодекс в рамках обучения» — без слов «курс» и «бонус». Помощник отвечал «Александр ответит» или
+# общим текстом. Первое такое сообщение теперь всегда получает просьбу прислать почту с курса (её проверяем сами).
+_START_COURSE = re.compile(r'(?i)(?:в\s+рамках|на|с|со|от|по|после|из|в)\s+(?:\w+\s+){0,2}?(?:обучени\w*|курс(?!ор)\w*)|'
+                           r'куратор|(?:ученик|студент|участни\w*|выпускни\w*)\s+(?:\w+\s+)?курс|'
+                           r'(?:\bвип\b|\bvip\b)[^.\n]{0,30}(?:подписк|тариф|доступ)|(?:подписк|тариф|доступ)\w*[^.\n]{0,30}(?:\bвип\b|\bvip\b)|'
+                           r'бонусн\w*\s+(?:подписк|месяц|тариф|доступ)|'
+                           r'положен\w*[^.\n]{0,30}(?:подписк|месяц|тариф)')
+_START_WANT = re.compile(r'(?i)подписк|бонус|доступ|оформ|chat\s*gpt|чат\s*гпт|\bгпт|кодекс|codex|claude|клод|нейросет|'
+                         r'месяц|напис|направ|сказал|положен|получ|активир|подар')
+_START_NOT = re.compile(r'(?i)не\s+(?:с|из|по)\s+(?:курса|обучения)|бонусн\w*\s+монет|монетк|реферал|'
+                        r'курс\s+(?:доллар|валют|рубл|обмен)|по\s+курсу|курсов\w*\s+(?:работ|проект)')
+_CHECKED = re.compile(r'(?i)Проверил[ :—-]|Эту почту не нашёл|бонусная подписка на месяц положена')
+
+
+def course_start_turn(burst, history):
+    """First message about the course bonus without an e-mail: 'new' | 'repeat' | ''."""
+    text = str(burst or '')
+    if EMAIL.search(text) or '[email скрыт]' in text:
+        return ''
+    if _START_NOT.search(text) or not _START_COURSE.search(text) or not _START_WANT.search(text):
+        return ''
+    asked = False
+    for message in list(history or [])[-10:]:
+        role = (message or {}).get('role')
+        said = str((message or {}).get('text') or '')
+        if role in ('assistant', 'owner') and _CHECKED.search(said):
+            return ''  # the e-mail was already checked — the model continues from the result
+        if role == 'owner':
+            return ''  # Alexander is already talking to the client about it
+        if role == 'assistant' and _ASKED.search(said):
+            asked = True
+    return 'repeat' if asked else 'new'
+
+
+def course_start_text(burst, kind):
+    codex = bool(re.search(r'(?i)кодекс|codex', str(burst or '')))
+    if kind == 'repeat':
+        text = ('Пришлите, пожалуйста, почту, с которой вы регистрировались на курсе, — сразу посмотрю по спискам курса, '
+                'доступна ли вам бонусная подписка 🙂')
+    else:
+        text = ('Здравствуйте! Да, вы по адресу 🙂 Бонусную подписку с курса оформляем здесь.\n\n'
+                'Пришлите, пожалуйста, почту, с которой вы зарегистрированы на курсе, — сразу посмотрю по спискам '
+                'курса, доступен ли вам бонус, и подскажу следующий шаг.')
+    if codex:
+        text += '\n\nCodex входит в подписку ChatGPT — бонусный ChatGPT подойдёт и для работы в Codex.'
+    return text

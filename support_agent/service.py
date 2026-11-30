@@ -1425,6 +1425,22 @@ class Service:
             except Exception:
                 logging.warning('Order action note was not delivered')
 
+    def _course_start_reply(self, job, context, images=None):
+        """30.11.2026: «в рамках обучения доступна бонусная подписка», «сказали вам написать… кодекс в рамках
+        обучения» — ask for the course e-mail right away instead of «Александр ответит» or a generic answer."""
+        from . import course_sheets
+        burst=str(context.get('burst') or '')
+        kind=course_sheets.course_start_turn(burst, context.get('history') or [])
+        if not kind:
+            return None
+        return {'reply':course_sheets.course_start_text(burst, kind),
+                'summary':'Бонус курса: клиент пришёл с курса, попросили почту регистрации для проверки по таблицам.',
+                'handoff':False,'source_ids':[],
+                'evidence':{'status':'owner_policy','sources':[],'reply_class':'collect','owner_approved_wording':True,
+                            'owner_text_used':True,'course_start':kind,
+                            'content_review':{'passed':True,'issues':[]},
+                            'diagnostic':'Этап: бонус курса. Клиент с курса (обучение, бонусная подписка) — запрошена почта регистрации на курсе.'}}
+
     async def _course_email_reply(self, job, context):
         """Owner 25.11.2026: the client sent an e-mail after we asked for the course e-mail → check the sheets now."""
         from . import course_sheets
@@ -1711,6 +1727,9 @@ class Service:
         course=await self._course_email_reply(job, context)
         if course is not None:
             return course
+        course=self._course_start_reply(job, context, images)
+        if course is not None:
+            return tidy(course, context)
         paid=await self._paid_notice_reply(job, context)
         if paid is not None:
             return paid
