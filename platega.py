@@ -89,6 +89,12 @@ CREATE TABLE IF NOT EXISTS pay_route (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_pay_route_day ON pay_route(provider, created_at);
+CREATE TABLE IF NOT EXISTS pay_links (
+    token      TEXT PRIMARY KEY,
+    order_id   TEXT NOT NULL,
+    amount     TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 """
 _ready = False
 
@@ -129,11 +135,49 @@ def _sig(order_id: str, amount_str: str) -> str:
     return hmac.new(key, f"{order_id}:{amount_str}".encode(), hashlib.sha256).hexdigest()[:24]
 
 
+_LINKS: dict = {}   # короткий код → (order_id, "990.00")
+
+
+def _token(order_id: str, amount_str: str) -> str:
+    """Короткий код ссылки: 10 символов, одинаковый для того же заказа и суммы."""
+    import base64
+    raw = hmac.new(((os.getenv("FK_SECRET2") or "nk-pay")).encode(),
+                   f"{order_id}:{amount_str}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(raw).decode()[:10].replace("-", "x").replace("_", "y")
+
+
+async def _save_link(tok: str, order_id: str, amount_str: str) -> None:
+    try:
+        p = await _pool()
+        async with p.acquire() as c:
+            await c.execute(
+                "INSERT INTO pay_links (token, order_id, amount) VALUES ($1,$2,$3) "
+                "ON CONFLICT (token) DO NOTHING", tok, order_id, amount_str)
+    except Exception as e:
+        logging.warning(f"pay_links save {order_id}: {e}")
+
+
 def router_url(amount, order_id: str) -> str:
-    """Ссылка «Оплатить СБП», которая решает платёжку в момент нажатия."""
+    """Короткая ссылка «Оплатить СБП»: …/pay/AbC123xYz9. Платёжка выбирается
+    в момент нажатия. Код сохраняется в базе (и в памяти — на первые секунды)."""
     from config import WEBAPP_BASE_URL
     a = f"{float(amount):.2f}"
-    return f"{WEBAPP_BASE_URL.rstrip('/')}/pay/{order_id}/{a}/{_sig(order_id, a)}"
+    tok = _token(order_id, a)
+    _LINKS[tok] = (order_id, a)
+    try:
+        asyncio.get_running_loop().create_task(_save_link(tok, order_id, a))
+    except RuntimeError:
+        pass
+    return f"{WEBAPP_BASE_URL.rstrip('/')}/pay/{tok}"
+
+
+async def _resolve_token(tok: str):
+    if tok in _LINKS:
+        return _LINKS[tok]
+    p = await _pool()
+    async with p.acquire() as c:
+        r = await c.fetchrow("SELECT order_id, amount FROM pay_links WHERE token=$1", tok)
+    return (r["order_id"], r["amount"]) if r else (None, None)
 
 
 # ── API Platega ──────────────────────────────────────────────────────────
@@ -251,12 +295,15 @@ async def _choose_and_redirect(order_id: str, amount: float):
 
 async def pay_redirect_handler(request):
     from aiohttp import web
-    order_id = request.match_info.get("order_id", "")
-    amount_str = request.match_info.get("amount", "")
-    sig = request.match_info.get("sig", "")
-    if not hmac.compare_digest(sig, _sig(order_id, amount_str)):
-        return web.Response(text="Ссылка на оплату повреждена. Вернитесь в бота и откройте оплату заново.",
-                            status=400, content_type="text/plain", charset="utf-8")
+    order_id, amount_str = await _resolve_token(request.match_info.get("token", ""))
+    if not order_id:
+        return web.Response(text="Ссылка на оплату устарела. Вернитесь в бота и откройте оплату заново.",
+                            status=404, content_type="text/plain", charset="utf-8")
+    return await _serve(order_id, str(amount_str))
+
+
+async def _serve(order_id: str, amount_str: str):
+    from aiohttp import web
     try:
         from db import fk_get_order
         o = await fk_get_order(order_id)
@@ -387,8 +434,20 @@ async def poll_loop():
         await asyncio.sleep(60)
 
 
+async def pay_redirect_legacy_handler(request):
+    """Ссылки старого вида /pay/<заказ>/<сумма>/<подпись> (отправлены до 01.12 17:00)."""
+    from aiohttp import web
+    order_id = request.match_info.get("order_id", "")
+    amount_str = request.match_info.get("amount", "")
+    if not hmac.compare_digest(request.match_info.get("sig", ""), _sig(order_id, amount_str)):
+        return web.Response(text="Ссылка на оплату повреждена. Вернитесь в бота и откройте оплату заново.",
+                            status=400, content_type="text/plain", charset="utf-8")
+    return await _serve(order_id, amount_str)
+
+
 def register_routes(app):
-    app.router.add_get("/pay/{order_id}/{amount}/{sig}", pay_redirect_handler)
+    app.router.add_get("/pay/{token}", pay_redirect_handler)
+    app.router.add_get("/pay/{order_id}/{amount}/{sig}", pay_redirect_legacy_handler)
     app.router.add_post("/platega/callback", callback_handler)
 
 
