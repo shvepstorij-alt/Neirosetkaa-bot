@@ -62,6 +62,7 @@ import sms_numbers   # виртуальные номера: кнопки в ча
 import stock_accounts  # автовыдача аккаунтов (CapCut): команда /stock_give
 import catalog_ops     # /catalog_update: годовые тарифы и переименования
 import ref_tools       # /ref_check, /ref_set — диагностика рефералки
+import platega         # вторая платёжка для СБП: /pay, колбэк, /platega
 
 # ── Premium-эмодзи: middleware подменяет обычные эмодзи на custom во всех
 # исходящих сообщениях (HTML-текст → <tg-emoji>, инлайн-кнопки → иконка). ──
@@ -400,6 +401,7 @@ async def main():
     _spawn_bg(perplexity_codes_cleanup_loop, "perplexity_codes_cleanup_loop")
     _spawn_bg(coins_refund_loop, "coins_refund_loop")
     _spawn_bg(sms_numbers.poll_loop, "sms_poll_loop")
+    _spawn_bg(platega.poll_loop, "platega_poll_loop")
     _spawn_bg(models_desc_refresh_loop, "models_desc_refresh_loop")
     _spawn_bg(_claude_job_results_cleanup_loop, "_claude_job_results_cleanup_loop")
     _spawn_bg(webgen_lost_jobs_loop, "webgen_lost_jobs_loop")

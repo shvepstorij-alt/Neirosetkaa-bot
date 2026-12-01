@@ -17211,6 +17211,8 @@ async def setup_webhook_server():
     app.router.add_post("/api/admin/stock-delete", api_admin_stock_delete_handler)
     from sms_numbers import register_routes as _sms_routes
     _sms_routes(app)
+    from platega import register_routes as _pl_routes
+    _pl_routes(app)
     app.router.add_post("/api/admin/plan-delete", api_admin_plan_delete_handler)
     app.router.add_post("/api/admin/analytics", api_admin_analytics_handler)
     app.router.add_post("/api/admin/promos", api_admin_promos_handler)

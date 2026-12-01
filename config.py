@@ -895,6 +895,20 @@ REMINDER_TEXTS = {
 
 
 def fk_pay_url(amount: float, order_id: str, currency: str = "RUB", method_id: str = "") -> str:
+    """Ссылка «Оплатить СБП». Если подключена Platega (01.12.2026), ведёт на наш
+    адрес /pay/…, который при нажатии выбирает платёжку: первые оплаты дня —
+    Platega, дальше — FreeKassa. Карта (method_id) — всегда FreeKassa."""
+    if not method_id and currency == "RUB" and WEBAPP_BASE_URL:
+        try:
+            import platega as _pl
+            if _pl.configured():
+                return _pl.router_url(amount, order_id)
+        except Exception as _e_pl:
+            logging.warning(f"platega router_url: {_e_pl}")
+    return fk_pay_url_direct(amount, order_id, currency, method_id)
+
+
+def fk_pay_url_direct(amount: float, order_id: str, currency: str = "RUB", method_id: str = "") -> str:
     """Формирует ссылку на оплату FreeKassa.
     Подпись: MD5(shopId:amount:secret1:currency:orderId)
     """
