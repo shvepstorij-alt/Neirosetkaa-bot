@@ -1612,7 +1612,13 @@ class Service:
                         # Owner 16.11.2026: a crash still gives an answerable question its answer.
                         from .turn_understanding import burst_and_window
                         from .rescue import answer_instead_of_stop
-                        rescued=answer_instead_of_stop(fallback,{},{'burst':burst_and_window(self.store.db,job['chat'])[0]})
+                        try:
+                            from .glossary import load_glossary as _lg
+                            _gl=_lg()
+                        except Exception:
+                            _gl={}
+                        rescued=answer_instead_of_stop(fallback,{},{'burst':burst_and_window(self.store.db,job['chat'])[0],
+                                                                    'tariffs':list(getattr(self,'last_tariffs',None) or []),'glossary':_gl})
                         if not rescued.get('handoff'):
                             return rescued
                       except Exception:

@@ -633,11 +633,21 @@ def conversation_focus(window, burst, state):
     """What the client's latest message answers, and at which step the talk is."""
     rows = [row for row in window or [] if isinstance(row, dict)]
     count = 0
+    first_client_at = None
     for index in range(len(rows) - 1, -1, -1):
         if rows[index].get('role') == 'client':
             count += 1
+            first_client_at = rows[index].get('at')
             continue
         if count:
+            try:
+                if (first_client_at is not None and rows[index].get('at') is not None
+                        and float(first_client_at) - float(rows[index]['at']) > GAP_SECONDS):
+                    # 01.12.2026: a new question hours or days after the last reply is a new conversation —
+                    # Alexander's old message does not make the assistant step aside.
+                    return {'answers_to': '', 'who': '', 'stage': ''}
+            except (TypeError, ValueError):
+                pass
             said = ' '.join(str(rows[index].get('text') or '').split())
             who = 'Александр' if rows[index].get('role') == 'owner' else 'помощник'
             stage = next((label for pattern, label in _STAGES if re.search(pattern, said)), '')
@@ -960,6 +970,15 @@ def _situation(value):
         return ''
 
 
+_EARLY_DROP = re.compile(r'(?i)слет\w*|пропал\w*|исчез\w*|отвалил\w*|сбросил\w*|раньше\s+срок|закончил\w*\s+раньше|'
+                         r'перестал\w*\s+работ|была\s+(?:подписк|plus|плюс|pro|про)|снова\s+(?:free|бесплат)|опять\s+(?:free|бесплат)')
+_NOT_SHOWING = re.compile(r'(?i)(?:нет|не\s+вижу|не\s+появил\w*|не\s+отображ\w*|не\s+видно)[^.\n]{0,30}(?:подписк|plus|плюс|pro\b|про\b|тариф)|'
+                          r'(?:подписк\w*|тариф\w*)[^.\n]{0,20}(?:нет|не\s+появил\w*|не\s+отображ\w*)|'
+                          r'(?:показыва\w*|стоит|висит)\s+(?:free|бесплат)')
+_RELOGGED = re.compile(r'(?i)(?:вышл|вышел|выш\w*|выход\w*)[^.\n]{0,40}(?:зашл|зашел|зашёл|вош\w*|захож)|перезаш\w*|перезаход\w*|'
+                       r'перелогин\w*|заново\s+(?:зашл|зашел|зашёл|вош)')
+
+
 def validate(understanding, context):
     validated = _situation_consistent(_validate(understanding, context), context)
     burst = str((context or {}).get('burst') or '')
@@ -967,6 +986,25 @@ def validate(understanding, context):
             and validated.get('owner_topic') in ('none', 'unknown_answer', 'tech_setup', '', None)
             and any(re.search('(?i)' + row[1], burst) for row in _APPS)):
         # 30.11.2026: «Хочу скачать чат джипити» — the app question gets the owner's install answer even if the model missed it.
+        validated['owner_topic'] = 'app_download'
+        validated['payment_asked'] = False
+    elif isinstance(validated, dict) and validated.get('owner_topic') in ('subscription_ended_early', 'still_free_after_activation', 'none') \
+            and _NOT_SHOWING.search(burst) and not _EARLY_DROP.search(burst):
+        # 01.12.2026: «Вышла из аккаунта, зашла — всё равно подписки нет» is not «подписка слетела»: no apology and
+        # promo, and no «перезайдите» again — the client already did it.
+        validated['owner_topic'] = 'not_showing_after_relogin' if _RELOGGED.search(burst) else (
+            'still_free_after_activation' if validated.get('owner_topic') != 'none' else 'none')
+    elif isinstance(validated, dict) and validated.get('owner_topic') == 'still_free_after_activation' and _EARLY_DROP.search(burst) \
+            and re.search(r'(?i)слет|была\s+(?:подписк|plus|плюс|pro|про)|раньше\s+срок|пропал', burst):
+        validated['owner_topic'] = 'subscription_ended_early'  # it worked and dropped — the owner's apology text
+    elif (isinstance(validated, dict) and len(burst) <= 40
+            and validated.get('owner_topic') in ('none', 'unknown_answer', 'tech_setup', 'thanks', '', None)
+            and (_SUBS_ASKED.search(_last_said(context))
+                 or (_device_of(_last_said(context)) and '?' in _last_said(context)))
+            and (_SAYS_NO.search(burst) or _SAYS_YES.search(burst) or _device_of(burst))
+            and any(_INSTALL_ASK.search(str(r.get('text') or '')) or _SUBS_ASKED.search(str(r.get('text') or ''))
+                    for r in ((context or {}).get('history') or [])[-12:] if isinstance(r, dict))):
+        # 01.12.2026: «Да» to «На айфон?», «Нету» to «есть ли активные подписки в App Store?» continue the app answer.
         validated['owner_topic'] = 'app_download'
         validated['payment_asked'] = False
     elif (isinstance(validated, dict) and 'на какое устройство нужно приложение' in str((context or {}).get('answers_to') or '')
@@ -1722,6 +1760,74 @@ CLAUDE_RISK = ('Важно: гарантии на Claude нет. Claude може
 _CLAUDE_BUY = re.compile(r'(?i)оформ|куп|приобр|подписк|оплат|стоит|стоимост|цен[аыу]\b|тариф|можно\s+ли|есть\s+ли\s+возможност|перейти\s+на')
 
 DEVICE_ASK = 'Подскажите, пожалуйста, на какое устройство нужно приложение: iPhone, Android или компьютер (Windows, Mac)?'
+_SUBS_ASKED = re.compile(r'(?i)активн\w*\s+подписк\w*\s+в\s+app\s*store|подписк\w*\s+в\s+app\s*store')
+_SAYS_NO = re.compile(r'(?i)^\W*(?:нет|нету|неа|не\s+(?:нет|имеется|вижу)|никаких|отсутству\w*|no|ничего\s+нет|подписок\s+нет)\b')
+_SAYS_YES = re.compile(r'(?i)^\W*(?:да|ага|угу|есть|верно|точно|конечно|yes|ес)\b')
+
+
+def _last_said(context):
+    """Full text of the last assistant/owner message before the client's newest messages (answers_to is cut to 400)."""
+    rows = [r for r in ((context or {}).get('history') or []) if isinstance(r, dict)]
+    seen_client = False
+    for row in reversed(rows):
+        if row.get('role') == 'client':
+            seen_client = True
+            continue
+        if seen_client:
+            return str(row.get('text') or '')
+    return str((context or {}).get('answers_to') or '')
+
+
+def _device_of(text):
+    text = str(text or '')
+    if re.search('(?i)' + _IPHONE, text):
+        return 'iphone'
+    if re.search('(?i)' + _ANDROID, text):
+        return 'android'
+    if re.search('(?i)' + _DESKTOP, text):
+        return 'desktop'
+    return ''
+
+
+def known_device(context):
+    """The device the app is for: named in this message, earlier by the client, or confirmed («Да» to «На айфон?»)."""
+    device = _device_of((context or {}).get('burst'))
+    if device:
+        return device
+    rows = [r for r in ((context or {}).get('history') or []) if isinstance(r, dict)][-14:]
+    found = ''
+    for index, row in enumerate(rows):
+        text = str(row.get('text') or '')
+        if row.get('role') == 'client':
+            found = _device_of(text) or found
+        elif 'на какое устройство нужно приложение' not in text and '?' in text:
+            named = {d for d in ('iphone', 'android', 'desktop') if _device_of_one(text, d)}
+            nxt = next((r for r in rows[index + 1:] if r.get('role') == 'client'), None)
+            if len(named) == 1 and nxt and _SAYS_YES.search(str(nxt.get('text') or '')):
+                found = named.pop()
+    return found
+
+
+def _device_of_one(text, device):
+    pattern = {'iphone': _IPHONE, 'android': _ANDROID, 'desktop': _DESKTOP}[device]
+    return bool(re.search('(?i)' + pattern, str(text or '')))
+
+
+def iphone_reply(context, burst):
+    """iPhone part of the owner's app answer, picked by where the client is in it."""
+    full = _faq_answer('app_download') or ''
+    iphone = full.split('\n\nAndroid:')[0].strip()
+    start = iphone.find('Если активных подписок нет')
+    steps = iphone[start:].strip() if start >= 0 else iphone
+    asked = any(_SUBS_ASKED.search(str(r.get('text') or '')) for r in ((context or {}).get('history') or [])[-6:]
+                if isinstance(r, dict) and r.get('role') in ('assistant', 'owner'))
+    text = str(burst or '').strip()
+    if asked and _SAYS_NO.search(text):
+        return 'Отлично, тогда можно сменить регион Apple ID на США и установить приложение 🙂\n\n' + steps.split('\n', 1)[-1].strip()
+    if asked and _SAYS_YES.search(text):
+        return ('С активными подписками App Store регион не сменить: сначала отмените их («Настройки» → ваше имя → «Подписки») '
+                'и дождитесь окончания их срока. После этого:\n\n' + steps.split('\n', 1)[-1].strip())
+    return iphone
 
 
 def _android_install(burst, context=None):
@@ -2446,9 +2552,16 @@ def _enforce_turn_policy_core(answer, understanding, context, freshness=None):
         device_asked = 'на какое устройство нужно приложение' in str((context or {}).get('answers_to') or '')
         platform_text = (_install_reply(burst_text + (' скачать' if device_asked else ''), context)
                          if topic == 'app_download' else '')
-        if topic == 'app_download' and not platform_text and not re.search(
-                '(?i)' + _IPHONE + '|' + _ANDROID + '|' + _DESKTOP, burst_text):
-            platform_text = DEVICE_ASK
+        if topic == 'app_download' and not platform_text:
+            # 01.12.2026: the device is remembered from the dialog («На айфон?» — «Да», «Айфон» earlier);
+            # «Нету» after our App Store question gets the region steps, not «на какое устройство?» again.
+            device = known_device(context)
+            if device == 'iphone':
+                platform_text = iphone_reply(context, burst_text)
+            elif device in ('android', 'desktop'):
+                platform_text = _install_reply(burst_text + ' скачать ' + ('андроид' if device == 'android' else 'компьютер'), context)
+            if not platform_text and not device:
+                platform_text = DEVICE_ASK
         if platform_text:
             answer_text = platform_text
         keep_draft = (ongoing_dialog(context) and not platform_text and not step_topic and reply.strip() and not answer.get('handoff')

@@ -25,6 +25,14 @@ HOLD_KEYS = ('conflict_hold', 'owner_alignment_hold', 'stale_price_hold', 'owner
              'handoff_reason', 'review_required', 'auto_block_reason')
 
 
+HOW_IT_WORKS = re.compile(r'(?i)как\s+(?:у\s+вас\s+)?(?:проходит|происходит|работает|делается|осуществля\w*)|подключени\w*|'
+                          r'как\s+(?:подключ|активир)\w*|процесс\w*\s+(?:оформлени|подключени|активаци)')
+GPT_HOW = ('Как проходит подключение ChatGPT Go и Plus: после оплаты в боте @neirosetkaa_bot придёт сообщение с кнопкой '
+           '«Активировать подписку». Нажмите её и вставьте токен своего аккаунта по инструкции — весь текст со страницы '
+           'chatgpt.com/api/auth/session. Активация занимает 2–5 минут, подписка оформляется на ваш аккаунт.')
+AFTER_PAY_LINE = 'После оплаты подскажу здесь, что понадобится для подключения — для каждого сервиса шаг свой.'
+
+
 def _must_stop(result, understanding, context):
     from .owner_scenarios import _human
     from .privacy import sensitive
@@ -71,6 +79,13 @@ def _buy_answer(context):
         parts.append(BUY_STEPS)
     if _RENEW.search(burst):
         parts.append(RENEW_LINE)
+    if HOW_IT_WORKS.search(burst):
+        # 01.12.2026: «сколько стоит gpt плюс и как у вас проходит подключение» — answer the second question too.
+        names = ' '.join(str(r.get('service') or '') + ' ' + str(r.get('plan') or '') for r in rows)
+        if re.search(r'(?i)chatgpt', names) and not re.search(r'(?i)\bpro\b', burst):
+            parts.append(GPT_HOW)
+        elif rows:
+            parts.append(AFTER_PAY_LINE)
     return '\n\n'.join(parts)
 
 

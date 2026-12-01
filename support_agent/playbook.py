@@ -78,6 +78,10 @@ def finalize(answer, understanding, context):
             continue
         if row.get('skip_if_order_known') and ORDER_NO.search(burst + ' ' + window):
             continue
+        if row.get('skip_if_client') and re.search('(?i)' + row['skip_if_client'], burst):
+            continue  # 01.12.2026: the client already did this step — repeating it glues a wrong second answer
+        if row.get('skip_if_reply') and re.search('(?i)' + row['skip_if_reply'], reply):
+            continue  # the reply already handles this situation in its own words
         if name == 'paid_not_working' and not _PAID.search(burst + ' ' + window):
             continue  # owner 20.11.2026 (live2): «по кнопкам никак» before paying is not a paid order
         if row.get('skip_if_order_known'):
