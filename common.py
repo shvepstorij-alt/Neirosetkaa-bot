@@ -24939,9 +24939,9 @@ def _appstore_apply_promo(price_rub: int, pct: int, price_usd: float, usd_rate: 
     if pct <= 0:
         return int(price_rub)
     _disc = max(1, int(price_rub * (100 - pct) / 100 + 0.5))
-    # 02.12.2026, решение Александра: промокод даёт ПОЛНУЮ скидку, даже если
-    # цена окажется ниже закупки (в минус). Нижней границы больше нет.
-    return int(min(int(price_rub), _disc))
+    _cost = int(_m_ap.ceil(float(price_usd or 0) * float(usd_rate or 0)
+                           * (1 + max(0.0, float(fee_pct or 0)) / 100)))
+    return int(min(int(price_rub), max(_disc, _cost)))
 
 
 async def _appstore_fee_pct() -> float:
