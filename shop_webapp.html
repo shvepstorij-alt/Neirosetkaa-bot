@@ -1254,8 +1254,7 @@ function asDenoms(catId,name){
   if(window._coins===undefined){ _loadCoins(function(){ asDenoms(catId,name); }); return; }
   var P=window._asPromo;
   var promoBlock = P
-    ? '<div class="promo-box on"><span>🎟 <b>'+_h(P.code)+'</b> — скидка до '+P.pct+'%</span><span class="promo-clr" onclick="asClearPromo()">убрать</span></div>'
-      +'<div style="font-size:12px;color:var(--text3);margin:6px 2px 0">Скидка не опускает цену ниже закупочной, поэтому на некоторых номиналах она меньше. Итоговая скидка указана у каждой суммы.</div>'
+    ? '<div class="promo-box on"><span>🎟 <b>'+_h(P.code)+'</b> — скидка '+P.pct+'%</span><span class="promo-clr" onclick="asClearPromo()">убрать</span></div>'
     : '<div class="promo-box"><input id="as-promo-inp" class="promo-inp" placeholder="Промокод" autocapitalize="characters"><div class="promo-btn" onclick="asApplyPromo()">Применить</div></div><div id="as-promo-status" class="promo-status"></div>';
   var coinsLine = (window._coins>0)
     ? '<div class="promo-box on" style="margin-top:8px"><span>🪙 У тебя <b>'+Math.floor(window._coins)+'₽</b> монетками — можно оплатить ими</span></div>'

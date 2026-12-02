@@ -715,9 +715,7 @@ async def nsg_svc(cb: CallbackQuery, state: FSMContext = None):
                 _real = round((1 - _np / price_rub) * 100)
                 promo_code = _pd["nsg_promo"]
                 price_rub = _np
-                promo_line = (f"🎟 Промокод <b>{promo_code}</b>: −{_real}%"
-                              + (f" <i>(до {_pct}%, но не ниже закупочной цены)</i>" if _real < _pct else "")
-                              + "\n")
+                promo_line = f"🎟 Промокод <b>{promo_code}</b>: −{_real}%\n"
             else:
                 promo_line = (f"🎟 Промокод <b>{_pd['nsg_promo']}</b> на этот номинал не даёт скидки: "
                               f"цена уже равна закупочной.\n")
