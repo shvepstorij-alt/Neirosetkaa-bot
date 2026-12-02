@@ -644,9 +644,12 @@ async def nsg_cat(cb: CallbackQuery, cat_id: int = None):
 
 
 @dp.callback_query(F.data.startswith("nsg_svc:"))
-async def nsg_svc(cb: CallbackQuery):
+async def nsg_svc(cb: CallbackQuery, state: FSMContext = None):
     """Экран подтверждения — показывает цену и кнопку оплаты."""
-    await cb.answer()
+    try:
+        await cb.answer()
+    except Exception:
+        pass
     if not rt.nsgifts_client:
         await cb.message.answer("⚠️ Сервис временно недоступен.")
         return
@@ -693,6 +696,38 @@ async def nsg_svc(cb: CallbackQuery):
     markup_pct = await _nsg_markup_folder(folder, brand)
     price_rub  = calc_price_rub(service["price"], usd_rate, markup_pct)
 
+    # ── Промокод (02.12.2026): тот же, что в мини-приложении ──
+    # Скидка не опускает цену ниже закупки + комиссии платёжки.
+    full_price = price_rub
+    promo_code, promo_line = None, ""
+    _pd = {}
+    try:
+        _pd = (await state.get_data()) if state else {}
+    except Exception:
+        _pd = {}
+    if _pd.get("nsg_promo"):
+        from common import _appstore_promo_pct, _appstore_apply_promo, _appstore_fee_pct
+        _pct, _perr = await _appstore_promo_pct(_pd["nsg_promo"], uid)
+        if _pct:
+            _np = _appstore_apply_promo(price_rub, _pct, service["price"], usd_rate,
+                                        await _appstore_fee_pct())
+            if _np < price_rub:
+                _real = round((1 - _np / price_rub) * 100)
+                promo_code = _pd["nsg_promo"]
+                price_rub = _np
+                promo_line = (f"🎟 Промокод <b>{promo_code}</b>: −{_real}%"
+                              + (f" <i>(до {_pct}%, но не ниже закупочной цены)</i>" if _real < _pct else "")
+                              + "\n")
+            else:
+                promo_line = (f"🎟 Промокод <b>{_pd['nsg_promo']}</b> на этот номинал не даёт скидки: "
+                              f"цена уже равна закупочной.\n")
+        else:
+            promo_line = f"🎟 Промокод не применён: {_perr}\n"
+            try:
+                await state.update_data(nsg_promo=None)
+            except Exception:
+                pass
+
     # Формируем order_id для FreeKassa
     import time as _t
     order_id = f"nsg_{service_id}_{uid}_{int(_t.time())}"
@@ -710,7 +745,7 @@ async def nsg_svc(cb: CallbackQuery):
              service.get("service_name", ""), service["price"], price_rub)
 
     # Сохраняем в fk_orders (credits=0 — не начисляем кредиты)
-    await fk_save_order(order_id, uid, 0, price_rub, pack=f"nsg:{service_id}")
+    await fk_save_order(order_id, uid, 0, price_rub, pack=f"nsg:{service_id}", promo_code=promo_code)
 
     # Ссылка на оплату FreeKassa
     pay_url = fk_pay_url(price_rub, order_id)
@@ -730,9 +765,10 @@ async def nsg_svc(cb: CallbackQuery):
     _hdr_svc = "🍎 <b>App Store / iCloud</b>" if apple else f"🎁 <b>{brand}</b>"
     text = (
         f"{_hdr_svc}\n\n"
-        f"📦 <b>{service.get('service_name', nominal)}</b>\n"
-        f"💵 Цена: <b>{price_rub:,} ₽</b>\n".replace(",", " ") +
-        coins_line + "\n" +
+        f"📦 <b>{service.get('service_name', nominal)}</b>\n" +
+        (f"💵 Цена: <s>{full_price:,} ₽</s> <b>{price_rub:,} ₽</b>\n" if price_rub < full_price
+         else f"💵 Цена: <b>{price_rub:,} ₽</b>\n").replace(",", " ") +
+        promo_line + coins_line + "\n" +
         f"После оплаты код придёт <b>автоматически</b> в этот чат.\n"
         f"🆔 Заказ: <code>{order_id}</code>"
     )
@@ -753,6 +789,12 @@ async def nsg_svc(cb: CallbackQuery):
         rows.append([InlineKeyboardButton(
             text=f"💳 Оплатить {price_rub:,} ₽".replace(",", " "),
             url=pay_url)])
+    if promo_code:
+        rows.append([InlineKeyboardButton(text=f"❌ Убрать промокод ({promo_code})",
+                                          callback_data=f"nsg_promo_off:{service_id}:{cat_id}")])
+    else:
+        rows.append([InlineKeyboardButton(text="🎟 Применить промокод",
+                                          callback_data=f"nsg_promo:{service_id}:{cat_id}")])
     rows.append([InlineKeyboardButton(text="🔄 Проверить оплату", callback_data=f"nsg_check:{order_id}")])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data=f"nsg_cat:{cat_id}")])
     kb = InlineKeyboardMarkup(inline_keyboard=rows)
@@ -944,6 +986,12 @@ async def nsg_full_coins(cb: CallbackQuery):
                 await _c_cs.execute(
                     "UPDATE fk_orders SET coins_spent=$1, status='paid', paid_at=NOW() "
                     "WHERE order_id=$2", required, order_id)
+                # Вебхука не будет — промокод отмечаем сами (02.12.2026).
+                _pc_fc = await _c_cs.fetchval(
+                    "SELECT promo_code FROM fk_orders WHERE order_id=$1", order_id)
+                if _pc_fc:
+                    from db import mark_promo_used as _mpu
+                    await _mpu(_pc_fc, uid, _c_cs)
     except _NoCoins:
         await _rollback()
         await cb.answer("Недостаточно монеток.", show_alert=True)
@@ -1517,3 +1565,62 @@ async def nsg_region_help(cb: CallbackQuery):
         "Нужна помощь — пиши @neirosetkaalex 🙌"
     )
     await cb.message.answer(text, parse_mode="HTML")
+
+
+
+# ── Промокод для App Store в чате (02.12.2026) ─────────────────────────
+from states import NsgPromoState
+
+
+@dp.callback_query(F.data.startswith("nsg_promo:"))
+async def nsg_promo_ask(cb: CallbackQuery, state: FSMContext):
+    _, sid, cid = cb.data.split(":")
+    await state.set_state(NsgPromoState.waiting_code)
+    await state.update_data(nsg_promo_target=f"{sid}:{cid}")
+    await cb.answer()
+    await cb.message.answer(
+        "🎟 Отправьте промокод одним сообщением.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text="Отмена", callback_data=f"nsg_promo_cancel:{sid}:{cid}")]]))
+
+
+@dp.callback_query(F.data.startswith("nsg_promo_cancel:"))
+async def nsg_promo_cancel(cb: CallbackQuery, state: FSMContext):
+    await state.set_state(None)
+    await cb.answer("Отменено")
+    try:
+        await cb.message.delete()
+    except Exception:
+        pass
+
+
+@dp.callback_query(F.data.startswith("nsg_promo_off:"))
+async def nsg_promo_off(cb: CallbackQuery, state: FSMContext):
+    _, sid, cid = cb.data.split(":")
+    await state.update_data(nsg_promo=None)
+    cb = cb.model_copy(update={"data": f"nsg_svc:{sid}:{cid}"})
+    await nsg_svc(cb, state)
+
+
+@dp.message(NsgPromoState.waiting_code)
+async def nsg_promo_input(message: Message, state: FSMContext):
+    code = (message.text or "").strip().upper()[:32]
+    data = await state.get_data()
+    target = data.get("nsg_promo_target") or ""
+    if not code or code.startswith("/") or ":" not in target:
+        await state.set_state(None)
+        return
+    from common import _appstore_promo_pct
+    pct, err = await _appstore_promo_pct(code, message.from_user.id)
+    if not pct:
+        await message.answer(f"❌ {err}\n\nОтправьте другой промокод или нажмите «Отмена».")
+        return
+    await state.set_state(None)
+    await state.update_data(nsg_promo=code)
+    sid, cid = target.split(":")
+    # Перерисовываем экран заказа уже со скидкой.
+    from aiogram.types import CallbackQuery as _CQ
+    msg = await message.answer("⏳ Пересчитываю цену…")
+    fake = _CQ(id="0", from_user=message.from_user, chat_instance="0",
+               message=msg, data=f"nsg_svc:{sid}:{cid}")
+    await nsg_svc(fake.as_(message.bot), state)

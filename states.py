@@ -162,3 +162,7 @@ class OrderReplyState(StatesGroup):
 
 class GptNewAccState(StatesGroup):
     waiting_outlook = State()  # «Новый аккаунт + Plus»: ждём адрес/пароль Outlook и резервную почту
+
+
+class NsgPromoState(StatesGroup):
+    waiting_code = State()  # App Store в чате: ждём промокод (02.12.2026)

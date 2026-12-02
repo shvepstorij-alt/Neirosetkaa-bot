@@ -445,6 +445,32 @@ async def pay_redirect_legacy_handler(request):
     return await _serve(order_id, amount_str)
 
 
+async def check_order(order_id: str):
+    """Для кнопок «Проверить оплату» и автосверки: если заказ ушёл в Platega —
+    спрашиваем Platega. → {"status": "paid"|"new", "amount": …} или None
+    (заказ не через Platega — проверяйте FreeKassa)."""
+    if not configured():
+        return None
+    p = await _pool()
+    async with p.acquire() as c:
+        r = await c.fetchrow("SELECT * FROM pay_route WHERE order_id=$1", order_id)
+    if not r or r["provider"] != "platega" or not r["tx_id"]:
+        return None
+    if r["status"] == "CONFIRMED":
+        return {"status": "paid", "amount": float(r["amount"])}
+    try:
+        st = await tx_status(r["tx_id"])
+    except Exception as e:
+        logging.warning(f"platega check {order_id}: {e}")
+        return {"status": "new", "amount": float(r["amount"])}
+    if st == "CONFIRMED":
+        lock = _locks.get(order_id)
+        if not (lock and lock.locked()):          # не входим повторно в ту же выдачу
+            await _confirm(order_id, r["tx_id"], float(r["amount"]), "check")
+        return {"status": "paid", "amount": float(r["amount"])}
+    return {"status": "new", "amount": float(r["amount"])}
+
+
 def register_routes(app):
     app.router.add_get("/pay/{token}", pay_redirect_handler)
     app.router.add_get("/pay/{order_id}/{amount}/{sig}", pay_redirect_legacy_handler)

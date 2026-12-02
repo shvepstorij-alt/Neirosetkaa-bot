@@ -602,6 +602,14 @@ async def fk_check_order_status(order_id: str) -> dict | None:
     Пробует несколько endpoint'ов поочерёдно - если один заблокирован, переходит к другому.
     Поле для фильтра - `paymentId` (наш merchant_order_id), а не `orderId`.
     """
+    # Заказ мог уйти в Platega (01.12.2026) — тогда спрашиваем её, а не FreeKassa.
+    try:
+        import platega as _pl_chk
+        _r_pl = await _pl_chk.check_order(order_id)
+        if _r_pl is not None:
+            return _r_pl
+    except Exception as _e_plc:
+        logging.warning(f"platega check_order {order_id}: {_e_plc}")
     if not FK_API_KEY:
         logging.warning("fk_check_order_status: FK_API_KEY не задан в Railway Variables")
         return None
@@ -16058,7 +16066,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
     # 0. Валидация суммы для НЕ-webhook путей (webhook валидирует ДО вызова).
     # Кредитные заказы: пришло меньше ожидаемого = блок (анти-фрод, как в вебхуке).
     # shop_/nsg_ пропускаем: там своя (мягкая) логика и отдельные проверки.
-    if source != "webhook" and not order_id.startswith("shop_") and not order_id.startswith("nsg_"):
+    if source not in ("webhook", "platega", "coins") and not order_id.startswith("shop_") and not order_id.startswith("nsg_"):
         try:
             _fkchk = await fk_check_order_status(order_id)
             _recv = float((_fkchk or {}).get("amount") or 0)
