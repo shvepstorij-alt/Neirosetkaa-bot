@@ -46,7 +46,9 @@ class OrderActionTests(unittest.TestCase):
         shop = FakeShop({'num': 9974, 'status': 'paid', 'service_key': 'claude', 'activation_status': 'not_checked'},
                         resend={'ok': False, 'error': 'not_connected', 'msg': ''})
         answer = run(shop)
-        self.assertIn('Александр выдаст повторную активацию', answer['reply'])
+        # 04.12.2026 (ночи 2822, 3884): a paid Claude order gets the risks and the consent question, as Alexander answers.
+        self.assertIn('риск', answer['reply'])
+        self.assertEqual(shop.resent, [])
         self.assertTrue(answer['evidence']['owner_alert'])
 
     def test_window_open_and_activated_and_unpaid(self):
@@ -69,4 +71,5 @@ class OrderActionTests(unittest.TestCase):
         shop = FakeShop({'num': 5, 'status': 'paid', 'service_key': 'cursor', 'activation_status': 'not_checked'})
         answer = run(shop)
         self.assertEqual(shop.resent, [])
-        self.assertIn('Александр проверит', answer['reply'])
+        # 04.12.2026: a service without an activation button gets its own next step (Cursor — the account e-mail).
+        self.assertIn('почту', answer['reply'])
