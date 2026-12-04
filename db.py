@@ -1785,6 +1785,29 @@ async def load_prices_from_db():
         except Exception as _e37:
             logging.warning(f"gen_prices_v37 skipped: {_e37}")
 
+        # Часть 38 (04.12.2026): модели обновлены до актуальных — Gemini Omni 1.2
+        # (дешевле), Kling 4.0 Flash / 4.0 HD, Nano Banana 2 Lite, GPT Image 2.6,
+        # Ideogram 4.6. У ключей ниже другой закуп, поэтому их цены один раз
+        # переписываются из кода. Новые ключи (kling_4, minimax_*, flux3_max,
+        # edit_ideogram, anim_kling_hd, anim_minimax, anim_flux3max) берут цену из
+        # кода сами: в bot_gen_prices их строк нет.
+        try:
+            _v38 = await conn.fetchval("SELECT value FROM settings WHERE key='gen_prices_v38'")
+            if _v38 != "1":
+                for _k38 in ("vid_lite", "vid_fast", "vid_pro", "kling_turbo", "kling_pro",
+                             "nb_flash", "anim_veo", "anim_kling"):
+                    for _d38 in (IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS, ANIM_MODELS):
+                        if _k38 in _d38:
+                            await conn.execute(
+                                "UPDATE bot_gen_prices SET credits=$1 WHERE model_key=$2",
+                                int(_d38[_k38].get("credits", 0)), _k38)
+                await conn.execute(
+                    "INSERT INTO settings (key, value) VALUES ('gen_prices_v38','1') "
+                    "ON CONFLICT (key) DO UPDATE SET value='1'")
+                logging.info("gen_prices_v38: цены обновлённых моделей записаны в БД")
+        except Exception as _e38:
+            logging.warning(f"gen_prices_v38 skipped: {_e38}")
+
         # Цены на генерации + список отключённых моделей
         rows_gen = await conn.fetch("SELECT * FROM bot_gen_prices")
         if rows_gen:
@@ -1799,6 +1822,17 @@ async def load_prices_from_db():
                 set_model_credits(key, credits)
             # Отключённые провайдером модели не включаются из БД ни при каких условиях
             DISABLED_MODELS.update(RETIRED_MODELS)
+            # Часть 38: новых моделей в таблице нет — добавляем их строки, иначе
+            # переключатель «вкл/выкл» и правка цены в админке на них не действуют.
+            _known = {r["model_key"] for r in rows_gen}
+            for _sec, _dct in (("image", IMAGE_MODELS), ("video", VIDEO_MODELS),
+                               ("anim", ANIM_MODELS), ("edit", EDIT_MODELS)):
+                for _key, _m in _dct.items():
+                    if _key not in _known:
+                        await conn.execute("""
+                            INSERT INTO bot_gen_prices (model_key, section, credits)
+                            VALUES ($1,$2,$3) ON CONFLICT (model_key) DO NOTHING
+                        """, _key, _sec, int(_m.get("credits", 10)))
         else:
             # Записываем дефолтные
             all_models = list(IMAGE_MODELS.items()) + list(VIDEO_MODELS.items()) + list(ANIM_MODELS.items()) + list(EDIT_MODELS.items())

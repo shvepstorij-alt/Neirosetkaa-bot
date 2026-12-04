@@ -1773,7 +1773,8 @@ async def adm_popular(cb: CallbackQuery):
                 "video": {
                     "label": "🎥 Видео",
                     "keys": ["vid_lite", "vid_fast", "vid_pro",
-                             "kling_turbo", "kling_pro"],
+                             "kling_turbo", "kling_4", "kling_pro",
+                             "minimax_h3", "minimax_h3_2k", "flux3_max"],
                 },
                 "edit": {
                     "label": "✏️ Редактирование",

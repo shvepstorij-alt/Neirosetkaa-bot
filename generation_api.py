@@ -623,7 +623,7 @@ async def api_generate_fal_image(prompt: str, model_id: str, aspect_ratio: str =
             "enable_safety_checker": True,
         }
     elif "ideogram/v4" in model_id:
-        # Ideogram 4.5: image_size + quality (low $0.03 / medium $0.06 / high $0.22)
+        # Ideogram 4.5 / 4.6: image_size + quality (low $0.03 / medium $0.06 / high $0.10–0.22)
         payload = {
             "prompt": prompt,
             "image_size": aspect_map_flux.get(aspect_ratio, "square_hd"),
@@ -638,8 +638,9 @@ async def api_generate_fal_image(prompt: str, model_id: str, aspect_ratio: str =
             "num_images": 1,
         }
     elif "gpt-image-2" in model_id:
-        # GPT Image 2.5 (flare/sunburst) умеет ещё xhigh и max; GPT Image 2 — до high
-        _q_ok = (("low", "medium", "high", "xhigh", "max") if "gpt-image-2.5" in model_id
+        # GPT Image 2.5 / 2.6 (flare/sunburst) умеют ещё xhigh и max; GPT Image 2 — до high
+        _q_ok = (("low", "medium", "high", "xhigh", "max")
+                 if ("gpt-image-2.5" in model_id or "gpt-image-2.6" in model_id)
                  else ("low", "medium", "high"))
         _q = quality if quality in _q_ok else ("high" if quality in ("xhigh", "max") else "medium")
         payload = {
@@ -717,6 +718,26 @@ async def api_generate_fal_image(prompt: str, model_id: str, aspect_ratio: str =
 def _fal_video_payload(model_id: str, prompt: str, aspect_ratio: str, duration: int,
                        resolution: str = "") -> dict:
     """Payload text-to-video под конкретную модель (по их схемам на fal.ai)."""
+    if model_id.startswith("kling/v4"):
+        # Часть 38: Kling 4.0 и 4.0 Flash — duration ЧИСЛОМ (4.0: 3–30, Flash: 3–20),
+        # resolution (Flash — только 720p), звук генерируется сам.
+        _ar = aspect_ratio if aspect_ratio in ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9") else "16:9"
+        _max = 20 if "/flash/" in model_id else 30
+        _res = "720p" if "/flash/" in model_id else (resolution if resolution in ("720p", "1080p") else "1080p")
+        return {"prompt": prompt, "duration": max(3, min(_max, int(duration or 5))),
+                "resolution": _res, "aspect_ratio": _ar}
+    if model_id.startswith("minimax/h3"):
+        # Часть 38: MiniMax H3 — duration 5–15 числом, resolution "768P"/"2K" (заглавная P).
+        _ar = aspect_ratio if aspect_ratio in ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16") else "16:9"
+        return {"prompt": prompt, "duration": max(5, min(15, int(duration or 5))),
+                "resolution": resolution if resolution in ("480P", "768P", "2K", "4K") else "768P",
+                "aspect_ratio": _ar}
+    if "flux-3-max" in model_id:
+        # Часть 38: FLUX 3 Max — duration 5–20, 720p (выше — апскейл и дороже), звук.
+        _ar = aspect_ratio if aspect_ratio in ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16") else "auto"
+        return {"prompt": prompt, "duration": max(5, min(20, int(duration or 5))),
+                "resolution": resolution if resolution in ("720p", "1080p") else "720p",
+                "aspect_ratio": _ar, "generate_audio": True}
     if "kling" in model_id:
         if "v3" in model_id:
             return {"prompt": prompt, "duration": str(duration), "aspect_ratio": aspect_ratio,
@@ -746,10 +767,12 @@ def _fal_video_payload(model_id: str, prompt: str, aspect_ratio: str, duration: 
         return {"prompt": prompt, "duration": int(duration), "aspect_ratio": aspect_ratio,
                 "resolution": resolution or "720p"}
     if "gemini-omni" in model_id:
-        # Gemini Omni Flash: только 16:9 и 9:16, длительность 3–10 сек.
+        # Gemini Omni Flash: только 16:9 и 9:16; длительность 3–10 сек (1.1),
+        # 3–15 сек (1.2, часть 38).
         _ar = aspect_ratio if aspect_ratio in ("16:9", "9:16") else "16:9"
+        _max = 15 if "/v1.2/" in model_id else 10
         return {"prompt": prompt, "aspect_ratio": _ar, "resolution": resolution or "720p",
-                "duration": max(3, min(10, int(duration or 8)))}
+                "duration": max(3, min(_max, int(duration or 8)))}
     return {"prompt": prompt, "aspect_ratio": aspect_ratio}
 
 
@@ -909,8 +932,9 @@ async def api_generate_image(prompt: str, model_id: str, aspect_ratio: str = "1:
 # Preview-модели gemini-3.1-flash-image-preview и gemini-3-pro-image-preview
 # Google отключил 25.06.2026 — раньше они стояли здесь и давали только 404.
 EDIT_GEMINI_MODELS = [
-    "gemini-2.5-flash-image",      # Nano Banana — основная (до 15.03.2027)
+    # Часть 38: основная — Nano Banana 2.1 (новее, цена та же: $0.034 за 1K).
     "gemini-nano-banana-2.1",      # Nano Banana 2.1 — GA с 06.10.2026
+    "gemini-2.5-flash-image",      # Nano Banana — резерв (Google закрывает 15.03.2027)
 ]
 
 
@@ -954,7 +978,9 @@ def _fal_edit_payload(model_id: str, data_uri: str, prompt: str, quality: str = 
     if "gpt-image" in model_id:
         # GPT Image edit: image_urls (массив). Качество по умолчанию у fal —
         # самое дорогое, поэтому задаём его явно (из конфига модели).
-        _ok = ("low", "medium", "high", "xhigh", "max") if "gpt-image-2.5" in model_id else ("low", "medium", "high")
+        _ok = (("low", "medium", "high", "xhigh", "max")
+               if ("gpt-image-2.5" in model_id or "gpt-image-2.6" in model_id)
+               else ("low", "medium", "high"))
         return {"prompt": prompt, "image_urls": [data_uri],
                 "quality": quality if quality in _ok else "medium"}
     if "grok-imagine-image" in model_id:
@@ -967,6 +993,12 @@ def _fal_edit_payload(model_id: str, data_uri: str, prompt: str, quality: str = 
     if "flux-3" in model_id:
         return {"prompt": prompt, "image_urls": [data_uri], "resolution": "1k",
                 "output_format": "jpeg", "safety_tolerance": 2}
+    if "ideogram/v4" in model_id:
+        # Часть 38: Ideogram 4.6 edit — image_url (одна картинка) + quality.
+        # Цена — за готовую картинку: medium $0.06 до 2K.
+        return {"prompt": prompt, "image_url": data_uri,
+                "quality": quality if quality in ("very_low", "low", "medium") else "medium",
+                "num_images": 1}
     return {"prompt": prompt, "image_url": data_uri}   # Flux Kontext и др.
 
 
@@ -1006,6 +1038,31 @@ def _fal_anim_payload(model_id: str, image_uri: str, prompt: str, duration: int,
     строку "5"/"10", Wan — num_frames вместо duration, Grok — число.
     """
     p = {"image_url": image_uri, "prompt": prompt}
+    if model_id.startswith("kling/v4"):
+        # Часть 38: Kling 4.0 / 4.0 Flash — start_image_url, duration числом.
+        # Конечный кадр умеет только полная 4.0 (у Flash его нет).
+        _flash = "/flash/" in model_id
+        p = {"start_image_url": image_uri, "prompt": prompt,
+             "duration": max(3, min(20 if _flash else 30, int(duration or 5))),
+             "resolution": "720p" if _flash else (resolution if resolution in ("720p", "1080p") else "1080p")}
+        if last_uri and not _flash:
+            p["end_image_url"] = last_uri
+        return p
+    if model_id.startswith("minimax/h3"):
+        # Часть 38: MiniMax H3 — image_url (+ end_image_url), 5–15 сек, "768P"/"2K".
+        p = {"image_url": image_uri, "prompt": prompt, "duration": max(5, min(15, int(duration or 5))),
+             "resolution": resolution if resolution in ("480P", "768P", "2K", "4K") else "768P"}
+        if last_uri:
+            p["end_image_url"] = last_uri
+        return p
+    if "flux-3-max" in model_id:
+        # Часть 38: FLUX 3 Max — image_url (+ end_image_url), 5–20 сек, 720p, звук.
+        p = {"image_url": image_uri, "prompt": prompt, "duration": max(5, min(20, int(duration or 5))),
+             "resolution": resolution if resolution in ("720p", "1080p") else "720p",
+             "aspect_ratio": "auto", "generate_audio": True}
+        if last_uri:
+            p["end_image_url"] = last_uri
+        return p
     if "wan-3" in model_id:
         # Wan 3.0: start_image_url (не image_url), длительность числом, 720p, звук
         p = {"start_image_url": image_uri, "prompt": prompt, "duration": int(duration),
@@ -1024,7 +1081,9 @@ def _fal_anim_payload(model_id: str, image_uri: str, prompt: str, duration: int,
         p["duration"] = int(duration)
         p["resolution"] = resolution or "720p"
     elif "gemini-omni" in model_id:
-        p["duration"] = max(3, min(10, int(duration or 8)))
+        # 1.2: до 15 сек, но с конечным кадром — не больше 10 (как и у 1.1)
+        _max = 15 if ("/v1.2/" in model_id and not last_uri) else 10
+        p["duration"] = max(3, min(_max, int(duration or 8)))
         p["resolution"] = resolution or "720p"
         p["aspect_ratio"] = aspect_ratio if aspect_ratio in ("16:9", "9:16") else "16:9"
         if last_uri:

@@ -111,14 +111,61 @@ def kb_gen_back_row():
     return [InlineKeyboardButton(text="⬅️ Генерации", callback_data="menu_gen"),
             _eib("Главное меню", "back_main")]
 
+def _active_brand_keys(models: dict, brands: dict, brand: str) -> list:
+    return [k for k in brands.get(brand, []) if k in models and k not in DISABLED_MODELS]
+
+
+def _brand_entry(kind: str, brand: str, label: str, eid_key: str, fallback_emoji: str,
+                 always_folder: bool = False):
+    """Кнопка бренда в меню «Изображение» / «Видео» (часть 38, 04.12.2026).
+
+    У бренда несколько моделей → кнопка открывает папку с выбором модели
+    («Kling 4.0 · от 129 кр ›»). Модель одна → кнопка ведёт сразу к ней,
+    без лишнего экрана («FLUX 3 Max · 229 кр»). Нет включённых — кнопки нет.
+    """
+    import re as _re
+    models = IMAGE_MODELS if kind == "image" else VIDEO_MODELS
+    brands = IMAGE_BRAND_MODELS if kind == "image" else VIDEO_BRAND_MODELS
+    keys = _active_brand_keys(models, brands, brand)
+    if not keys:
+        return None
+
+    def _price(m):
+        d = m.get("durations")
+        return min(c for c, _ in d.values()) if d else int(m.get("credits", 0))
+
+    if len(keys) == 1 and not always_folder:
+        m = models[keys[0]]
+        name = _re.sub(r'^[^\w\s]+\s*', '', m["name"]).strip()
+        text = f"{name} · {_price(m)} кр"
+        cb = f"{'imodel' if kind == 'image' else 'vmodel'}:{keys[0]}"
+    else:
+        text = f"{label} · от {min(_price(models[k]) for k in keys)} кр ›"
+        cb = f"{'iband' if kind == 'image' else 'vband'}:{brand}"
+    if UI_EMOJI_IDS.get(eid_key):
+        return InlineKeyboardButton(text=text, callback_data=cb, icon_custom_emoji_id=UI_EMOJI_IDS[eid_key])
+    return InlineKeyboardButton(text=f"{fallback_emoji} {text}", callback_data=cb)
+
+
+def _brand_rows(kind: str, entries: list) -> list:
+    rows = []
+    for e in entries:
+        btn = _brand_entry(kind, *e)
+        if btn:
+            rows.append([btn])
+    return rows
+
+
 def kb_image_brands():
-    """Верхний уровень: выбор бренда моделей."""
+    """Верхний уровень: бренды. Несколько моделей — папка, одна — сразу модель."""
     return InlineKeyboardMarkup(inline_keyboard=[
-        [_eib("GPT Image",    "iband:gptimg",   "iband_gptimg")],
-        [_eib("Nano Banana",  "iband:nano",     "iband_nano")],
-        [_eib("Flux",         "iband:flux",     "iband_flux")],
-        [_eib("Ideogram",     "iband:ideogram", "iband_ideogram")],
-        [_eib("Grok Imagine", "iband:grok",     "iband_grok")],
+        *_brand_rows("image", [
+            ("gptimg",   "GPT Image",    "iband_gptimg",   "🤖"),
+            ("nano",     "Nano Banana",  "iband_nano",     "🍌"),
+            ("flux",     "Flux",         "iband_flux",     "🎭"),
+            ("ideogram", "Ideogram",     "iband_ideogram", "✒️"),
+            ("grok",     "Grok Imagine", "iband_grok",     "⚡"),
+        ]),
         [_eib("Улучшить фото","menu_upscale")],
         kb_gen_back_row(),
     ])
@@ -153,13 +200,18 @@ def kb_image_models():
     return kb_image_brands()
 
 def kb_video_brands():
-    """Верхний уровень: выбор бренда видео-моделей."""
+    """Верхний уровень: бренды. Несколько моделей — папка, одна — сразу модель.
+    Kling всегда папка: в ней ещё Motion Control."""
     return InlineKeyboardMarkup(inline_keyboard=[
-        [_eib("Gemini Omni", "vband:veo",      "vband_veo")],
-        [_eib("Kling",       "vband:kling",    "vband_kling")],
-        [_eib("Seedance",    "vband:seedance", "vband_seedance")],
-        [_eib("Wan",         "vband:wan",      "vband_wan")],
-        [_eib("Grok",        "vband:grok",     "vband_grok")],
+        *_brand_rows("video", [
+            ("kling",    "Kling 4.0",   "vband_kling",    "🎞", True),
+            ("veo",      "Gemini Omni", "vband_veo",      "🎥"),
+            ("seedance", "Seedance",    "vband_seedance", "🎬"),
+            ("minimax",  "MiniMax H3",  "vband_minimax",  "🌀"),
+            ("flux",     "FLUX 3 Max",  "vband_flux",     "🚀"),
+            ("wan",      "Wan",         "vband_wan",      "🌊"),
+            ("grok",     "Grok",        "vband_grok",     "⚡"),
+        ]),
         kb_gen_back_row(),
     ])
 

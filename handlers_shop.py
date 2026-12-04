@@ -1671,7 +1671,7 @@ async def menu_balance(cb: CallbackQuery):
     nano_keys = ["nb_flash", "nb_2", "nb_pro"]
     fal_img_keys = ["flux_pro", "ideogram_v3"]
     vid_keys  = ["vid_lite", "vid_fast", "vid_pro"]
-    kling_keys = ["kling_turbo", "kling_pro"]
+    kling_keys = ["kling_turbo", "kling_4", "kling_pro"]
 
     def model_line(k, d):
         m = d[k]

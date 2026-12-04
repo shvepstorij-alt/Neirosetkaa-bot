@@ -21,7 +21,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from config import (
     brand_min_credits,
-    ANIM_MODELS, DISABLED_MODELS, EDIT_MODELS, EVOLINK_API_KEY, FAL_API_KEY, IMAGE_BRAND_MODELS,
+    ANIM_BRAND_MODELS, ANIM_BRAND_TITLES, ANIM_MODELS, DISABLED_MODELS, EDIT_MODELS, EVOLINK_API_KEY, FAL_API_KEY, IMAGE_BRAND_MODELS,
     IMAGE_BRAND_TITLES, IMAGE_MODELS, MOTION_MODEL_ID, MOTION_PRICES, UI_EMOJI_IDS, UPSCALE_CREDIT_COST,
     VIDEO_BRAND_MODELS, VIDEO_BRAND_TITLES, VIDEO_MODELS, _anim_history, _motion_history, _photo_history,
     _record_generation, _veo_semaphore, _video_history, bot, claude_client, dp,
@@ -738,10 +738,12 @@ async def menu_video(cb: CallbackQuery, state: FSMContext):
         f"💵 Баланс: <b>{cr} кр</b>\n\n"
         f"<b>Выбери модель:</b>\n\n"
         f'{tg_emoji_ui("vband_veo", "🎥")} <b>Gemini Omni</b> - Google, до 4K + аудио, от {brand_min_credits("video", "veo")} кр\n'
-        f'{tg_emoji_ui("vband_kling", "🎞")} <b>Kling</b> - плавная физика + аудио, от {brand_min_credits("video", "kling")} кр\n'
+        f'{tg_emoji_ui("vband_kling", "🎞")} <b>Kling 4.0</b> - плавная физика + аудио, от {brand_min_credits("video", "kling")} кр\n'
         f'{tg_emoji_ui("vband_seedance", "🎬")} <b>Seedance</b> - нативное аудио, от {brand_min_credits("video", "seedance")} кр\n'
         f'{tg_emoji_ui("vband_wan", "🌊")} <b>Wan</b> - топ open-source, от {brand_min_credits("video", "wan")} кр\n'
-        f'{tg_emoji_ui("vband_grok", "⚡")} <b>Grok</b> - xAI, нативное аудио, от {brand_min_credits("video", "grok")} кр\n\n'
+        f'{tg_emoji_ui("vband_grok", "⚡")} <b>Grok</b> - xAI, нативное аудио, от {brand_min_credits("video", "grok")} кр\n'
+        f'{tg_emoji_ui("vband_minimax", "🌀")} <b>MiniMax H3</b> - Hailuo 3, дешевле всех, от {brand_min_credits("video", "minimax")} кр\n'
+        f'{tg_emoji_ui("vband_flux", "🚀")} <b>FLUX 3 Max</b> - видео за секунды, от {brand_min_credits("video", "flux")} кр\n\n'
         f"⏱ <i>Время генерации: 1–10 минут</i>"
     )
     try:
@@ -764,7 +766,7 @@ async def choose_vid_brand(cb: CallbackQuery, state: FSMContext):
     _vbrand_eid_key = f"vband_{brand}"
     _vbrand_fallbacks = {
         "vband_veo": "🎥", "vband_kling": "🎞", "vband_seedance": "🎬",
-        "vband_wan": "🌊", "vband_grok": "⚡",
+        "vband_wan": "🌊", "vband_grok": "⚡", "vband_minimax": "🌀", "vband_flux": "🚀",
     }
     _vbrand_fb = _vbrand_fallbacks.get(_vbrand_eid_key, "")
     title = f"{tg_emoji_ui(_vbrand_eid_key, _vbrand_fb)} <b>{_vbrand_name}</b>" if UI_EMOJI_IDS.get(_vbrand_eid_key) else f"<b>{_vbrand_name}</b>"
@@ -962,12 +964,8 @@ async def vid_prompt_photo(message: Message, state: FSMContext):
     await state.update_data(first_photo_id=_photo_file_id(message), first_photo=None,
                             anim_mode="one")
     await state.set_state(AnimState.waiting_first_photo)
-    _active_anim = {k: v for k, v in ANIM_MODELS.items() if k not in DISABLED_MODELS}
-    _rows = []
-    for _k, _m in _active_anim.items():
-        _rows.append([InlineKeyboardButton(
-            text=f"{_re_clean_name(_m['name'])} - {_m['credits']} кр",
-            callback_data=f"anim_model:{_k}")])
+    # Часть 38: те же папки, что в «Анимировать фото»
+    _rows = _anim_brand_rows()
     _rows.append([_eib("Главное меню", "back_main")])
     await message.answer(
         "📷 <b>Вижу фото!</b>\n\n"
@@ -1127,8 +1125,12 @@ async def go_video(cb: CallbackQuery, state: FSMContext):
         "vid_lite":     120,   # Veo Lite ~ 2 мин
         "vid_fast":     180,   # Veo Fast ~ 3 мин
         "vid_pro":      240,   # Veo Pro ~ 4 мин
-        "kling_turbo":  300,   # Kling 2.5 Turbo ~ 5 мин
-        "kling_pro":    600,   # Kling 3.0 Pro ~ 10 мин
+        "kling_turbo":  180,   # Kling 4.0 Flash ~ 3 мин
+        "kling_4":      300,   # Kling 4.0 ~ 5 мин
+        "kling_pro":    420,   # Kling 4.0 HD ~ 7 мин
+        "minimax_h3":   150,   # MiniMax H3 ~ 2,5 мин
+        "minimax_h3_2k": 210,  # MiniMax H3 2K ~ 3,5 мин
+        "flux3_max":    60,    # FLUX 3 Max ~ 1 мин
         "seedance_15":  180,   # Seedance 1.5 Pro ~ 3 мин
         "seedance_20":  240,   # Seedance 2.0 ~ 4 мин
         "seedance_25":  300,   # Seedance 2.5 ~ 5 мин
@@ -2041,9 +2043,11 @@ async def menu_edit(cb: CallbackQuery, state: FSMContext):
         "edit_grok":   "iband_grok",
         "edit_gpt":    "iband_gptimg",
         "edit_flux":   "iband_flux",
+        "edit_ideogram": "iband_ideogram",
     }
     _EDIT_EMOJI_FB = {
         "iband_nano": "🍌", "iband_grok": "⚡", "iband_gptimg": "🤖", "iband_flux": "🎭",
+        "iband_ideogram": "✒️",
     }
     import re as _re_edit
     lines = []
@@ -2412,48 +2416,121 @@ async def menu_anim(cb: CallbackQuery, state: FSMContext):
         await cb.answer()
         return
 
-    _ANIM_EMOJI_KEY = {
-        "anim_veo":   "vband_veo",
-        "anim_grok":  "vband_grok",
-        "anim_kling": "vband_kling",
-        "anim_wan":   "vband_wan",
-    }
-    _ANIM_FALLBACK = {
-        "anim_veo": "🎥", "anim_grok": "⚡", "anim_kling": "🎞", "anim_wan": "🌊",
-    }
-    import re as _re_anim
+    text, kb = _anim_menu_view(cr)
+    try:
+        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
+    except Exception:
+        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await cb.answer()
 
-    # Строим список моделей
+
+# ── Папки «Анимировать фото» (часть 38, 04.12.2026) ─────────────────────────
+# Несколько моделей бренда (Kling 4.0 Flash и HD) — папка с выбором; одна —
+# кнопка сразу ведёт к модели. Экран можно открыть и без сброса состояния:
+# клиент мог уже прислать фото (пришёл из «Видео»), его терять нельзя.
+_ANIM_EMOJI_KEY = {
+    "anim_veo":   "vband_veo",
+    "anim_grok":  "vband_grok",
+    "anim_kling": "vband_kling",
+    "anim_kling_hd": "vband_kling",
+    "anim_wan":   "vband_wan",
+    "anim_minimax": "vband_minimax",
+    "anim_flux3max": "vband_flux",
+}
+_ANIM_FALLBACK = {
+    "anim_veo": "🎥", "anim_grok": "⚡", "anim_kling": "🎞", "anim_wan": "🌊",
+    "anim_kling_hd": "🎞", "anim_minimax": "🌀", "anim_flux3max": "🚀",
+}
+
+
+def _anim_clean(m: dict) -> str:
+    return re.sub(r'^[^\w\s]+\s*', '', m['name']).strip()
+
+
+def _anim_btn(text: str, cb_data: str, key: str) -> InlineKeyboardButton:
+    eid = UI_EMOJI_IDS.get(_ANIM_EMOJI_KEY.get(key, ""), "")
+    if eid:
+        return InlineKeyboardButton(text=text, callback_data=cb_data, icon_custom_emoji_id=eid)
+    _fb = _ANIM_FALLBACK.get(key, "")
+    return InlineKeyboardButton(text=f"{_fb} {text}".strip(), callback_data=cb_data)
+
+
+def _anim_active(keys) -> list:
+    return [k for k in keys if k in ANIM_MODELS and k not in DISABLED_MODELS]
+
+
+def _anim_brand_rows() -> list:
+    """Кнопки брендов анимации: папка (несколько моделей) или сразу модель."""
+    rows, seen = [], set()
+    for brand, keys in ANIM_BRAND_MODELS.items():
+        act = _anim_active(keys)
+        seen.update(keys)
+        if not act:
+            continue
+        if len(act) == 1:
+            m = ANIM_MODELS[act[0]]
+            rows.append([_anim_btn(f"{_anim_clean(m)} · {m['credits']} кр", f"anim_model:{act[0]}", act[0])])
+        else:
+            _min = min(ANIM_MODELS[k]["credits"] for k in act)
+            rows.append([_anim_btn(f"{ANIM_BRAND_TITLES.get(brand, brand)} · от {_min} кр ›",
+                                   f"abrand:{brand}", act[0])])
+    # Модель, которую забыли вписать в папки, всё равно показываем отдельной кнопкой
+    for k in _anim_active(ANIM_MODELS.keys()):
+        if k not in seen:
+            m = ANIM_MODELS[k]
+            rows.append([_anim_btn(f"{_anim_clean(m)} · {m['credits']} кр", f"anim_model:{k}", k)])
+    return rows
+
+
+def _anim_menu_view(cr: int, back_row=None):
     lines = []
-    for key, m in active_anim.items():
+    for key in _anim_active(ANIM_MODELS.keys()):
+        m = ANIM_MODELS[key]
         icon = "🔹" if cr >= m["credits"] else "🔸"
         ek = _ANIM_EMOJI_KEY.get(key, "")
         ename = tg_emoji_ui(ek, _ANIM_FALLBACK.get(key, "")) if ek else ""
-        clean_aname = _re_anim.sub(r'^[^\w\s]+\s*', '', m['name']).strip()
-        lines.append(f"{icon} {ename} <b>{clean_aname}</b> - {m['credits']} кр\n   <i>{m['desc']}</i>")
-
+        lines.append(f"{icon} {ename} <b>{_anim_clean(m)}</b> - {m['credits']} кр\n   <i>{m['desc']}</i>")
     text = (
         f"🏃 <b>Анимировать фото</b>\n\n"
         f"💵 Баланс: <b>{cr} кр</b>\n\n"
         + "\n\n".join(lines) +
         f"\n\n⏱ <i>Время генерации: 1–6 минут</i>"
     )
+    rows = _anim_brand_rows()
+    rows.append(back_row or kb_gen_back_row())
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
-    # Кнопки моделей
-    rows = []
-    for key, m in active_anim.items():
-        ek = _ANIM_EMOJI_KEY.get(key, "")
-        eid = UI_EMOJI_IDS.get(ek, "")
-        clean_aname = _re_anim.sub(r'^[^\w\s]+\s*', '', m['name']).strip()
-        btn = InlineKeyboardButton(
-            text=f"{clean_aname} - {m['credits']} кр",
-            callback_data=f"anim_model:{key}",
-            **{"icon_custom_emoji_id": eid} if eid else {}
-        )
-        rows.append([btn])
-    rows.append(kb_gen_back_row())
 
-    kb = InlineKeyboardMarkup(inline_keyboard=rows)
+@dp.callback_query(F.data.startswith("abrand:"))
+async def anim_brand_folder(cb: CallbackQuery, state: FSMContext):
+    """Папка бренда в «Анимировать фото». Состояние НЕ сбрасываем (фото могло быть уже прислано)."""
+    brand = cb.data.split(":", 1)[1]
+    act = _anim_active(ANIM_BRAND_MODELS.get(brand, []))
+    if not act:
+        await cb.answer("Эти модели сейчас недоступны — выбери другую.", show_alert=True)
+        return
+    cr = await get_credits(cb.from_user.id)
+    lines, rows = [], []
+    for k in act:
+        m = ANIM_MODELS[k]
+        icon = "🔹" if cr >= m["credits"] else "🔸"
+        lines.append(f"{icon} <b>{_anim_clean(m)}</b> - {m['credits']} кр\n   <i>{m['desc']}</i>")
+        rows.append([_anim_btn(f"{_anim_clean(m)} · {m['credits']} кр", f"anim_model:{k}", k)])
+    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="abrand_back")])
+    text = (f"🏃 <b>{ANIM_BRAND_TITLES.get(brand, brand)}</b>\n\n"
+            f"💵 Баланс: <b>{cr} кр</b>\n\n" + "\n\n".join(lines))
+    try:
+        await cb.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+    except Exception:
+        await cb.message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+    await cb.answer()
+
+
+@dp.callback_query(F.data == "abrand_back")
+async def anim_brand_back(cb: CallbackQuery, state: FSMContext):
+    """Назад из папки бренда к списку анимации — без сброса состояния."""
+    cr = await get_credits(cb.from_user.id)
+    text, kb = _anim_menu_view(cr)
     try:
         await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:

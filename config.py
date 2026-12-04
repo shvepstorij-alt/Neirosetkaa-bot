@@ -460,13 +460,15 @@ IMAGE_MODELS = {
     },
     # ── Nano Banana (Gemini Image) ─────────────────────────
     "nb_flash": {
-        "name": "🍌 Nano Banana",
-        "model_id": "gemini-2.5-flash-image",
+        # Часть 38: первая Nano Banana (gemini-2.5-flash-image) заменена на
+        # официальную замену от Google — Nano Banana 2 Lite ($0.034 за 1K).
+        "name": "⚡ Nano Banana 2 Lite",
+        "model_id": "gemini-3.1-flash-lite-image",
         "api": "gemini",
-        "credits": 11,
-        "price": "6₽",
-        "speed": "~3 сек",
-        "desc": "Быстрый, диалоговый",
+        "credits": 9,
+        "price": "5₽",
+        "speed": "~4 сек",
+        "desc": "Самый быстрый Gemini, 1K",
     },
     # gemini-3.1-flash-image-preview и gemini-3-pro-image-preview Google отключил
     # 25.06.2026 — с тех пор эти две модели в боте отвечали только ошибкой.
@@ -503,10 +505,11 @@ IMAGE_MODELS = {
         "desc": "Black Forest Labs, новейший — фотореализм",
     },
     "ideogram_v3": {
-        # Часть 37: Ideogram 4.5 (medium $0.06); резерв — Ideogram V3. Ключ прежний.
-        "name": "✒️ Ideogram 4.5",
-        "model_id": "ideogram/v4.5",
-        "fal_fallback_id": "fal-ai/ideogram/v3",
+        # Часть 38: Ideogram 4.6 (19.11.2026, medium $0.06 — как 4.5); резерв —
+        # Ideogram 4.5. Ключ прежний.
+        "name": "✒️ Ideogram 4.6",
+        "model_id": "ideogram/v4.6",
+        "fal_fallback_id": "ideogram/v4.5",
         "api": "fal",
         "quality": "medium",
         "credits": 16,
@@ -540,7 +543,10 @@ IMAGE_MODELS = {
         "speed": "~10 сек",
         "desc": "xAI, лучшее качество и текст",
     },
-    # ── OpenAI GPT Image 2.5 (через fal.ai, 3 уровня качества) ───
+    # ── OpenAI GPT Image (через fal.ai, 3 уровня качества) ───
+    # Часть 38: обычная и Pro — GPT Image 2.6 Sunburst (high/max стоят как у 2.5).
+    # Быстрая остаётся на 2.5 Flare: medium у 2.6 стоит $0.043 против $0.013 —
+    # это втрое дороже её цены в 4 кр.
     "gptimg_fast": {
         # Часть 37: GPT Image 2.5 Flare, medium ($0.013 за 1024²); резерв — GPT Image 2
         "name": "⚡ GPT Image 2.5 Flare",
@@ -554,10 +560,10 @@ IMAGE_MODELS = {
         "desc": "OpenAI, быстрая — проверить идею",
     },
     "gptimg_std": {
-        # GPT Image 2.5 Sunburst, high ($0.053 за 1024²)
-        "name": "🤖 GPT Image 2.5",
-        "model_id": "openai/gpt-image-2.5/sunburst/text-to-image",
-        "fal_fallback_id": "openai/gpt-image-2",
+        # GPT Image 2.6 Sunburst, high ($0.053 за 1024²); резерв — 2.5
+        "name": "🤖 GPT Image 2.6",
+        "model_id": "openai/gpt-image-2.6/sunburst/text-to-image",
+        "fal_fallback_id": "openai/gpt-image-2.5/sunburst/text-to-image",
         "api": "fal",
         "quality": "high",
         "credits": 14,
@@ -566,10 +572,10 @@ IMAGE_MODELS = {
         "desc": "OpenAI, новейшая — рекомендованное качество",
     },
     "gptimg_pro": {
-        # GPT Image 2.5 Sunburst, max ($0.21 за 1024²)
-        "name": "💎 GPT Image 2.5 Pro",
-        "model_id": "openai/gpt-image-2.5/sunburst/text-to-image",
-        "fal_fallback_id": "openai/gpt-image-2",
+        # GPT Image 2.6 Sunburst, max ($0.21 за 1024²); резерв — 2.5
+        "name": "💎 GPT Image 2.6 Pro",
+        "model_id": "openai/gpt-image-2.6/sunburst/text-to-image",
+        "fal_fallback_id": "openai/gpt-image-2.5/sunburst/text-to-image",
         "api": "fal",
         "quality": "max",
         "credits": 59,
@@ -581,20 +587,22 @@ IMAGE_MODELS = {
 
 # ─── Модели видео ─────────────────────────────────────────
 VIDEO_MODELS = {
-    # ── Google: Gemini Omni Flash 1.1 (через fal.ai) ──────
-    # Veo 3.1 (preview) Google отключает 22.10.2026, замена — Gemini Omni.
-    # Ключи vid_* сохранены (история, статистика, цены в БД). Себестоимость
-    # на fal.ai за 8 сек: 720p $0.80, 1080p $1.20, 4K $2.40 (звук включён).
-    # fallback_model_id — Veo, пока он жив: если новый эндпоинт не ответит.
+    # ── Google: Gemini Omni Flash 1.2 (через fal.ai) ──────
+    # Часть 38 (04.12.2026): 1.1 → 1.2 (вышла 05.11.2026; с 03.12 Google сам
+    # переводит запросы 1.1 на 1.2). Ключи vid_* прежние (история, цены в БД).
+    # Себестоимость на fal.ai за 8 сек: 720p $0.655, 1080p $0.983, 4K $1.966
+    # (звук включён) — на ~18% дешевле 1.1, цены для клиента снижены так же.
+    # fal_fallback_id — 1.1, если 1.2 не примет параметры.
     "vid_lite": {
         "name": "🎞 Gemini Omni Lite",
-        "model_id": "google/gemini-omni-flash/v1.1/text-to-video",
+        "model_id": "google/gemini-omni-flash/v1.2/text-to-video",
+        "fal_fallback_id": "google/gemini-omni-flash/v1.1/text-to-video",
         "api": "fal",
         "resolution": "720p",
         "fallback_model_id": "veo-3.1-lite-generate-preview",
         "aspects": ["16:9", "9:16"],
-        "credits": 209,
-        "price": "111₽",
+        "credits": 169,
+        "price": "90₽",
         "res": "720p + аудио",
         "desc": "Google, бюджетный, со звуком",
     },
@@ -614,16 +622,37 @@ VIDEO_MODELS = {
         },
     },
     "kling_turbo": {
-        "name": "⚡ Kling 2.5 Turbo",
-        "model_id": "fal-ai/kling-video/v2.5-turbo/pro/text-to-video",
+        # Часть 38: Kling 4.0 Flash (вместо 2.5 Turbo), 720p + звук, $0.094/с.
+        # Ключ прежний. Резерв — 2.5 Turbo (дешевле, проверен).
+        "name": "⚡ Kling 4.0 Flash",
+        "model_id": "kling/v4/flash/text-to-video",
+        "fal_fallback_id": "fal-ai/kling-video/v2.5-turbo/pro/text-to-video",
         "api": "fal",
-        "credits": 99,
-        "price": "53₽",
-        "res": "1080p",
-        "desc": "Плавная физика, быстро",
+        "resolution": "720p",
+        "credits": 129,
+        "price": "69₽",
+        "res": "720p + аудио",
+        "desc": "Новейший Kling, быстрый и недорогой",
         "durations": {
-            5:  (99, "53₽"),
-            10: (189, "101₽"),
+            5:  (129, "69₽"),
+            10: (249, "133₽"),
+        },
+    },
+    "kling_4": {
+        # Часть 38: Kling 4.0, 720p + стерео-звук, $0.157/с. Резерв — 2.5 Turbo
+        # (v3 Pro в 1080p дороже этой цены).
+        "name": "🎞 Kling 4.0",
+        "model_id": "kling/v4/text-to-video",
+        "fal_fallback_id": "fal-ai/kling-video/v2.5-turbo/pro/text-to-video",
+        "api": "fal",
+        "resolution": "720p",
+        "credits": 209,
+        "price": "111₽",
+        "res": "720p + аудио",
+        "desc": "Флагман Kling, стерео-звук",
+        "durations": {
+            5:  (209, "111₽"),
+            10: (419, "223₽"),
         },
     },
     "seedance_15": {
@@ -641,28 +670,32 @@ VIDEO_MODELS = {
     },
     "vid_fast": {
         "name": "🎥 Gemini Omni Fast",
-        "model_id": "google/gemini-omni-flash/v1.1/text-to-video",
+        "model_id": "google/gemini-omni-flash/v1.2/text-to-video",
+        "fal_fallback_id": "google/gemini-omni-flash/v1.1/text-to-video",
         "api": "fal",
         "resolution": "1080p",
         "fallback_model_id": "veo-3.1-fast-generate-preview",
         "aspects": ["16:9", "9:16"],
-        "credits": 319,
-        "price": "170₽",
+        "credits": 259,
+        "price": "138₽",
         "res": "1080p + аудио",
         "desc": "Google, баланс цены и качества",
     },
     "kling_pro": {
-        "name": "🏆 Kling 3.0 Pro",
-        "model_id": "fal-ai/kling-video/v3/pro/text-to-video",
+        # Часть 38: Kling 4.0 в 1080p (вместо 3.0 Pro), $0.235/с. Ключ прежний.
+        # Резерв — Kling 3.0 Pro (1080p, $0.168/с — дешевле этой цены).
+        "name": "🏆 Kling 4.0 HD",
+        "model_id": "kling/v4/text-to-video",
+        "fal_fallback_id": "fal-ai/kling-video/v3/pro/text-to-video",
         "api": "fal",
-        "credits": 229,
-        "price": "122₽",
+        "resolution": "1080p",
+        "credits": 309,
+        "price": "165₽",
         "res": "1080p + аудио",
-        "desc": "Кинематограф + аудио",
+        "desc": "Флагман Kling в 1080p — кино-качество",
         "durations": {
-            5:  (229, "122₽"),
-            8:  (359, "191₽"),
-            10: (439, "234₽"),
+            5:  (309, "165₽"),
+            10: (619, "330₽"),
         },
     },
     "grok_vid": {
@@ -713,15 +746,63 @@ VIDEO_MODELS = {
     },
     "vid_pro": {
         "name": "💎 Gemini Omni Pro",
-        "model_id": "google/gemini-omni-flash/v1.1/text-to-video",
+        "model_id": "google/gemini-omni-flash/v1.2/text-to-video",
+        "fal_fallback_id": "google/gemini-omni-flash/v1.1/text-to-video",
         "api": "fal",
         "resolution": "4k",
         "fallback_model_id": "veo-3.1-generate-preview",
         "aspects": ["16:9", "9:16"],
-        "credits": 629,
-        "price": "335₽",
+        "credits": 519,
+        "price": "277₽",
         "res": "4K + аудио",
         "desc": "Кино-качество Google",
+    },
+    # ── MiniMax H3 / Hailuo 3 (через fal.ai), часть 38 ─────
+    # 768P — родное разрешение ($0.06/с), 2K — апскейл ($0.13/с). Звук есть.
+    "minimax_h3": {
+        "name": "🌀 MiniMax H3",
+        "model_id": "minimax/h3/text-to-video",
+        "api": "fal",
+        "resolution": "768P",
+        "credits": 79,
+        "price": "42₽",
+        "res": "768p + аудио",
+        "desc": "Hailuo 3 — живое движение, очень недорого",
+        "durations": {
+            5:  (79, "42₽"),
+            10: (159, "85₽"),
+        },
+    },
+    "minimax_h3_2k": {
+        "name": "🌀 MiniMax H3 2K",
+        "model_id": "minimax/h3/text-to-video",
+        "api": "fal",
+        "resolution": "2K",
+        "credits": 169,
+        "price": "90₽",
+        "res": "2K + аудио",
+        "desc": "Hailuo 3 в высоком разрешении",
+        "durations": {
+            5:  (169, "90₽"),
+            10: (349, "186₽"),
+        },
+    },
+    # ── FLUX 3 Max (fal Research + Black Forest Labs), часть 38 ──
+    # Самая быстрая: 10 сек видео ≈ за 12 сек. 720p + звук, $0.17/с по
+    # обычному тарифу (скидка fal до 07.12.2026 в цену не закладывается).
+    "flux3_max": {
+        "name": "🚀 FLUX 3 Max",
+        "model_id": "blackforestlabs/flux-3-max/text-to-video",
+        "api": "fal",
+        "resolution": "720p",
+        "credits": 229,
+        "price": "122₽",
+        "res": "720p + аудио",
+        "desc": "Самая быстрая — видео за секунды",
+        "durations": {
+            5:  (229, "122₽"),
+            10: (449, "239₽"),
+        },
     },
 }
 
@@ -955,26 +1036,30 @@ ALTERNATIVE_MODELS = {
     "img":   {
         # Imagen 4 отключён Google — альтернативы ведут на живые модели
         # другого провайдера (если Google перегружен, Gemini тоже не поможет).
-        "nb_pro":        ("img", "gptimg_std",  "GPT Image 2.5 (другой провайдер, тоже точный текст)"),
+        "nb_pro":        ("img", "gptimg_std",  "GPT Image 2.6 (другой провайдер, тоже точный текст)"),
         "nb_2":          ("img", "flux_pro",    "Flux 3 (другой провайдер)"),
         "nb_flash":      ("img", "grok_img",    "Grok Imagine (другой провайдер)"),
         "flux_pro":      ("img", "nb_2",        "Nano Banana 2.1 (фотореалистичная альтернатива)"),
         "ideogram_v3":   ("img", "nb_pro",      "Nano Banana Pro (тоже хорошо рисует текст)"),
         "gptimg_pro":    ("img", "nb_pro",      "Nano Banana Pro (другой провайдер)"),
         "gptimg_std":    ("img", "nb_2",        "Nano Banana 2.1 (другой провайдер)"),
-        "gptimg_fast":   ("img", "nb_flash",    "Nano Banana (другой провайдер)"),
+        "gptimg_fast":   ("img", "nb_flash",    "Nano Banana 2 Lite (другой провайдер)"),
         "grok_img":      ("img", "flux_pro",    "Flux 3 (другой провайдер)"),
         "grok_img_pro":  ("img", "flux_pro",    "Flux 3 (другой провайдер)"),
     },
     "vid": {
         "vid_pro":      ("vid", "vid_fast",     "Gemini Omni Fast (1080p, быстрее и дешевле)"),
-        "vid_fast":     ("vid", "kling_turbo",  "Kling 2.5 Turbo (другой провайдер)"),
+        "vid_fast":     ("vid", "kling_turbo",  "Kling 4.0 Flash (другой провайдер)"),
         "vid_lite":     ("vid", "seedance_15",  "Seedance 1.5 Pro (другой провайдер, со звуком)"),
-        "kling_pro":    ("vid", "kling_turbo",  "Kling 2.5 Turbo (быстрее, той же серии)"),
-        "kling_turbo":  ("vid", "seedance_15",  "Seedance 1.5 Pro (другой провайдер)"),
+        "kling_pro":    ("vid", "kling_4",      "Kling 4.0 (720p, дешевле, та же модель)"),
+        "kling_4":      ("vid", "kling_turbo",  "Kling 4.0 Flash (быстрее и дешевле)"),
+        "kling_turbo":  ("vid", "minimax_h3",   "MiniMax H3 (другой провайдер, дешевле)"),
+        "minimax_h3":   ("vid", "seedance_15",  "Seedance 1.5 Pro (другой провайдер)"),
+        "minimax_h3_2k": ("vid", "minimax_h3",  "MiniMax H3 768p (быстрее и дешевле)"),
+        "flux3_max":    ("vid", "kling_4",      "Kling 4.0 (другой провайдер)"),
         "seedance_20":  ("vid", "seedance_15",  "Seedance 1.5 Pro (стабильнее)"),
         "seedance_25":  ("vid", "seedance_20",  "Seedance 2.0 (дешевле, тоже со звуком)"),
-        "seedance_15":  ("vid", "kling_turbo",  "Kling 2.5 Turbo (другой провайдер)"),
+        "seedance_15":  ("vid", "kling_turbo",  "Kling 4.0 Flash (другой провайдер)"),
         "wan_22":       ("vid", "vid_lite",     "Gemini Omni Lite (другой провайдер)"),
         "grok_vid":     ("vid", "seedance_15",  "Seedance 1.5 Pro (другой провайдер)"),
     },
@@ -1053,7 +1138,7 @@ IMAGE_BRAND_MODELS = {
 }
 
 IMAGE_BRAND_TITLES = {
-    "gptimg":   "GPT Image 2.5 (OpenAI)",
+    "gptimg":   "GPT Image 2.6 (OpenAI)",
     "nano":     "Nano Banana",
     "flux":     "Flux",
     "ideogram": "Ideogram",
@@ -1063,18 +1148,22 @@ IMAGE_BRAND_TITLES = {
 
 VIDEO_BRAND_MODELS = {
     "veo":      ["vid_lite", "vid_fast", "vid_pro"],
-    "kling":    ["kling_turbo", "kling_pro"],
+    "kling":    ["kling_turbo", "kling_4", "kling_pro"],
     "seedance": ["seedance_15", "seedance_20", "seedance_25"],
     "wan":      ["wan_22"],
     "grok":     ["grok_vid"],
+    "minimax":  ["minimax_h3", "minimax_h3_2k"],
+    "flux":     ["flux3_max"],
 }
 
 VIDEO_BRAND_TITLES = {
     "veo":      "Gemini Omni (Google)",
-    "kling":    "Kling",
+    "kling":    "Kling 4.0",
     "seedance": "Seedance",
     "wan":      "Wan",
     "grok":     "Grok",
+    "minimax":  "🌀 MiniMax H3 (Hailuo)",
+    "flux":     "🚀 FLUX 3 Max",
 }
 
 
@@ -1728,9 +1817,11 @@ def detect_consultant_intent(user_text: str, reply_text: str) -> tuple[str | Non
     if any(t in combined for t in video_strong) or (any(t in combined for t in video_triggers) and
                                                      ("сделать" in combined or "нужн" in combined or "хочу" in combined or "генерац" in combined)):
         # Попробуем определить конкретную модель
-        if "kling 3" in combined or "клинг 3" in combined or "kling pro" in combined or "аудио" in combined or "со звуком" in combined:
+        if ("kling 4" in combined or "клинг 4" in combined or "kling 3" in combined or "клинг 3" in combined
+                or "kling pro" in combined or "kling hd" in combined or "аудио" in combined or "со звуком" in combined):
             return ("video", "kling_pro")
-        if "kling 2" in combined or "клинг 2" in combined or "kling turbo" in combined or "быстр" in combined:
+        if ("kling flash" in combined or "kling 2" in combined or "клинг 2" in combined
+                or "kling turbo" in combined or "быстр" in combined):
             return ("video", "kling_turbo")
         if "veo" in combined or "вео" in combined or "4k" in combined:
             return ("video", "vid_pro")
@@ -2034,10 +2125,11 @@ EDIT_CREDIT_COST = 11  # редактирование по умолчанию (N
 
 EDIT_MODELS = {
     "edit_gemini": {
-        "name": "🍌 Nano Banana",
+        # Часть 38: основная модель — Nano Banana 2.1 (см. EDIT_GEMINI_MODELS)
+        "name": "🍌 Nano Banana 2.1",
         "api": "gemini",
         "credits": 11,
-        "desc": "Gemini - быстро, диалоговый редактор",
+        "desc": "Gemini — быстро, бережёт лица и детали",
     },
     "edit_grok": {
         "name": "⚡ Grok Imagine 2.0",
@@ -2049,11 +2141,12 @@ EDIT_MODELS = {
         "desc": "xAI — точное следование инструкциям",
     },
     "edit_gpt": {
-        "name": "🤖 GPT Image 2.5",
+        "name": "🤖 GPT Image 2.6",
         "api": "fal",
-        # Часть 37: GPT Image 2.5 Sunburst edit, high (≈$0.065 с учётом входного фото)
-        "model_id": "openai/gpt-image-2.5/sunburst/edit",
-        "fal_fallback_id": "openai/gpt-image-2/edit",
+        # Часть 38: GPT Image 2.6 Sunburst edit, high (≈$0.065 с учётом входного
+        # фото, как у 2.5); резерв — 2.5
+        "model_id": "openai/gpt-image-2.6/sunburst/edit",
+        "fal_fallback_id": "openai/gpt-image-2.5/sunburst/edit",
         "quality": "high",
         "credits": 17,
         "desc": "OpenAI — реализм, сложные правки",
@@ -2067,8 +2160,18 @@ EDIT_MODELS = {
         "credits": 13,
         "desc": "Black Forest Labs — художественный стиль",
     },
+    "edit_ideogram": {
+        # Часть 38: Ideogram 4.6 edit, medium ($0.06) — №1 в рейтинге пошаговой
+        # правки фото (Rapidata). Текст на фото правит лучше всех.
+        "name": "✒️ Ideogram 4.6",
+        "api": "fal",
+        "model_id": "ideogram/v4.6/edit",
+        "quality": "medium",
+        "credits": 16,
+        "desc": "Точные правки и текст на фото",
+    },
 }
-ANIM_CREDIT_COST  = 319  # анимация по умолчанию (Gemini Omni 1080p), часть 36
+ANIM_CREDIT_COST  = 259  # анимация по умолчанию (Gemini Omni 1.2, 1080p), часть 38
 
 # Модели для анимации фото (image-to-video)
 ANIM_MODELS = {
@@ -2076,14 +2179,16 @@ ANIM_MODELS = {
     # image-to-video на fal.ai (Veo 3.1 Google отключает 22.10.2026). Себестоимость
     # 8 сек 1080p — $1.20. Пока Veo жив, он — резерв при сбое нового эндпоинта.
     "anim_veo": {
+        # Часть 38: Gemini Omni 1.2 ($0.983 за 8 сек 1080p), резерв — 1.1
         "name": "🎥 Gemini Omni",
         "api": "fal",
-        "model_id": "google/gemini-omni-flash/v1.1/image-to-video",
+        "model_id": "google/gemini-omni-flash/v1.2/image-to-video",
+        "fal_fallback_id": "google/gemini-omni-flash/v1.1/image-to-video",
         "resolution": "1080p",
         "fallback_model_id": "veo-3.1-fast-generate-preview",
         "aspects": ["16:9", "9:16"],
         "two_frames": True,
-        "credits": 319,
+        "credits": 259,
         "desc": "Google, 8 сек, 1080p + аудио",
         "duration": 8,
     },
@@ -2096,12 +2201,28 @@ ANIM_MODELS = {
         "duration": 6,
     },
     "anim_kling": {
-        "name": "🎞 Kling 2.5 Turbo",
+        # Часть 38: Kling 4.0 Flash ($0.094/с, 720p + звук). У Flash нет
+        # конечного кадра, поэтому two_frames убран. Резерв — 2.5 Turbo.
+        "name": "⚡ Kling 4.0 Flash",
         "api": "fal",
-        "model_id": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+        "model_id": "kling/v4/flash/image-to-video",
+        "fal_fallback_id": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+        "resolution": "720p",
+        "credits": 129,
+        "desc": "Новейший Kling, 5 сек, 720p + аудио",
+        "duration": 5,
+    },
+    "anim_kling_hd": {
+        # Часть 38: Kling 4.0 в 1080p ($0.235/с), умеет первый и последний кадр.
+        # Резерв — Kling 3.0 Pro (дешевле этой цены).
+        "name": "🏆 Kling 4.0 HD",
+        "api": "fal",
+        "model_id": "kling/v4/image-to-video",
+        "fal_fallback_id": "fal-ai/kling-video/v3/pro/image-to-video",
+        "resolution": "1080p",
         "two_frames": True,
-        "credits": 99,
-        "desc": "Плавная физика, 5 сек, 1080p",
+        "credits": 309,
+        "desc": "Флагман Kling, 5 сек, 1080p + аудио",
         "duration": 5,
     },
     "anim_wan": {
@@ -2114,6 +2235,44 @@ ANIM_MODELS = {
         "desc": "Alibaba, 5 сек, 720p + аудио",
         "duration": 5,
     },
+    "anim_minimax": {
+        # Часть 38: MiniMax H3, 768P ($0.06/с), первый и последний кадр
+        "name": "🌀 MiniMax H3",
+        "api": "fal",
+        "model_id": "minimax/h3/image-to-video",
+        "resolution": "768P",
+        "two_frames": True,
+        "credits": 79,
+        "desc": "Hailuo 3, 5 сек, 768p + аудио — дешевле всех",
+        "duration": 5,
+    },
+    "anim_flux3max": {
+        # Часть 38: FLUX 3 Max, 720p ($0.17/с), №1 в image-to-video (Artificial
+        # Analysis, предварительно), первый и последний кадр
+        "name": "🚀 FLUX 3 Max",
+        "api": "fal",
+        "model_id": "blackforestlabs/flux-3-max/image-to-video",
+        "resolution": "720p",
+        "two_frames": True,
+        "credits": 229,
+        "desc": "№1 по качеству оживления, 5 сек, 720p + аудио",
+        "duration": 5,
+    },
+}
+
+# Папки «Анимировать фото» (часть 38): несколько моделей бренда — папка с
+# выбором, одна — кнопка сразу ведёт к модели. Порядок = порядок в меню.
+ANIM_BRAND_MODELS = {
+    "veo":     ["anim_veo"],
+    "kling":   ["anim_kling", "anim_kling_hd"],
+    "flux":    ["anim_flux3max"],
+    "minimax": ["anim_minimax"],
+    "wan":     ["anim_wan"],
+    "grok":    ["anim_grok"],
+}
+ANIM_BRAND_TITLES = {
+    "veo": "Gemini Omni", "kling": "Kling 4.0", "flux": "FLUX 3 Max",
+    "minimax": "MiniMax H3", "wan": "Wan", "grok": "Grok",
 }
 UPSCALE_CREDIT_COST = 39  # Clarity $0.03/Мп результата; результат ограничен ~4 Мп → ≤$0.126, наценка ~40% (часть 36)
 
@@ -2335,6 +2494,8 @@ _MODEL_EID_EXTRA = {
     "edit_gpt": "iband_gptimg", "edit_flux": "iband_flux",
     "anim_veo": "vband_veo", "anim_grok": "vband_grok",
     "anim_kling": "vband_kling", "anim_wan": "vband_wan",
+    "edit_ideogram": "iband_ideogram", "anim_kling_hd": "vband_kling",
+    "anim_minimax": "vband_minimax", "anim_flux3max": "vband_flux",
 }
 
 def _model_eid_key(key: str) -> str:
