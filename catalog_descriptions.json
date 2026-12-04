@@ -1,7 +1,7 @@
 {
-  "version": "2026-11-22-official-v4",
-  "checked_date": "2026-11-22",
-  "scope": "Описания по официальным сайтам сервисов, прочитанным 21 ноября 2026, переведены на русский.",
+  "version": "2026-12-04-official-v5",
+  "checked_date": "2026-12-04",
+  "scope": "Описания по официальным сайтам сервисов, прочитанным 21 ноября 2026, с правками от 4 декабря 2026 (ChatGPT GPT-6.2 и уровни Pro, Claude, Kling 4.0, Midjourney V8.2, Suno v6, Higgsfield, Z.ai GLM-5.4, OpenRouter, Runway), переведены на русский.",
   "services": {
     "grok": {
       "aliases": [
@@ -135,11 +135,11 @@
       ],
       "source_urls": [
         "https://docs.midjourney.com/docs/plans",
-        "https://docs.midjourney.com/docs/models",
-        "https://updates.midjourney.com/v8-1-is-now-the-default-model"
+        "https://docs.midjourney.com/hc/en-us/articles/32199405667853-Version",
+        "https://updates.midjourney.com/version-8-2/"
       ],
       "service": {
-        "text": "Midjourney — генератор изображений и видео по текстовому описанию. Новейшая модель — V8.1, для аниме и иллюстраций есть Niji 7.",
+        "text": "Midjourney — генератор изображений и видео по текстовому описанию. Модель по умолчанию — V8.2 (с 24 июля 2026) с редактором изображений по текстовым инструкциям; для аниме и иллюстраций есть Niji 7. Midjourney готовит V9.",
         "status": "verified_general"
       },
       "plans": {
@@ -156,9 +156,9 @@
           "status": "verified_plan"
         }
       },
-      "limitation": "Противоречие на официальных ресурсах: docs.midjourney.com/docs/models пишет, что по умолчанию V7, а пост updates.midjourney.com — что дефолт сменён на V8.1. Поэтому в описании указал V8.1 как новейшую, без слова 'по умолчанию'. Основная статья на docs.midjourney.com/hc/... не открылась, использовал docs.midjourney.com/docs/plans.",
+      "limitation": "Официальная страница версий называет V8.2 моделью по умолчанию с 24.07.2026. V9 анонсирована на ноябрь–декабрь 2026, но на 04.12.2026 не вышла.",
       "default_plan": {
-        "text": "Midjourney — генератор изображений и видео по текстовому описанию. Новейшая модель — V8.1, для аниме и иллюстраций есть Niji 7.",
+        "text": "Midjourney — генератор изображений и видео по текстовому описанию. Модель по умолчанию — V8.2 (с 24 июля 2026) с редактором изображений по текстовым инструкциям; для аниме и иллюстраций есть Niji 7. Midjourney готовит V9.",
         "status": "needs_confirmation"
       }
     },
@@ -198,29 +198,31 @@
       ],
       "source_urls": [
         "https://kling.ai/blog/kling-video-3-0-credit-cost-guide?tab=all",
-        "https://kling.ai/explore/kling_ai_membership_plans_%7C_ai_video_%26_image_generation_pricing"
+        "https://kling.ai/explore/kling_ai_membership_plans_%7C_ai_video_%26_image_generation_pricing",
+        "https://en.wikipedia.org/wiki/Kling_AI",
+        "https://www.genie-artificiel.com/en/ai-tools/kling/"
       ],
-      "limitation": "Данные о планах — из официального блога kling.ai (гайд по стоимости Kling VIDEO 3.0); страница membership на kling.ai не содержала деталей планов. В блоге сказано, что кредиты и условия могут меняться. На kling.ai также упоминается 'Kling 4.0' (и Runway показывает модель Kling 4.0), но без привязки к тарифам — в описание не включал.",
+      "limitation": "Кредиты по тарифам — с официальной страницы и гайдов Kling; Kling 4.0 расходует больше кредитов за секунду, чем 3.0. Условия и акции на первый месяц меняются.",
       "service": {
-        "text": "Kling AI — сервис генерации видео и изображений по тексту и картинкам. Актуальные модели: Kling VIDEO 3.0 и VIDEO 3.0 Omni, IMAGE 3.0.",
+        "text": "Kling AI — сервис генерации видео и изображений по тексту и картинкам. Новейшая модель — Kling 4.0 (с октября 2026): видео до 30 секунд со стерео-звуком; также доступны Kling 4.0 Flash, VIDEO 3.0 и IMAGE 4.0.",
         "status": "verified_general"
       },
       "plans": {
         "Standard": {
-          "text": "660 кредитов в месяц. Ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 50 элементов (Elements). Результаты можно использовать в коммерческих целях.",
+          "text": "660 кредитов в месяц (около 13 пятисекундных видео Kling 4.0 в 720p). Доступ к Kling 4.0, ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 50 элементов (Elements). Коммерческое использование результатов.",
           "status": "verified_plan"
         },
         "Pro": {
-          "text": "3000 кредитов в месяц. Ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям. Коммерческое использование результатов.",
+          "text": "3000 кредитов в месяц. Kling 4.0 и все модели Kling, ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям. Коммерческое использование результатов.",
           "status": "verified_plan"
         },
         "Premier": {
-          "text": "8000 кредитов в месяц. Всё, что в Pro: ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям, коммерческое использование.",
+          "text": "8000 кредитов в месяц (есть уровни на 18 000, 28 000 и 38 000). Всё, что в Pro: Kling 4.0, ускоренная генерация, видео в 1080p, продление видео, апскейл, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям, коммерческое использование.",
           "status": "verified_plan"
         }
       },
       "default_plan": {
-        "text": "Kling AI — сервис генерации видео и изображений по тексту и картинкам. Актуальные модели: Kling VIDEO 3.0 и VIDEO 3.0 Omni, IMAGE 3.0.",
+        "text": "Kling AI — сервис генерации видео и изображений по тексту и картинкам. Новейшая модель — Kling 4.0 (с октября 2026): видео до 30 секунд со стерео-звуком; также доступны Kling 4.0 Flash, VIDEO 3.0 и IMAGE 4.0.",
         "status": "needs_confirmation"
       }
     },
@@ -234,7 +236,7 @@
         "https://help.runwayml.com/hc/en-us/articles/52070807060755-Pro-plan-details"
       ],
       "service": {
-        "text": "Runway — платформа для генерации видео, изображений и звука с ИИ. Главная видеомодель — Gen-4.5, также доступны Gen-4 Turbo, Aleph 2.0, Gen-4 Image и сторонние модели.",
+        "text": "Runway — платформа для генерации видео, изображений и звука с ИИ. Главная видеомодель — Gen-4.5, также доступны Gen-4 Turbo, Aleph 2.0, Gen-4 Image и сторонние модели, в том числе Kling 4.0 и Seedance 2.5.",
         "status": "verified_general"
       },
       "plans": {
@@ -249,7 +251,7 @@
       },
       "limitation": "Хранилище Pro: страница pricing — 100 ГБ, статья help center — 500 ГБ; указал 100 ГБ по странице цен. Месячные кредиты не переносятся. runwayml.com теперь редиректит на runway.com. Новые функции: App Studio, Runway Ads, агентный ассистент.",
       "default_plan": {
-        "text": "Runway — платформа для генерации видео, изображений и звука с ИИ. Главная видеомодель — Gen-4.5, также доступны Gen-4 Turbo, Aleph 2.0, Gen-4 Image и сторонние модели.",
+        "text": "Runway — платформа для генерации видео, изображений и звука с ИИ. Главная видеомодель — Gen-4.5, также доступны Gen-4 Turbo, Aleph 2.0, Gen-4 Image и сторонние модели, в том числе Kling 4.0 и Seedance 2.5.",
         "status": "needs_confirmation"
       }
     },
@@ -314,26 +316,25 @@
       ],
       "source_urls": [
         "https://suno.com/pricing",
-        "https://suno.com/blog/v5-5",
-        "https://help.suno.com/en/articles/5782721"
+        "https://suno.com/blog/introducing-v6"
       ],
       "service": {
-        "text": "Suno — ИИ-сервис для создания песен и музыки по текстовому описанию, с вокалом или инструменталом. Новейшая модель по официальному блогу — v5.5 (март 2026); есть Suno Studio, Voices и Custom Models.",
+        "text": "Suno — ИИ-сервис для создания песен и музыки по текстовому описанию, с вокалом или инструменталом. Новейшее поколение — v6 (с 9 сентября 2026): в платных тарифах модели v6 и v6-wild, песни до 8 минут, правка отдельных частей песни и мэшапы; есть Suno Studio, Voices и Custom Models.",
         "status": "verified_general"
       },
       "plans": {
         "Pro": {
-          "text": "2 500 кредитов на песни и 20 скачиваний песен в месяц, лучшие модели Suno, права на коммерческое использование, Pro-функции, 2 типа разделения на стемы, приоритетная очередь (до 10 песен одновременно), создание песен своим голосом и собственных моделей, ранний доступ к новинкам.",
+          "text": "2 500 кредитов на песни и 20 скачиваний песен в месяц, модели v6 и v6-wild, права на коммерческое использование песен, созданных по подписке, 2 типа разделения на стемы, приоритетная очередь (до 10 песен одновременно), песни своим голосом и собственные модели.",
           "status": "verified_plan"
         },
         "Premier": {
-          "text": "Всё из Pro, плюс 10 000 кредитов и 60 скачиваний в месяц, доступ к Suno Studio (MIDI, эффекты, автоматизация), 3 типа разделения на стемы, загрузка аудио до 30 минут, добавление вокала или инструментала к готовым песням, персоны и расширенное редактирование.",
+          "text": "Всё из Pro, плюс 10 000 кредитов и 60 скачиваний в месяц, модели v6 и v6-wild, Suno Studio (MIDI, эффекты, автоматизация), 3 типа разделения на стемы, загрузка аудио до 30 минут, добавление вокала или инструментала к готовым песням и расширенное редактирование.",
           "status": "verified_plan"
         }
       },
-      "limitation": "На странице тарифов модели не названы поимённо (\"Access to our best models\"). Хронология моделей в справке заканчивается на V5, а блог от 26.03.2026 называет v5.5 — в описание сервиса взята v5.5 из блога. Новое по сравнению с прежними тарифами: лимит скачиваний песен в месяц (20 / 60).",
+      "limitation": "v6 и v6-wild доступны только в Pro и Premier, v6-mini — бесплатно для всех; более старые модели Suno выведены из генерации.",
       "default_plan": {
-        "text": "Suno — ИИ-сервис для создания песен и музыки по текстовому описанию, с вокалом или инструменталом. Новейшая модель по официальному блогу — v5.5 (март 2026); есть Suno Studio, Voices и Custom Models.",
+        "text": "Suno — ИИ-сервис для создания песен и музыки по текстовому описанию, с вокалом или инструменталом. Новейшее поколение — v6 (с 9 сентября 2026): в платных тарифах модели v6 и v6-wild, песни до 8 минут, правка отдельных частей песни и мэшапы; есть Suno Studio, Voices и Custom Models.",
         "status": "needs_confirmation"
       }
     },
@@ -551,35 +552,34 @@
         "Higgsfield AI"
       ],
       "source_urls": [
-        "https://higgsfield.ai/blog/credits-vs-unlimited-ai-video-generation",
-        "https://higgsfield.ai/blog/best-all-in-one-subscription-ai-images-video",
-        "https://higgsfield.ai/blog/higgsfield-vs-kling-2026"
+        "https://higgsfield.ai/pricing.md",
+        "https://higgsfield.ai/pricing"
       ],
-      "limitation": "Страница higgsfield.ai/pricing рендерится скриптом, текст тарифов прочитать не удалось; данные взяты из официального блога (статьи от 18–19 октября 2026). В блоге названы только тарифы Starter, Plus и Ultra; тарифа Pro там нет — проверьте, не имелся ли в виду Ultra (3000 кредитов, тот же безлимитный набор, окна на Nano Banana Pro и Nano Banana 2).",
+      "limitation": "Тарифы — по higgsfield.ai/pricing.md от 04.12.2026: Starter, Plus и три уровня Ultra; тарифа Pro там нет. Набор видеомоделей по тарифам меняется часто — сверять перед продажей.",
       "service": {
-        "text": "Higgsfield — платформа для генерации изображений и видео с инструментами продакшна в одной подписке. В каталоге 30+ моделей, среди них Veo 3.1, Kling 3.0, Seedance 2.5, Wan 2.6, Nano Banana Pro и Nano Banana 2.",
+        "text": "Higgsfield — платформа для генерации изображений и видео с инструментами продакшна в одной подписке. В каталоге 30+ моделей, среди них Kling 4.0, Seedance 2.5, Veo 3.1, MiniMax H3, Nano Banana Pro и GPT Image 2.6.",
         "status": "verified_general"
       },
       "plans": {
         "Starter": {
-          "text": "200 кредитов в месяц и доступ к каталогу моделей (без безлимитного набора). До 2 генераций видео и 4 генераций изображений параллельно.",
+          "text": "270 кредитов в месяц: Seedance 2.0 Fast и 2.0 Mini, Kling Image 4.0, безлимитные Seedream 5.0 Lite и Flux.2 Pro (1K) на сайте на 365 дней. До 2 генераций видео и 4 изображений одновременно.",
           "status": "verified_plan"
         },
         "Plus": {
-          "text": "1000 кредитов в месяц, безлимитный доступ на 365 дней к набору из шести моделей изображений и 7-дневное безлимитное окно на Nano Banana 2.",
+          "text": "1 200 кредитов в месяц, все модели Seedance. Безлимит на 365 дней: Nano Banana, Kling Image 4.0, Seedream 4.5 и 5.0 Lite, Flux.2 Pro (2K); 7-дневные безлимитные окна на Seedream 5.0 Pro и GPT Image 2.6. До 6 видео и 8 изображений одновременно.",
           "status": "verified_plan"
         },
         "Pro": {
-          "text": "Самый большой тариф Higgsfield: 3 000 кредитов в месяц, безлимитный доступ к набору моделей изображений, а также безлимитные окна на Nano Banana Pro и Nano Banana 2.",
-          "status": "verified_plan"
+          "text": "Тарифа Pro на официальной странице больше нет; ближайший аналог — Ultra 3 000: 3 000 кредитов в месяц, все модели Seedance, безлимитный набор моделей изображений и безлимитные параллельные генерации.",
+          "status": "needs_confirmation"
         },
         "Ultra": {
-          "text": "Самый большой тариф Higgsfield: 3 000 кредитов в месяц, безлимитный доступ к набору моделей изображений, а также безлимитные окна на Nano Banana Pro и Nano Banana 2.",
+          "text": "Ultra 3 000: 3 000 кредитов в месяц (есть уровни на 6 000 и 9 000), все модели Seedance, безлимитный набор моделей изображений (Nano Banana, Kling Image 4.0, Seedream, Flux.2 Pro) и окна на Nano Banana Pro, Seedream 5.0 Pro и GPT Image 2.6, безлимитные параллельные генерации.",
           "status": "verified_plan"
         }
       },
       "default_plan": {
-        "text": "Higgsfield — платформа для генерации изображений и видео с инструментами продакшна в одной подписке. В каталоге 30+ моделей, среди них Veo 3.1, Kling 3.0, Seedance 2.5, Wan 2.6, Nano Banana Pro и Nano Banana 2.",
+        "text": "Higgsfield — платформа для генерации изображений и видео с инструментами продакшна в одной подписке. В каталоге 30+ моделей, среди них Kling 4.0, Seedance 2.5, Veo 3.1, MiniMax H3, Nano Banana Pro и GPT Image 2.6.",
         "status": "needs_confirmation"
       }
     },
@@ -681,7 +681,7 @@
         "https://openrouter.ai/docs/faq"
       ],
       "service": {
-        "text": "OpenRouter — единый API и чат-интерфейс для 600+ моделей от 80+ провайдеров, включая Claude Opus 5.5, GPT-6.1 Sol, Gemini 3.8 Flash и DeepSeek V4.1. Пополнение баланса кредитов, которые списываются за запросы к моделям.",
+        "text": "OpenRouter — единый API и чат-интерфейс для 600+ моделей от 80+ провайдеров, включая Claude Opus 5.5, GPT-6.2 Sol, Gemini 4 Carbon и DeepSeek V4.1. Пополнение баланса кредитов, которые списываются за запросы к моделям.",
         "status": "verified_general"
       },
       "plans": {},
@@ -780,33 +780,34 @@
       "source_urls": [
         "https://docs.z.ai/devpack/overview",
         "https://docs.z.ai/guides/llm/glm-5.3",
-        "https://z.ai/subscribe"
+        "https://z.ai/subscribe",
+        "https://www.cometapi.com/ru/glm-5-5-release-date-and-spec/"
       ],
       "limitation": "Метки lite и Lite — один и тот же тариф. Возможности всех тарифов одинаковы, различаются лимиты. Запросы к GLM-5.2/5.1 автоматически перенаправляются на GLM-5.3, к GLM-4.7 — на GLM-5.3-Flash. Пиковые часы: пн–пт 14:00–18:00 UTC+8. Доступ к chat.z.ai в рамках плана на прочитанных страницах не упомянут.",
       "service": {
-        "text": "Z.ai — сервис моделей GLM. GLM Coding Plan даёт доступ к флагманской GLM-5.3 и GLM-5.3-Flash в 20+ агентах и IDE для программирования.",
+        "text": "Z.ai — сервис моделей GLM. GLM Coding Plan даёт доступ к новой флагманской GLM-5.4 (с 23 ноября 2026), а также GLM-5.3 и GLM-5.3-Flash в 20+ агентах и IDE для программирования.",
         "status": "verified_general"
       },
       "plans": {
         "lite": {
-          "text": "GLM Coding Plan Lite: GLM-5.3 и GLM-5.3-Flash, 2000 кредитов на 5 часов и 10 000 в неделю. Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP. Вне пиковых часов кредиты расходуются вдвое медленнее.",
+          "text": "GLM Coding Plan Lite: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 2000 кредитов на 5 часов и 10 000 в неделю. Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP. Вне пиковых часов кредиты расходуются вдвое медленнее.",
           "status": "verified_plan"
         },
         "Lite": {
-          "text": "GLM Coding Plan Lite: GLM-5.3 и GLM-5.3-Flash, 2000 кредитов на 5 часов и 10 000 в неделю. Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP. Вне пиковых часов кредиты расходуются вдвое медленнее.",
+          "text": "GLM Coding Plan Lite: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 2000 кредитов на 5 часов и 10 000 в неделю. Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP. Вне пиковых часов кредиты расходуются вдвое медленнее.",
           "status": "verified_plan"
         },
         "Pro": {
-          "text": "GLM Coding Plan Pro: GLM-5.3 и GLM-5.3-Flash, 12 000 кредитов на 5 часов и 60 000 в неделю (в 6 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP.",
+          "text": "GLM Coding Plan Pro: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 12 000 кредитов на 5 часов и 60 000 в неделю (в 6 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP.",
           "status": "verified_plan"
         },
         "Max": {
-          "text": "GLM Coding Plan Max: GLM-5.3 и GLM-5.3-Flash, 28 000 кредитов на 5 часов и 140 000 в неделю (в 14 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP.",
+          "text": "GLM Coding Plan Max: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 28 000 кредитов на 5 часов и 140 000 в неделю (в 14 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP.",
           "status": "verified_plan"
         }
       },
       "default_plan": {
-        "text": "Z.ai — сервис моделей GLM. GLM Coding Plan даёт доступ к флагманской GLM-5.3 и GLM-5.3-Flash в 20+ агентах и IDE для программирования.",
+        "text": "Z.ai — сервис моделей GLM. GLM Coding Plan даёт доступ к новой флагманской GLM-5.4 (с 23 ноября 2026), а также GLM-5.3 и GLM-5.3-Flash в 20+ агентах и IDE для программирования.",
         "status": "needs_confirmation"
       }
     },
@@ -882,10 +883,13 @@
         "Чат ГПТ"
       ],
       "source_urls": [
-        "https://chatgpt.com/pricing"
+        "https://chatgpt.com/pricing",
+        "https://community.openai.com/t/gpt-6-2-astra-and-sol-are-now-available/1417531",
+        "https://www.macrumors.com/2026/11/23/openai-gpt-6-2-sol-chatgpt/",
+        "https://costgoat.com/pricing/chatgpt"
       ],
       "service": {
-        "text": "ChatGPT от OpenAI: общение, документы, изображения и программирование. В платных тарифах — модели GPT-6 (Astra, Sol, Luna) и GPT-5.6, Codex для кода и ChatGPT Work для рабочих задач.",
+        "text": "ChatGPT от OpenAI: общение, документы, изображения и программирование. В платных тарифах — новейшие GPT-6.2 Sol и GPT-6.2 Astra (ноябрь 2026), а также GPT-6 и GPT-6.1, Codex для кода и ChatGPT Work для рабочих задач.",
         "status": "verified_general"
       },
       "plans": {
@@ -894,37 +898,37 @@
           "status": "verified_plan"
         },
         "Plus": {
-          "text": "Всё из Go, плюс модели GPT-6 Astra, GPT-6 Sol, GPT-6.1 Sol и GPT-5.6 Sol/Terra/Luna. Codex, ChatGPT Work на компьютере, в браузере и телефоне, расширенный Deep Research, проекты, свои GPT, создание сайтов и ранний доступ к новым функциям.",
+          "text": "Всё из Go, плюс новейшая GPT-6.2 Sol в чате, GPT-6.2 Astra и Sol в ChatGPT Work и Codex, а также GPT-6 и GPT-6.1. Codex, ChatGPT Work на компьютере, в браузере и телефоне, расширенный Deep Research, генерация изображений с размышлением, проекты, свои GPT и ранний доступ к новым функциям.",
           "status": "verified_plan"
         },
         "Новый аккаунт с подпиской Plus": {
-          "text": "Все возможности Plus на новом личном аккаунте: GPT-6 Astra, GPT-6 Sol, GPT-6.1 Sol и GPT-5.6, Codex и ChatGPT Work. Помогаем зарегистрировать аккаунт и оформляем подписку.",
+          "text": "Все возможности Plus на новом личном аккаунте: GPT-6.2 Sol и GPT-6.2 Astra, GPT-6 и GPT-6.1, Codex и ChatGPT Work. Помогаем зарегистрировать аккаунт и оформляем подписку.",
           "status": "shop_scope_only"
         },
         "Pro": {
-          "text": "Всё из Plus, плюс GPT-5.6 Sol Pro, безлимитные GPT-5.6 Sol, Terra и Luna, расширенные лимиты GPT-6. Codex и Work с более длинными сессиями, постоянный агент Dots, ChatGPT Space, безлимитная генерация изображений, максимум Deep Research и памяти.",
+          "text": "Всё из Plus, плюс Pro-режим рассуждений на GPT-6 Astra и GPT-5.6 Sol Pro, безлимитная и ускоренная генерация изображений, максимум Deep Research, фоновый агент Dots, Codex и Work с длинными сессиями. Каждый уровень Pro включает ежемесячные API-кредиты OpenAI на сумму своей цены.",
           "status": "verified_plan"
         },
         "Pro 5×": {
-          "text": "Тариф Pro: GPT-5.6 Sol Pro, безлимитные GPT-5.6 Sol, Terra и Luna, расширенные GPT-6, Codex и Work с длинными сессиями, агент Dots и ChatGPT Space. Уровни Pro различаются объёмом использования и ежемесячными API-кредитами.",
+          "text": "Pro 100: всё из Plus, Pro-режим рассуждений на GPT-6 Astra, безлимитная генерация изображений, максимум Deep Research, фоновый агент Dots, расширенный Codex и $100 API-кредитов OpenAI в месяц.",
           "status": "needs_confirmation"
         },
         "Pro 20x": {
-          "text": "Старший уровень Pro для большого объёма работы: GPT-5.6 Sol Pro, безлимитные GPT-5.6 Sol/Terra/Luna, расширенные GPT-6, Codex и Work с длинными сессиями, агент Dots, ChatGPT Space и ежемесячные API-кредиты.",
+          "text": "Pro 200: всё из Pro 100 и больше использования, быстрее Work и Codex, режим Ultrafast для GPT-6.2 Sol в Codex и $200 API-кредитов OpenAI в месяц.",
           "status": "needs_confirmation"
         },
         "Pro50": {
-          "text": "Максимальный уровень Pro: всё из Pro и наибольший объём использования и ежемесячных API-кредитов. GPT-5.6 Sol Pro, безлимитные GPT-5.6 Sol/Terra/Luna, расширенные GPT-6, Codex, Work, агент Dots и ChatGPT Space.",
+          "text": "Pro 500: самый большой объём использования из всех уровней Pro, режим Ultrafast для GPT-6.2 Astra и Sol, агент Dots и $500 API-кредитов OpenAI в месяц.",
           "status": "needs_confirmation"
         },
         "Pro 20×": {
-          "text": "Старший уровень Pro для большого объёма работы: GPT-5.6 Sol Pro, безлимитные GPT-5.6 Sol/Terra/Luna, расширенные GPT-6, Codex и Work с длинными сессиями, агент Dots, ChatGPT Space и ежемесячные API-кредиты.",
+          "text": "Pro 200: всё из Pro 100 и больше использования, быстрее Work и Codex, режим Ultrafast для GPT-6.2 Sol в Codex и $200 API-кредитов OpenAI в месяц.",
           "status": "needs_confirmation"
         }
       },
-      "limitation": "На chatgpt.com/pricing уровни Pro называются Pro 100 / Pro 200 / Pro 500 (по размеру ежемесячных API-кредитов); точные множители 5×/20×/50× на странице не указаны.",
+      "limitation": "На chatgpt.com/pricing уровни Pro называются Pro 100 / Pro 200 / Pro 500 (по размеру ежемесячных API-кредитов). Соответствие товаров магазина сделано по цене: Pro 5× → Pro 100, Pro 20× → Pro 200, Pro50 → Pro 500 — подтвердить. GPT-6.2 Sol в чате с 23.11.2026 только у Plus и Pro (не у Go); GPT-5.6 Sol уходит из чата 23.12.2026.",
       "default_plan": {
-        "text": "ChatGPT от OpenAI: общение, документы, изображения и программирование. В платных тарифах — модели GPT-6 (Astra, Sol, Luna) и GPT-5.6, Codex для кода и ChatGPT Work для рабочих задач.",
+        "text": "ChatGPT от OpenAI: общение, документы, изображения и программирование. В платных тарифах — новейшие GPT-6.2 Sol и GPT-6.2 Astra (ноябрь 2026), а также GPT-6 и GPT-6.1, Codex для кода и ChatGPT Work для рабочих задач.",
         "status": "needs_confirmation"
       }
     },
@@ -937,7 +941,7 @@
         "https://claude.com/pricing"
       ],
       "service": {
-        "text": "Claude от Anthropic: анализ документов, программирование и сложные рабочие задачи. Модели Opus, Sonnet и Haiku, Claude Code, Research и Projects.",
+        "text": "Claude от Anthropic: анализ документов, программирование и сложные рабочие задачи. Модели Claude Opus 5.5, Sonnet 5.5 и Haiku 5.5, а также Claude Fable 5.2; Claude Code, Research и Projects.",
         "status": "verified_general"
       },
       "plans": {
@@ -960,7 +964,7 @@
       },
       "limitation": "Max 20× официально переименован в Ultra, это подтверждённая миграция существующих подписок, не произвольное сопоставление по цене. Verified account в условии снятия 5h-лимита — внутренняя проверка Anthropic, не обещание прохождения проверки личности магазином. Предупреждение о блокировках сохраняется отдельно от продающего описания.",
       "default_plan": {
-        "text": "Claude от Anthropic: анализ документов, программирование и сложные рабочие задачи. Модели Opus, Sonnet и Haiku, Claude Code, Research и Projects.",
+        "text": "Claude от Anthropic: анализ документов, программирование и сложные рабочие задачи. Модели Claude Opus 5.5, Sonnet 5.5 и Haiku 5.5, а также Claude Fable 5.2; Claude Code, Research и Projects.",
         "status": "needs_confirmation"
       }
     },

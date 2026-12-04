@@ -194,11 +194,11 @@ async def menu_image(cb: CallbackQuery, state: FSMContext):
         f"📷 <b>Создать изображение</b>\n\n"
         f"💵 Баланс: <b>{cr} кр</b>\n\n"
         f"<b>Выбери модель:</b>\n\n"
-        f'{tg_emoji_ui("iband_gptimg", "🤖")} <b>GPT Image</b> - OpenAI, #1 в Image Arena\n'
-        f'{tg_emoji_ui("iband_nano", "🍌")} <b>Nano Banana</b> - Gemini, быстро и качественно\n'
-        f'{tg_emoji_ui("iband_flux", "🎭")} <b>Flux</b> - художественный фотореализм\n'
-        f'{tg_emoji_ui("iband_ideogram", "✒️")} <b>Ideogram</b> - идеальный текст в картинке\n'
-        f'{tg_emoji_ui("iband_grok", "⚡")} <b>Grok Imagine</b> - xAI, высокий реализм'
+        f'{tg_emoji_ui("iband_gptimg", "🤖")} <b>GPT Image</b> - OpenAI, точно следует промту\n'
+        f'{tg_emoji_ui("iband_nano", "🍌")} <b>Nano Banana</b> - Google, быстро и качественно\n'
+        f'{tg_emoji_ui("iband_flux", "🎭")} <b>Flux</b> - фотореализм и композиция\n'
+        f'{tg_emoji_ui("iband_ideogram", "✒️")} <b>Ideogram</b> - лучший текст в картинке\n'
+        f'{tg_emoji_ui("iband_grok", "⚡")} <b>Grok Imagine</b> - xAI, быстрый реализм'
     )
     try:
         await cb.message.edit_text(text, reply_markup=kb_image_brands(), parse_mode="HTML")
@@ -737,10 +737,10 @@ async def menu_video(cb: CallbackQuery, state: FSMContext):
         f"🎬 <b>Создать видео</b>\n\n"
         f"💵 Баланс: <b>{cr} кр</b>\n\n"
         f"<b>Выбери модель:</b>\n\n"
-        f'{tg_emoji_ui("vband_veo", "🎥")} <b>Gemini Omni</b> - Google, до 4K + аудио, от {brand_min_credits("video", "veo")} кр\n'
+        f'{tg_emoji_ui("vband_veo", "🎥")} <b>Gemini Omni 1.2</b> - Google, до 4K + аудио, от {brand_min_credits("video", "veo")} кр\n'
         f'{tg_emoji_ui("vband_kling", "🎞")} <b>Kling 4.0</b> - плавная физика + аудио, от {brand_min_credits("video", "kling")} кр\n'
-        f'{tg_emoji_ui("vband_seedance", "🎬")} <b>Seedance</b> - нативное аудио, от {brand_min_credits("video", "seedance")} кр\n'
-        f'{tg_emoji_ui("vband_wan", "🌊")} <b>Wan</b> - топ open-source, от {brand_min_credits("video", "wan")} кр\n'
+        f'{tg_emoji_ui("vband_seedance", "🎬")} <b>Seedance</b> - ByteDance, кино-качество + аудио, от {brand_min_credits("video", "seedance")} кр\n'
+        f'{tg_emoji_ui("vband_wan", "🌊")} <b>Wan</b> - Alibaba, недорого + аудио, от {brand_min_credits("video", "wan")} кр\n'
         f'{tg_emoji_ui("vband_grok", "⚡")} <b>Grok</b> - xAI, нативное аудио, от {brand_min_credits("video", "grok")} кр\n'
         f'{tg_emoji_ui("vband_minimax", "🌀")} <b>MiniMax H3</b> - Hailuo 3, дешевле всех, от {brand_min_credits("video", "minimax")} кр\n'
         f'{tg_emoji_ui("vband_flux", "🚀")} <b>FLUX 3 Max</b> - видео за секунды, от {brand_min_credits("video", "flux")} кр\n\n'

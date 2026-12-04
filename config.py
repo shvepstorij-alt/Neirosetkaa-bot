@@ -468,7 +468,7 @@ IMAGE_MODELS = {
         "credits": 9,
         "price": "5₽",
         "speed": "~4 сек",
-        "desc": "Самый быстрый Gemini, 1K",
+        "desc": "Google, самая быстрая — ~4 сек, 1K",
     },
     # gemini-3.1-flash-image-preview и gemini-3-pro-image-preview Google отключил
     # 25.06.2026 — с тех пор эти две модели в боте отвечали только ошибкой.
@@ -481,7 +481,7 @@ IMAGE_MODELS = {
         "credits": 9,
         "price": "5₽",
         "speed": "~5 сек",
-        "desc": "Новейший Gemini, лучшее качество",
+        "desc": "Google, универсальная — реализм и точные детали",
     },
     "nb_pro": {
         "name": "🍌 Nano Banana Pro",
@@ -490,7 +490,7 @@ IMAGE_MODELS = {
         "credits": 39,
         "price": "21₽",
         "speed": "~10 сек",
-        "desc": "2K, точный текст в картинке",
+        "desc": "Google, 2K — лучший текст в картинке и инфографика",
     },
     # ── Black Forest Labs / Ideogram (через fal.ai) ────────
     "flux_pro": {
@@ -502,7 +502,7 @@ IMAGE_MODELS = {
         "credits": 13,
         "price": "7₽",
         "speed": "~10 сек",
-        "desc": "Black Forest Labs, новейший — фотореализм",
+        "desc": "Black Forest Labs — фотореализм и точная композиция",
     },
     "ideogram_v3": {
         # Часть 38: Ideogram 4.6 (19.11.2026, medium $0.06 — как 4.5); резерв —
@@ -515,7 +515,7 @@ IMAGE_MODELS = {
         "credits": 16,
         "price": "9₽",
         "speed": "~10 сек",
-        "desc": "Идеальный текст в картинке (постеры, баннеры WB/Ozon)",
+        "desc": "Лучший текст в картинке: постеры, баннеры WB/Ozon",
     },
     # ── xAI Grok Imagine (через fal.ai) ──────────────────────
     "grok_img": {
@@ -528,7 +528,7 @@ IMAGE_MODELS = {
         "credits": 11,
         "price": "6₽",
         "speed": "~5 сек",
-        "desc": "xAI, фотореализм, точный текст",
+        "desc": "xAI — быстрый фотореализм",
     },
     "grok_img_pro": {
         # quality=medium ($0.06 за 1K). Раньше «Pro» слал mode=quality, которого у
@@ -541,7 +541,7 @@ IMAGE_MODELS = {
         "credits": 16,
         "price": "9₽",
         "speed": "~10 сек",
-        "desc": "xAI, лучшее качество и текст",
+        "desc": "xAI — выше детализация и качество текста",
     },
     # ── OpenAI GPT Image (через fal.ai, 3 уровня качества) ───
     # Часть 38: обычная и Pro — GPT Image 2.6 Sunburst (high/max стоят как у 2.5).
@@ -557,7 +557,7 @@ IMAGE_MODELS = {
         "credits": 4,
         "price": "2₽",
         "speed": "~8 сек",
-        "desc": "OpenAI, быстрая — проверить идею",
+        "desc": "OpenAI — дёшево и быстро проверить идею",
     },
     "gptimg_std": {
         # GPT Image 2.6 Sunburst, high ($0.053 за 1024²); резерв — 2.5
@@ -569,7 +569,7 @@ IMAGE_MODELS = {
         "credits": 14,
         "price": "7₽",
         "speed": "~15 сек",
-        "desc": "OpenAI, новейшая — рекомендованное качество",
+        "desc": "OpenAI, новейшая (ноябрь 2026) — точно следует промту",
     },
     "gptimg_pro": {
         # GPT Image 2.6 Sunburst, max ($0.21 за 1024²); резерв — 2.5
@@ -581,7 +581,7 @@ IMAGE_MODELS = {
         "credits": 59,
         "price": "31₽",
         "speed": "~30 сек",
-        "desc": "Максимальное качество и точность текста",
+        "desc": "OpenAI, максимум качества — сложные сцены и мелкий текст",
     },
 }
 
@@ -604,7 +604,7 @@ VIDEO_MODELS = {
         "credits": 169,
         "price": "90₽",
         "res": "720p + аудио",
-        "desc": "Google, бюджетный, со звуком",
+        "desc": "Google Omni 1.2 — недорого, со звуком",
     },
     "wan_22": {
         # Часть 37: Wan 3.0 (Alibaba), 720p + звук, $0.10/с; резерв — Wan 2.2
@@ -615,7 +615,7 @@ VIDEO_MODELS = {
         "credits": 139,
         "price": "74₽",
         "res": "720p + аудио",
-        "desc": "Alibaba, новейший, со звуком",
+        "desc": "Alibaba — недорого, реалистичные сцены со звуком",
         "durations": {
             5:  (139, "74₽"),
             10: (269, "143₽"),
@@ -632,7 +632,7 @@ VIDEO_MODELS = {
         "credits": 129,
         "price": "69₽",
         "res": "720p + аудио",
-        "desc": "Новейший Kling, быстрый и недорогой",
+        "desc": "Kling 4.0 Flash — быстро и недорого",
         "durations": {
             5:  (129, "69₽"),
             10: (249, "133₽"),
@@ -649,7 +649,7 @@ VIDEO_MODELS = {
         "credits": 209,
         "price": "111₽",
         "res": "720p + аудио",
-        "desc": "Флагман Kling, стерео-звук",
+        "desc": "Флагман Kling — плавная физика, стерео-звук",
         "durations": {
             5:  (209, "111₽"),
             10: (419, "223₽"),
@@ -662,7 +662,7 @@ VIDEO_MODELS = {
         "credits": 69,
         "price": "37₽",
         "res": "720p + аудио",
-        "desc": "ByteDance, нативное аудио",
+        "desc": "ByteDance — самое дешёвое видео со звуком",
         "durations": {
             5:  (69, "37₽"),
             10: (139, "74₽"),
@@ -679,7 +679,7 @@ VIDEO_MODELS = {
         "credits": 259,
         "price": "138₽",
         "res": "1080p + аудио",
-        "desc": "Google, баланс цены и качества",
+        "desc": "Google Omni 1.2 — баланс цены и качества",
     },
     "kling_pro": {
         # Часть 38: Kling 4.0 в 1080p (вместо 3.0 Pro), $0.235/с. Ключ прежний.
@@ -708,7 +708,7 @@ VIDEO_MODELS = {
         "credits": 49,
         "price": "26₽",
         "res": "720p + аудио",
-        "desc": "xAI, нативное аудио, быстро и недорого",
+        "desc": "xAI — быстро и дёшево, со звуком",
         "durations": {
             6:  (49, "26₽"),
             10: (79, "42₽"),
@@ -721,7 +721,7 @@ VIDEO_MODELS = {
         "credits": 399,
         "price": "213₽",
         "res": "720p + аудио",
-        "desc": "#1 с аудио в Video Arena",
+        "desc": "ByteDance — кинематографичные сцены со звуком",
         "durations": {
             5:  (399, "213₽"),
             10: (799, "426₽"),
@@ -737,7 +737,7 @@ VIDEO_MODELS = {
         "credits": 619,
         "price": "330₽",
         "res": "720p + аудио",
-        "desc": "ByteDance, новейший — кино-качество со звуком",
+        "desc": "ByteDance, флагман — кино-качество и сложные сцены",
         "durations": {
             5:  (619, "330₽"),
             10: (1239, "660₽"),
@@ -755,7 +755,7 @@ VIDEO_MODELS = {
         "credits": 519,
         "price": "277₽",
         "res": "4K + аудио",
-        "desc": "Кино-качество Google",
+        "desc": "Google Omni 1.2 в 4K — максимум детализации",
     },
     # ── MiniMax H3 / Hailuo 3 (через fal.ai), часть 38 ─────
     # 768P — родное разрешение ($0.06/с), 2K — апскейл ($0.13/с). Звук есть.
@@ -767,7 +767,7 @@ VIDEO_MODELS = {
         "credits": 79,
         "price": "42₽",
         "res": "768p + аудио",
-        "desc": "Hailuo 3 — живое движение, очень недорого",
+        "desc": "Hailuo 3 — живое движение и мимика, недорого",
         "durations": {
             5:  (79, "42₽"),
             10: (159, "85₽"),
@@ -781,7 +781,7 @@ VIDEO_MODELS = {
         "credits": 169,
         "price": "90₽",
         "res": "2K + аудио",
-        "desc": "Hailuo 3 в высоком разрешении",
+        "desc": "Hailuo 3 в 2K — чёткая картинка для больших экранов",
         "durations": {
             5:  (169, "90₽"),
             10: (349, "186₽"),
@@ -798,7 +798,7 @@ VIDEO_MODELS = {
         "credits": 229,
         "price": "122₽",
         "res": "720p + аудио",
-        "desc": "Самая быстрая — видео за секунды",
+        "desc": "Самая быстрая: 10 сек видео примерно за 12 сек",
         "durations": {
             5:  (229, "122₽"),
             10: (449, "239₽"),
@@ -2129,7 +2129,7 @@ EDIT_MODELS = {
         "name": "🍌 Nano Banana 2.1",
         "api": "gemini",
         "credits": 11,
-        "desc": "Gemini — быстро, бережёт лица и детали",
+        "desc": "Google — бережёт лица и детали, быстро",
     },
     "edit_grok": {
         "name": "⚡ Grok Imagine 2.0",
@@ -2138,7 +2138,7 @@ EDIT_MODELS = {
         "fal_fallback_id": "xai/grok-imagine-image/edit",
         "quality": "medium",
         "credits": 19,
-        "desc": "xAI — точное следование инструкциям",
+        "desc": "xAI — быстро и точно по инструкции",
     },
     "edit_gpt": {
         "name": "🤖 GPT Image 2.6",
@@ -2149,7 +2149,7 @@ EDIT_MODELS = {
         "fal_fallback_id": "openai/gpt-image-2.5/sunburst/edit",
         "quality": "high",
         "credits": 17,
-        "desc": "OpenAI — реализм, сложные правки",
+        "desc": "OpenAI — сложные правки, сохраняет надписи и форму",
     },
     "edit_flux": {
         "name": "🎭 Flux 3",
@@ -2158,7 +2158,7 @@ EDIT_MODELS = {
         "model_id": "blackforestlabs/flux-3/edit-image",
         "fal_fallback_id": "fal-ai/flux-kontext/dev",
         "credits": 13,
-        "desc": "Black Forest Labs — художественный стиль",
+        "desc": "Black Forest Labs — стиль и атмосфера",
     },
     "edit_ideogram": {
         # Часть 38: Ideogram 4.6 edit, medium ($0.06) — №1 в рейтинге пошаговой
@@ -2168,7 +2168,7 @@ EDIT_MODELS = {
         "model_id": "ideogram/v4.6/edit",
         "quality": "medium",
         "credits": 16,
-        "desc": "Точные правки и текст на фото",
+        "desc": "Лучшая в пошаговых правках и тексте на фото",
     },
 }
 ANIM_CREDIT_COST  = 259  # анимация по умолчанию (Gemini Omni 1.2, 1080p), часть 38
@@ -2189,7 +2189,7 @@ ANIM_MODELS = {
         "aspects": ["16:9", "9:16"],
         "two_frames": True,
         "credits": 259,
-        "desc": "Google, 8 сек, 1080p + аудио",
+        "desc": "Google Omni 1.2 — сложные сцены и движение камеры, 8 сек, 1080p + звук",
         "duration": 8,
     },
     "anim_grok": {
@@ -2197,7 +2197,7 @@ ANIM_MODELS = {
         "api": "fal",
         "model_id": "xai/grok-imagine-video/v1.5/lite/image-to-video",
         "credits": 49,
-        "desc": "xAI, 6 сек, 720p + аудио",
+        "desc": "xAI — быстро и дёшево, 6 сек, 720p + звук",
         "duration": 6,
     },
     "anim_kling": {
@@ -2209,7 +2209,7 @@ ANIM_MODELS = {
         "fal_fallback_id": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
         "resolution": "720p",
         "credits": 129,
-        "desc": "Новейший Kling, 5 сек, 720p + аудио",
+        "desc": "Kling 4.0 Flash — недорого, 5 сек, 720p + звук",
         "duration": 5,
     },
     "anim_kling_hd": {
@@ -2222,7 +2222,7 @@ ANIM_MODELS = {
         "resolution": "1080p",
         "two_frames": True,
         "credits": 309,
-        "desc": "Флагман Kling, 5 сек, 1080p + аудио",
+        "desc": "Флагман Kling, первый и последний кадр, 5 сек, 1080p + звук",
         "duration": 5,
     },
     "anim_wan": {
@@ -2232,7 +2232,7 @@ ANIM_MODELS = {
         "fal_fallback_id": "fal-ai/wan/v2.2-a14b/image-to-video",
         "two_frames": True,
         "credits": 139,
-        "desc": "Alibaba, 5 сек, 720p + аудио",
+        "desc": "Alibaba, первый и последний кадр, 5 сек, 720p + звук",
         "duration": 5,
     },
     "anim_minimax": {
@@ -2243,7 +2243,7 @@ ANIM_MODELS = {
         "resolution": "768P",
         "two_frames": True,
         "credits": 79,
-        "desc": "Hailuo 3, 5 сек, 768p + аудио — дешевле всех",
+        "desc": "Hailuo 3 — живая мимика, дешевле всех, 5 сек, 768p + звук",
         "duration": 5,
     },
     "anim_flux3max": {
@@ -2255,7 +2255,7 @@ ANIM_MODELS = {
         "resolution": "720p",
         "two_frames": True,
         "credits": 229,
-        "desc": "№1 по качеству оживления, 5 сек, 720p + аудио",
+        "desc": "Среди лучших по качеству оживления и самая быстрая, 5 сек, 720p + звук",
         "duration": 5,
     },
 }
