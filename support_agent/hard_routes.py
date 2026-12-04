@@ -71,6 +71,8 @@ def _business_detect(burst, context, answer):
         return False
     if not _GPT.search(burst) and _OTHER_SERVICE.search(burst):
         return False
+    if re.search(r'(?i)уже\s+(?:подключ|оформ|есть|куплен|работа)|у\s+нас\s+(?:уже\s+)?(?:есть|подключ)|подключ\w*\s+бизнес|действующ', burst):
+        return False  # 04.12.2026 (4055): Business already in use — a question about it, not the purchase terms
     text = _faq('chatgpt_business')
     reply = str(answer.get('reply') or '')
     return bool(text) and text not in reply
@@ -268,6 +270,8 @@ def _paidissue_act(answer, burst, context):
 _CONFLICT = re.compile(r'(?i)(?<!не\s)(?<!не\s\s)\bмошенник|обман\w*|(?:буду|напишу|подам)\s+жалоб\w*|буду\s+жаловат\w*|пожалуюсь|развод\w*\s+(?:на\s+деньги|людей)|кидал|'
                        r'спор\w*\s+в\s+банк|оспор\w*\s+(?:платёж|платеж|операци)|chargeback|чарджбэк|'
                        r'(?:напишу|оставлю)\s+(?:плохой\s+|негативн\w*\s+)?отзыв|в\s+полици|заявлени\w*\s+в|в\s+суд|роспотребнадзор|прокуратур')
+_ANGER = re.compile(r'(?i)безобраз|ужас|кошмар|издевател|позор|достал\w*|надоел\w*|бесит|хамств|сколько\s+можно|'
+                    r'верните|где\s+(?:мои\s+)?деньги|[!?]{3,}|\bблин\b|\bнахер|\bхрен|\bчерт|\bдерьм|\bсук|\bбля|\bпизд|\bхуй|\bху[её]')
 CONFLICT_REPLY = 'Понимаю вас. Передал Александру — он разберётся и ответит здесь при первой возможности.'
 
 
@@ -276,7 +280,13 @@ def _conflict_detect(burst, context, answer):
     if _CONFLICT.search(burst):
         return True
     model_only = bool((answer.get('evidence') or {}).get('conflict_hold'))
-    return model_only and not (_REFUND.search(burst) and not _REFUND_QUESTION.search(burst))
+    # 04.12.2026 (4071, 4351): the model's verdict alone sent «Передал Александру» to «Порекомендуйте VPN»,
+    # «Прошло несколько часов». It now needs a real sign of anger in the client's words.
+    clients = [str(m.get('text') or '').strip().casefold() for m in ((context or {}).get('history') or ())
+               if isinstance(m, dict) and m.get('role') == 'client']
+    repeated = len(clients) >= 2 and str(burst).strip().casefold() in clients[:-1]  # owner 21.11: the same question again
+    return (model_only and (bool(_ANGER.search(burst)) or repeated)
+            and not (_REFUND.search(burst) and not _REFUND_QUESTION.search(burst)))
 
 
 def _conflict_act(answer, burst, context):
@@ -328,8 +338,8 @@ def _refund_act(answer, burst, context):
     evidence.update(owner_alert=True, owner_text_used=True, refund_hold=False, conflict_hold=False, hard_route_auto=True)
     history = ' '.join(str(m.get('text') or '') for m in (context or {}).get('history') or () if isinstance(m, dict))
     has_order = bool(re.search(r'#?\b\d{4,}\b', burst + ' ' + history))
-    has_reason = len(_REFUND.sub('', burst).strip(' ,.!?')) > 15
-    reply = REFUND_TAKEN if (has_order and has_reason) else REFUND_ASK
+    # 04.12.2026 (2943, 3413): the order is known from the chat — Alexander just does the refund, no «что не подошло».
+    reply = REFUND_TAKEN if has_order else REFUND_ASK
     return dict(answer, reply=reply, handoff=False, evidence=evidence)
 
 
@@ -544,8 +554,12 @@ def _price_detect(burst, context, answer):
     from .turn_understanding import install_only
     if install_only(burst):
         return False  # 30.11.2026: «Хочу скачать чат джипити» — how to install the app, not the price list
+    from .playbook import _FEATURE_Q, _LIST_ASKED
+    if _FEATURE_Q.search(burst) and not _LIST_ASKED.search(burst):
+        return False  # 04.12.2026: «сколько фото в Plus?» — about the plan, not its price
     priced = bool(_PRICE_Q.search(burst))
-    buying = bool(_BUY_Q.search(burst)) and '₽' not in reply  # «мидджорни хочу купить» gets the prices too
+    buying = (bool(_BUY_Q.search(burst)) and '₽' not in reply  # «мидджорни хочу купить» gets the prices too
+              and not re.search(r'(?i)нуж(?:ен|на|но|ны)\s+ли\b', burst))  # 04.12: «нужен ли VPN» is a question, not a purchase
     if not (priced or buying):
         return False
     return 0 < len(_missing_rows(burst, context, reply)) <= 12

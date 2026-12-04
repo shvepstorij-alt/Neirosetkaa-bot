@@ -7,6 +7,8 @@ import logging
 from contextvars import ContextVar
 import os
 import re
+
+_REFUND_RECENT=re.compile(r'(?i)оформил\w*\s+возврат|возврат\s+(?:оформ|сделал|прош)|верн[уё]\w*\s+(?:деньги|средства)|деньги\s+вернул')
 import time
 from pathlib import Path
 
@@ -1687,11 +1689,45 @@ class Service:
         images,notice=await prepare_media(self,job)
         if images is None and notice is None:
             return None
+        hidden_note=''
+        if notice and notice.get('hidden_kind'):
+            # 04.12.2026 (ночи 26.11–03.12, ~31 случай): a file or hidden data no longer swallows the client's question.
+            from .media_batch import question_text, ASK_WHAT_FOR
+            hidden_kind=notice.get('hidden_kind')
+            step_open=False
+            try:
+                from .turn_understanding import build_context as _bc, owner_open_step as _oos
+                step_open=bool(_oos(_bc(self.store.db, job['chat'], {})))
+            except Exception:
+                step_open=False
+            if not step_open and question_text(self, job):
+                images2,notice2=await prepare_media(self,job,skip_hidden=True)
+                if images2 is None and notice2 is None:
+                    return None
+                if notice2 is None:
+                    images,notice=images2,None
+                    hidden_note=('[клиент также прислал ' + ('файл' if hidden_kind=='manual_text_file' else
+                                 'данные доступа' if hidden_kind=='sensitive' else 'вложение')
+                                 + ': содержимое скрыто и передано владельцу — не проси прислать снова, ответь на вопрос клиента]')
+                    try:
+                        await self.maybe_owner_alert(job, {'reply':'(помощник ответил на вопрос клиента)','summary':'',
+                            'evidence':{'owner_alert':True,'diagnostic':'клиент прислал '+('файл' if hidden_kind=='manual_text_file' else 'данные доступа или вложение')+' — откройте личку'}})
+                    except Exception:
+                        logging.warning('Hidden data alert failed')
+            if notice is not None and not step_open and hidden_kind in ('sensitive','manual_text_file'):
+                try:
+                    from .turn_understanding import burst_and_window as _bw
+                    _w=_bw(self.store.db, job['chat'])[1]
+                    _said=next((str(r.get('text') or '') for r in reversed(_w) if r.get('role') in ('assistant','owner')),'')
+                except Exception:
+                    _said=''
+                if not re.search(r'(?i)парол|почт|токен|файл|ссылк|sessionkey|куки|cookie|\bкод|данны|username|юзернейм', _said):
+                    notice['reply']=ASK_WHAT_FOR  # nobody asked for data — ask what it is for, do not promise processing
         if notice:
             notice.setdefault('evidence',{'status':'owner_policy','sources':[],'reply_class':'unverified',
                                           'diagnostic':notice.get('summary') or 'Вложение не передано в разбор.'})
             notice=await self.maybe_secret_setup_notice(job,notice)
-            if notice.get('handoff') and 'Сообщение получил' in str(notice.get('reply') or ''):
+            if notice.get('handoff') and (notice.get('hidden_kind') or 'Сообщение получил' in str(notice.get('reply') or '')):
                 # Bench 14 (22.11.2026): a code or data that Alexander himself asked for is his step going on —
                 # «Получил, Александр продолжит здесь» goes out, the data stays hidden from the model, he is alerted.
                 try:
@@ -1710,6 +1746,8 @@ class Service:
         from .catalog_cache import load_catalog
         facts,freshness=await load_catalog(self.catalog_cache,self.shop,job['uid'])
         context=build_context(self.store.db, job['chat'], facts)
+        if hidden_note:
+            context['burst']=(str(context.get('burst') or '')+'\n'+hidden_note).strip()
         from .learning import active as active_lessons
         context['owner_lessons']=active_lessons(getattr(self,'lessons_db',None) or self.store.db)
         from .turn_understanding import owner_open_step
@@ -1764,8 +1802,13 @@ class Service:
                     except Exception:return False
                 fresh=[o for o in ((context.get('client_orders') or {}).get('orders') or [])
                        if o.get('paid') and _recent(o) and o.get('state_code') in ('not_checked','fulfilled_recorded','pending_window')]
+                # 04.12.2026: only the client's own words — «SMS не пришла» on a screenshot of the numbers bot is not an activation.
+                own_words=re.sub(r'\[(?:скриншот|фото|изображение)[^\]]*\]','',str(context.get('burst') or ''))
                 problem=re.search(r'(?i)не\s+(?:актив|работа|пришл|появ|получа|открыва|прош)|кнопк|ошибк|проверк\w*\s+(?:заказ|подтвержд|оплат)|активир',
-                                  str(context.get('burst') or ''))
+                                  own_words)
+                if _REFUND_RECENT.search(' '.join(str(m.get('text') or '') for m in (context.get('history') or [])[-6:]
+                                                  if m.get('role') in ('assistant','owner'))):
+                    problem=None  # the money was refunded — «Спасибо» is not an activation request
                 if len(fresh)==1 and problem:
                     seen=str(fresh[0].get('order') or '').lstrip('#')
             # Owner 25.11.2026: an old order from the history is not today's question («Как обстановка с Клодом?»).
@@ -1777,7 +1820,11 @@ class Service:
                  if str(o.get('order') or '').lstrip('#')==seen]
             # Owner 25.11.2026: the client's own fresh paid order with no activation yet → act on it (repeat activation),
             # even when the number is not in this message — «ChatGPT» after «проверка не проходит».
-            problem_now=re.search(r'(?i)не\s+(?:актив|работа|пришл|появ|получа|открыва|прош|понял|поняла)|кнопк|ошибк|активир|провер',burst_now)
+            own_now=re.sub(r'\[(?:скриншот|фото|изображение)[^\]]*\]','',burst_now)
+            problem_now=re.search(r'(?i)не\s+(?:актив|работа|пришл|появ|получа|открыва|прош|понял|поняла)|кнопк|ошибк|активир|провер',own_now)
+            if problem_now and _REFUND_RECENT.search(' '.join(str(m.get('text') or '') for m in (context.get('history') or [])[-6:]
+                                                              if m.get('role') in ('assistant','owner'))):
+                problem_now=None
             actionable=bool(own and own[0].get('paid') and own[0].get('state_code') in ('not_checked','fulfilled_recorded','pending_window')
                             and problem_now)
             if seen and not actionable and not ((seen in re.sub(r'\D',' ',burst_now).split() or images) and _ORDER_TOPIC.search(burst_now+' '+str(images and 'заказ' or ''))):
@@ -1886,7 +1933,7 @@ class Service:
                 r'(?i)ничего\s+(?:нет|не\s+приш)|не\s+(?:приш\w*|приход\w*|получа\w*|получил\w*|выходит|работа\w*|могу|вижу|нахожу|открыва\w*)|'
                 r'\bдума\w*|подума\w*|не\s+знаю|страшно|сомнева', burst):
             return None
-        if re.search(r'(?i)есть\s+подписк|подписк\w*\s+(?:появил|есть|активн|работа)|вс[её]\s+(?:получилось|работает|ок|готово)|'
+        if re.search(r'(?i)есть\s+подписк|подписк\w*\s+(?:появил|есть|активн|работа)|вс[её]\s+(?:вроде\s+)?(?:получилось|работает|ок|готово|хорошо|норм\w*|отлично|супер)|'
                      r'получилось|заработал\w*|появил\w*\s+(?:подписк|plus|плюс|pro)|👌|спасибо,?\s+всё',burst) \
                 and not re.search(r'(?i)не\s+(?:получилось|работает|появил)',burst):
             # Live 6 (#D-24): «Есть подписка👌» is the happy end of the step, not a hand-over.

@@ -38,7 +38,7 @@ def _save_media(service,job,row,media,text=None):
     return True
 
 
-async def prepare_media(service,job):
+async def prepare_media(service,job,skip_hidden=False):
     """Return (images, manual_notice); (None, None) means job became stale.
 
     Files are validated as a whole before any paid transcription. Successful
@@ -61,8 +61,10 @@ async def prepare_media(service,job):
             if not isinstance(media,dict):raise ValueError()
             kind=media.get('kind','none')
             if kind=='none':continue
+            if skip_hidden and kind in ('manual_text_file','sensitive','unsupported'):
+                continue  # 04.12.2026: the client also wrote a question — the model answers it, the data stays hidden
             if kind=='manual_text_file':
-                return [], {'reply':'Файл получил, спасибо! Александр обработает его при первой возможности и напишет здесь. Повторно ничего отправлять не нужно.',
+                return [], {'reply':FILE_RECEIVED,'hidden_kind':'manual_text_file',
                     'summary':'Текстовый/JSON-файл оставлен для ручной обработки владельцем; файл не скачивался, содержимое и имя не передавались модели.',
                     'handoff':True,'evidence':{'status':'owner_policy','manual_secret_intake':True,
                         'diagnostic':'Этап: приём файла для ручной обработки. Тип=text/json; загрузка=не выполнялась; модель=не вызывалась. Содержимое и наличие токена не устанавливались.'}}
@@ -72,14 +74,14 @@ async def prepare_media(service,job):
                             'handoff':False,'evidence':{'status':'owner_policy','owner_approved_wording':True,
                                 'diagnostic':'Этап: приём токена. Токен пришёл текстом, модели не передавался.'}}
             if kind=='sensitive' or media.get('blocked_transcript'):
-                return [], {'reply':'Данные получил, спасибо! Александр обработает их при первой возможности и напишет здесь. Повторно ничего отправлять не нужно.',
+                return [], {'reply':DATA_RECEIVED_SHORT,'hidden_kind':'sensitive',
                             'summary':'Клиент прислал данные доступа (почта, пароль или токен). Они не переданы модели — откройте личку.',
                             'handoff':True}
             if kind=='document':
                 # A PDF receipt stays with the owner. It is not sent to the model.
                 continue
             if kind not in ('photo','voice'):
-                return _manual('В обращении есть неподдерживаемое вложение.')
+                return [], dict(_manual('В обращении есть неподдерживаемое вложение.')[1], hidden_kind='unsupported')
             if not isinstance(media.get('file_id'),str) or not media['file_id']:
                 raise ValueError()
             size=_number(media.get('file_size',0))
@@ -162,7 +164,33 @@ async def prepare_media(service,job):
     return images,None
 
 
-SAFE_RECEIPTS = ('Файл получил, спасибо! Александр обработает его при первой возможности и напишет здесь. Повторно ничего отправлять не нужно.', 'Данные получил, спасибо! Александр обработает их при первой возможности и напишет здесь. Повторно ничего отправлять не нужно.')
+# 04.12.2026 (ночи 26.11–03.12, ~31 случай): без «Повторно ничего отправлять не нужно» — клиент мог прислать не то.
+FILE_RECEIVED = 'Файл получил, спасибо! Александр продолжит здесь при первой возможности.'
+DATA_RECEIVED_SHORT = 'Получил, спасибо! Александр продолжит здесь при первой возможности.'
+ASK_WHAT_FOR = ('Получил, спасибо! Подскажите, пожалуйста, для какого сервиса это и что нужно сделать? '
+                'Если заказ уже оплачен — пришлите его номер из бота.')
+SAFE_RECEIPTS = ('Файл получил, спасибо! Александр обработает его при первой возможности и напишет здесь. Повторно ничего отправлять не нужно.', 'Данные получил, спасибо! Александр обработает их при первой возможности и напишет здесь. Повторно ничего отправлять не нужно.',
+                 FILE_RECEIVED, DATA_RECEIVED_SHORT, ASK_WHAT_FOR)
+
+_FILLER = {'вот', 'держите', 'пожалуйста', 'спасибо', 'готово', 'отправил', 'отправила', 'отправляю', 'скинул', 'скинула',
+           'файл', 'данные', 'почта', 'пароль', 'логин', 'токен', 'это', 'там', 'как', 'просили', 'прошу', 'ваш', 'мой',
+           'моя', 'мои', 'здравствуйте', 'добрый', 'день', 'вечер', 'привет', 'скрыты', 'доступа', 'данных', 'сюда'}
+
+
+def question_text(service, job):
+    """The client's own words in this turn besides the hidden data/file (masked rows keep ordinary words)."""
+    import re
+    first=service.store.chat(job['chat'])['batch_first']
+    if not isinstance(first,int) or not 0<first<=job['mid']:
+        first=job['mid']
+    rows=service.store.db.execute('''SELECT text FROM messages
+        WHERE chat=? AND role='client' AND mid>=? AND mid<=? AND mid>COALESCE(
+          (SELECT MAX(mid) FROM messages WHERE chat=? AND role IN ('owner','assistant') AND mid<?),0)
+        ORDER BY mid''',(job['chat'],first,job['mid'],job['chat'],job['mid'])).fetchall()
+    text=' '.join(str(row['text'] or '') for row in rows)
+    text=re.sub(r'🔒\s*\[данные доступа скрыты\]','',text)
+    words=[w for w in re.findall(r'[А-Яа-яЁё]{3,}', text) if w.casefold() not in _FILLER]
+    return text.strip() if (len(words)>=3 or '?' in text) else ''
 
 
 # Owner 24.11.2026: a token pasted as text is asked again as one text file, with the steps.

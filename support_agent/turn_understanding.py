@@ -2805,6 +2805,9 @@ def wants_catalog(validated, context):
     burst = str((context or {}).get('burst') or '')
     if install_only(burst):
         return False
+    from .playbook import _FEATURE_Q, _LIST_ASKED
+    if _FEATURE_Q.search(burst) and not _LIST_ASKED.search(burst):
+        return False  # 04.12.2026: a question about what a plan gives is not a request for the price list
     if validated.get('intent') in ('price', 'list_options', 'choose_tariff'):
         return not _NOT_BUYING.search(burst)
     if _NOT_BUYING.search(burst) or (context or {}).get('course_bonus'):

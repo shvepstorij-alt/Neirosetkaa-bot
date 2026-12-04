@@ -67,11 +67,13 @@ async def check(email):
 ELIGIBLE = (
     'Проверил — по этой почте бонусная подписка на месяц положена 🎉\n\n'
     'Можно выбрать один сервис:\n\n'
-    '• **ChatGPT Plus** — подписка на ваш аккаунт ChatGPT. Для оформления понадобится токен аккаунта:\n'
+    '• **ChatGPT Plus** — подписка на ваш аккаунт ChatGPT. Без входа в аккаунт оформить нельзя: пришлите почту и пароль '
+    'от ChatGPT или токен аккаунта:\n'
     '1. Войдите на chatgpt.com в браузере.\n'
     '2. В том же браузере откройте chatgpt.com/api/auth/session\n'
     '3. Выделите весь текст (Ctrl+A) и скопируйте (Ctrl+C).\n'
-    '4. Вставьте его в Блокнот, сохраните как .txt и пришлите сюда одним файлом.\n\n'
+    '4. Вставьте его в Блокнот, сохраните как .txt и пришлите сюда одним файлом.\n'
+    'Если на аккаунте ещё действует подписка, бонус оформим, когда аккаунт перейдёт на бесплатный тариф — напишите тогда.\n\n'
     '• **Claude Pro** — *важно знать заранее:* нужна верификация личности (подходят иностранные документы — например, казахстанские, по ним шансы выше; из российских — '
     'только загранпаспорт РФ, проходит примерно в половине случаев); Claude может заблокировать аккаунт, '
     'гарантировать это не можем, и при блокировке бонус не восстанавливается. Если выбираете Claude, напишите '
@@ -161,6 +163,8 @@ def course_start_turn(burst, history):
     for message in list(history or [])[-10:]:
         role = (message or {}).get('role')
         said = str((message or {}).get('text') or '')
+        if role == 'client' and (EMAIL.search(said) or '[email скрыт]' in said):
+            return ''  # 04.12.2026 (3655, 4167): the course e-mail is already in the chat — do not ask for it again
         if role in ('assistant', 'owner') and _CHECKED.search(said):
             return ''  # the e-mail was already checked — the model continues from the result
         if role == 'owner':

@@ -75,7 +75,24 @@ async def decide(service, job, number, context=None, source='text'):
         return _answer(handoff_text(), True, note + '. Заказ не найден или не оплачен — нужен Александр.', number, row, 'not_paid')
     activation = str(row.get('activation_status') or 'not_checked')
     key = _service_key(row)
-    if key.startswith(('chatgpt', 'gpt')) and _PRO_PLAN.search(str(row.get('plan_name') or '')) \
+    if not key.startswith(('chatgpt', 'gpt', 'perplexity')) and activation not in ('manual_pending', 'code_consumed'):
+        # 04.12.2026 (ночи 26.11–03.12): Claude, Telegram Premium, CapCut, Gemini… have no activation button —
+        # «Александр проверит активацию» / «выдаст повторную» was wrong; the client gets this service's next step.
+        history = ' '.join(str(m.get('text') or '') for m in ((context or {}).get('history') or [])[-10:]
+                           if isinstance(m, dict) and m.get('role') in ('assistant', 'owner'))
+        try:
+            from .paid_notice import next_step
+            kind, step = next_step({'service': str(row.get('service') or row.get('service_name') or key),
+                                    'plan': str(row.get('plan_name') or row.get('plan') or '')},
+                                   (context or {}).get('tariffs') or [])
+        except Exception:
+            kind, step = '', ''
+        if step and step[:60] not in history and not (kind.startswith('claude') and re.search(r'(?i)риск', history)):
+            return _answer('Заказ #' + shown + ' вижу, он оплачен.\n\n' + step, False,
+                           note + '. Следующий шаг по сервису (' + str(kind) + ').', number, row, 'service_steps', owner_alert=True)
+        if step:
+            return _answer(MANUAL.format(n=shown), False, note + '. Шаг по сервису уже был в переписке.', number, row, 'manual')
+    if key.startswith(('chatgpt', 'gpt')) and _PRO_PLAN.search(str(row.get('plan_name') or '') + ' ' + str(row.get('service') or '') + ' ' + key) \
             and activation not in ('in_progress', 'code_consumed'):
         # Owner 24.11.2026: Pro 5× and above have no activation button — the client sends the token in one text file.
         from .paid_notice import TOKEN_STEPS_MANUAL

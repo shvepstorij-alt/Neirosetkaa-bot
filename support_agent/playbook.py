@@ -44,6 +44,12 @@ def _tariffs(context):
 _PAID = re.compile(r'(?i)оплатил\w*|оплачен\w*|оплата\s+(?:прошла|получена)|списал\w*|сняли\s+деньги|заплатил\w*|\bpaid\b|заказ\w*\s*[#№]?\s*\d{3,}')
 
 
+_FEATURE_Q = re.compile(r'(?i)сколько\s+(?:фото|картин|изображ|видео|генерац|сообщен|запрос|человек|аккаунт|устройств|лимит)|'
+                        r'на\s+скольк\w*\s+(?:человек|аккаунт|устройств)|лимит\w*|модел\w*|что\s+входит|что\s+умеет|можно\s+ли|'
+                        r'входит\s+ли|есть\s+ли\s+в|на\s+\d+\s+человек')
+_LIST_ASKED = re.compile(r'(?i)какие\s+(?:есть\s+)?(?:тариф|вариант|подписк)|сколько\s+стоит|\bцен[аыу]\b|стоимост|прайс|купить|оформить|хочу\s+(?:купить|оформить)')
+
+
 def finalize(answer, understanding, context):
     """Complete the reply for each situation the model reported. Never turns an answer into a stop."""
     if not isinstance(answer, dict) or answer.get('handoff'):
@@ -92,6 +98,8 @@ def finalize(answer, understanding, context):
                     reply = (reply + '\n\n' + known).strip() if not _has(reply, ['номер заказа']) else known
                 continue
         part = ''
+        if row.get('tariffs') and _FEATURE_Q.search(burst) and not _LIST_ASKED.search(burst):
+            continue  # 04.12.2026: «сколько фото в Plus», «Pro5 на 5 человек?» — a question about the plan, not a price list
         if row.get('tariffs'):
             part = _tariffs(context)
             if part and row.get('add_buy_steps') and '@neirosetkaa_bot' not in reply + part:
