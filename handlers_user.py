@@ -33,6 +33,7 @@ from db import (
 )
 from keyboards import (
     _eib, kb_image_brands, kb_main, kb_reply, kb_video_brands, tg_emoji_ui,
+    kb_generations, kb_gen_back_row,
 )
 from common import (
     _who_user,
@@ -506,6 +507,27 @@ async def back_main(cb: CallbackQuery, state: FSMContext):
         await cb.message.answer(_bm_text, reply_markup=kb_main(), parse_mode="HTML")
     await cb.answer()
 
+@dp.callback_query(F.data == "menu_gen")
+async def menu_gen(cb: CallbackQuery, state: FSMContext):
+    """Папка «Генерации» (04.12.2026): изображение, видео, редактирование,
+    анимация, избранное и покупка кредитов. Кнопки ведут в те же разделы."""
+    await state.clear()
+    credits = await get_credits(cb.from_user.id)
+    _text = (
+        f"🎨 <b>Генерации</b>\n\n"
+        f"💵 Баланс: <b>{credits} кредитов</b>\n\n"
+        f"Создавай картинки и видео лучшими нейросетями прямо здесь, "
+        f"без VPN и иностранных карт.\n\n"
+        f"Выбери раздел 👇"
+    )
+    try:
+        await cb.message.edit_text(_text, reply_markup=kb_generations(), parse_mode="HTML")
+    except Exception:
+        # сообщение с фото/видео (например, после избранного) — шлём новым
+        await cb.message.answer(_text, reply_markup=kb_generations(), parse_mode="HTML")
+    await cb.answer()
+
+
 # ══════════════════════════════════════════════════════════
 #  БАЛАНС / ОПЛАТА
 # ══════════════════════════════════════════════════════════
@@ -903,7 +925,7 @@ async def _send_favorites_page(message: Message, uid: int, offset: int):
     if shown_to < count:
         rows.append([InlineKeyboardButton(text="⬇️ Показать ещё",
                                           callback_data=f"fav_more:{shown_to}")])
-    rows.append([_eib("Главное меню", "back_main")])
+    rows.append(kb_gen_back_row())
     await message.answer(
         f"❤️ <b>Избранное</b> - {count} сохранений\n\n"
         f"Показано {offset + 1}–{shown_to} из {count}",
@@ -925,7 +947,7 @@ async def menu_favorites(cb: CallbackQuery):
                 "❤️ <b>Избранное</b>\n\nПока пусто. Нажми ❤️ после генерации чтобы сохранить.",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [_eib("Главное меню", "back_main")],
+                    kb_gen_back_row(),
                 ])
             )
         except Exception:

@@ -38,7 +38,7 @@ from db import (
 from keyboards import (
     _eib, kb_after, kb_aspect_image, kb_aspect_video, kb_back, kb_cancel,
     kb_confirm, kb_error_with_alt, kb_image_brands, kb_image_models_for_brand, kb_main, kb_vid_duration,
-    kb_video_brands, kb_video_models_for_brand, tg_emoji_ui,
+    kb_video_brands, kb_video_models_for_brand, tg_emoji_ui, kb_gen_back_row,
 )
 from generation_api import (
     _tg_file_public_url, _with_retry, api_animate_by_model, api_animate_image, api_edit_by_model, api_edit_image,
@@ -2072,7 +2072,7 @@ async def menu_edit(cb: CallbackQuery, state: FSMContext):
             **{"icon_custom_emoji_id": eid} if eid else {}
         )
         rows.append([btn])
-    rows.append([_eib("Главное меню", "back_main")])
+    rows.append(kb_gen_back_row())
 
     try:
         await cb.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
@@ -2451,7 +2451,7 @@ async def menu_anim(cb: CallbackQuery, state: FSMContext):
             **{"icon_custom_emoji_id": eid} if eid else {}
         )
         rows.append([btn])
-    rows.append([_eib("Главное меню", "back_main")])
+    rows.append(kb_gen_back_row())
 
     kb = InlineKeyboardMarkup(inline_keyboard=rows)
     try:

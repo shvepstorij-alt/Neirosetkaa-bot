@@ -17221,6 +17221,8 @@ async def setup_webhook_server():
     _sms_routes(app)
     from platega import register_routes as _pl_routes
     _pl_routes(app)
+    from vpn_menu import register_routes as _vpn_routes   # /vpn/… — счётчик переходов VPN-подборки
+    _vpn_routes(app)
     app.router.add_post("/api/admin/plan-delete", api_admin_plan_delete_handler)
     app.router.add_post("/api/admin/analytics", api_admin_analytics_handler)
     app.router.add_post("/api/admin/promos", api_admin_promos_handler)

@@ -74,17 +74,42 @@ def giveaway_button_url() -> str:
     return _GW_BTN.get("url") or ""
 
 
+def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyboardButton":
+    """Кнопка меню: если для неё задана премиум-иконка в UI_EMOJI_IDS — иконка,
+    иначе обычное эмодзи в тексте (чтобы не было двух значков сразу)."""
+    if UI_EMOJI_IDS.get(callback_data):
+        return _eib(text, callback_data)
+    return InlineKeyboardButton(text=f"{fallback_emoji} {text}", callback_data=callback_data)
+
+
 def kb_main():
+    # 04.12.2026: шесть разделов генерации убраны в папку «Генерации»
+    # (menu_gen), добавлена «VPN-подборка» (menu_vpn, модуль vpn_menu.py).
     return InlineKeyboardMarkup(inline_keyboard=[
         *([[InlineKeyboardButton(text=_GW_BTN["text"], url=_GW_BTN["url"])]]
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
-        [_eib("Изображение",   "menu_image"),    _eib("Видео",     "menu_video")],
-        [_eib("Редактировать...","menu_edit"),    _eib("Анимировать...","menu_anim")],
-        [_eib("Вопрос Александру", "menu_chat"),  _eib("Избранное", "menu_favorites")],
-        [_eib("Купить кредиты","menu_buy"),       _eib("Магазин",   "menu_shop")],
+        [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
+        [_menu_btn("VPN-подборка", "menu_vpn", "🛡"), _eib("Вопрос Александру", "menu_chat")],
         [_eib("Мой профиль",   "menu_profile")],
     ])
+
+
+def kb_generations():
+    """Папка «Генерации»: те же разделы, что раньше были в главном меню,
+    с теми же callback_data — дальше всё работает как прежде."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [_eib("Изображение",        "menu_image"), _eib("Видео",          "menu_video")],
+        [_eib("Редактировать фото", "menu_edit"),  _eib("Анимировать фото", "menu_anim")],
+        [_eib("Избранное",          "menu_favorites"), _eib("Купить кредиты", "menu_buy")],
+        [_eib("Главное меню", "back_main")],
+    ])
+
+
+def kb_gen_back_row():
+    """Нижний ряд для экранов внутри «Генераций»: назад в папку + главное меню."""
+    return [InlineKeyboardButton(text="⬅️ Генерации", callback_data="menu_gen"),
+            _eib("Главное меню", "back_main")]
 
 def kb_image_brands():
     """Верхний уровень: выбор бренда моделей."""
@@ -95,7 +120,7 @@ def kb_image_brands():
         [_eib("Ideogram",     "iband:ideogram", "iband_ideogram")],
         [_eib("Grok Imagine", "iband:grok",     "iband_grok")],
         [_eib("Улучшить фото","menu_upscale")],
-        [_eib("Главное меню", "back_main")],
+        kb_gen_back_row(),
     ])
 
 
@@ -135,7 +160,7 @@ def kb_video_brands():
         [_eib("Seedance",    "vband:seedance", "vband_seedance")],
         [_eib("Wan",         "vband:wan",      "vband_wan")],
         [_eib("Grok",        "vband:grok",     "vband_grok")],
-        [_eib("Главное меню","back_main")],
+        kb_gen_back_row(),
     ])
 
 
@@ -203,7 +228,7 @@ def kb_buy():
         )
         rows.append([btn])
     rows.append([_eib("Я оплатил, но не пришло", "payment_issue")])
-    rows.append([_eib("Главное меню", "back_main")])
+    rows.append(kb_gen_back_row())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def kb_pay_method(pack_key: str):
@@ -459,6 +484,7 @@ def kb_admin_panel():
         [InlineKeyboardButton(text="🤝 Премиум-рефералка", callback_data="adm_refprem")],
         [InlineKeyboardButton(text="🏢 Партнёры (наценка)", callback_data="adm_partners")],
         [InlineKeyboardButton(text="🔗 Оплата по ссылке", callback_data="adm_linkpay")],
+        [InlineKeyboardButton(text="🛡 VPN-подборка", callback_data="adm_vpn")],
         [InlineKeyboardButton(text="🔐 Вход в аккаунт", callback_data="adm_creds")],
         [InlineKeyboardButton(text="Приветствие",         callback_data="adm_welcome",        icon_custom_emoji_id="5190859184312167965"),
          InlineKeyboardButton(text="Рассылка",            callback_data="adm_broadcast",      icon_custom_emoji_id="5907027384439148391")],

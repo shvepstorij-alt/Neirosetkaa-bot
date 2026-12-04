@@ -63,6 +63,7 @@ import stock_accounts  # автовыдача аккаунтов (CapCut): ко�
 import catalog_ops     # /catalog_update: годовые тарифы и переименования
 import ref_tools       # /ref_check, /ref_set — диагностика рефералки
 import platega         # вторая платёжка для СБП: /pay, колбэк, /platega
+import vpn_menu        # VPN-подборка: главное меню + раздел в /admin
 
 # ── Premium-эмодзи: middleware подменяет обычные эмодзи на custom во всех
 # исходящих сообщениях (HTML-текст → <tg-emoji>, инлайн-кнопки → иконка). ──
