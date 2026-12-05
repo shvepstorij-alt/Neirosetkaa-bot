@@ -41,23 +41,79 @@ def configured():
     return bool(os.getenv('COURSE_SHEETS_URL') and os.getenv('COURSE_SHEETS_TOKEN'))
 
 
+def _why(status, body):
+    """Человеческая причина, почему ответ скрипта — не JSON (05.12.2026: в карточке
+    стояло голое «JSONDecodeError», и было непонятно, что чинить)."""
+    low = (body or '')[:4000].lower()
+    if 'accounts.google.com' in low or 'servicelogin' in low or 'sign in' in low or 'войдите' in low:
+        return ('Google просит вход: в Apps Script → Развернуть → Управление развертываниями '
+                'поставьте «Кто имеет доступ: Все» и обновите ссылку COURSE_SHEETS_URL')
+    if 'exceeded maximum execution time' in low or 'превышено максимальное время' in low:
+        return 'скрипт не уложился в лимит времени Google — таблиц стало слишком много или они тяжёлые'
+    if 'script function not found' in low or 'функция скрипта не найдена' in low:
+        return 'в скрипте нет функции doGet — проверьте, что развернута нужная версия'
+    if status == 404 or 'unable to open the file' in low or 'не удалось открыть файл' in low:
+        return 'адрес скрипта не найден — развертывание удалено или ссылка устарела'
+    if status in (429, 500, 502, 503, 504) or 'service unavailable' in low or 'try again later' in low:
+        return f'Google временно не отвечает (HTTP {status}) — повторите позже'
+    if 'typeerror' in low or 'referenceerror' in low or 'exception' in low or 'ошибка' in low:
+        snippet = re.sub(r'<[^>]+>', ' ', body or '')
+        snippet = re.sub(r'\s+', ' ', snippet).strip()[:160]
+        return 'скрипт упал с ошибкой: ' + snippet
+    snippet = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', body or '')).strip()[:120]
+    return f'скрипт ответил не JSON (HTTP {status})' + (': ' + snippet if snippet else ', пустой ответ')
+
+
+async def _fetch(email):
+    import aiohttp
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
+        async with session.get(_clean(os.environ['COURSE_SHEETS_URL']),
+                               params={'email': email, 'token': _clean(os.environ['COURSE_SHEETS_TOKEN'])},
+                               allow_redirects=True) as response:
+            return response.status, await response.text()
+
+
+def _parse(body):
+    text = (body or '').lstrip('\ufeff').strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        # иногда Apps Script отдаёт JSON, обёрнутый в HTML или callback(...)
+        match = re.search(r'\{.*\}', text, re.S)
+        if match:
+            try:
+                return json.loads(match.group(0))
+            except ValueError:
+                pass
+    return None
+
+
 async def check(email):
     """{'status': eligible|not_eligible|not_found|error|off, 'sheet_url', 'sheet_name', 'tab', 'row', 'tariff', 'curator', 'name'}"""
     if not configured():
         return {'status': 'off'}
     if not EMAIL.fullmatch(str(email or '')):
         return {'status': 'error', 'reason': 'нет почты'}
-    try:
-        import aiohttp
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
-            async with session.get(_clean(os.environ['COURSE_SHEETS_URL']),
-                                   params={'email': email, 'token': _clean(os.environ['COURSE_SHEETS_TOKEN'])}) as response:
-                data = json.loads(await response.text())
-    except Exception as exc:
-        logging.warning('Course sheet check failed: %s', type(exc).__name__)
-        return {'status': 'error', 'reason': type(exc).__name__}
-    if not isinstance(data, dict) or data.get('error'):
-        return {'status': 'error', 'reason': str((data or {}).get('error') or 'bad answer')[:100]}
+    data, why = None, ''
+    for attempt in range(2):  # Google Apps Script после простоя иногда отвечает страницей ошибки — пробуем ещё раз
+        try:
+            status, body = await _fetch(email)
+        except Exception as exc:
+            logging.warning('Course sheet check failed: %s', type(exc).__name__)
+            why = 'нет связи со скриптом таблиц' + (' (таймаут)' if 'Timeout' in type(exc).__name__ else '')
+        else:
+            data = _parse(body)
+            if isinstance(data, dict):
+                break
+            why = _why(status, body)
+            logging.warning('Course sheet: not JSON, HTTP %s: %s', status, (body or '')[:300].replace('\n', ' '))
+        if attempt == 0:
+            import asyncio
+            await asyncio.sleep(3)
+    if not isinstance(data, dict):
+        return {'status': 'error', 'reason': why or 'непонятный ответ скрипта'}
+    if data.get('error'):
+        return {'status': 'error', 'reason': 'скрипт: ' + str(data.get('error'))[:150]}
     if not data.get('found'):
         return {'status': 'not_found'}
     keep = {key: str(data.get(key) or '')[:200] for key in ('sheet_url', 'sheet_name', 'tab', 'row', 'tariff', 'curator', 'name')}
