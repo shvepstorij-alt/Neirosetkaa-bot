@@ -68,8 +68,51 @@ for _ch, _key in _VARIANT_A.items():
         PREMIUM_EMOJI.setdefault(_ch, _eid)
 
 _VS16 = "️"
-_keys = sorted(PREMIUM_EMOJI.keys(), key=len, reverse=True)
-_emoji_re = re.compile("(" + "|".join(re.escape(k) for k in _keys) + ")" + _VS16 + "?")
+_BUILTIN = dict(PREMIUM_EMOJI)   # зашитые в код — их не перетираем наборами
+
+
+def _rebuild() -> None:
+    global _keys, _emoji_re
+    _keys = sorted(PREMIUM_EMOJI.keys(), key=len, reverse=True)
+    _emoji_re = re.compile("(" + "|".join(re.escape(k) for k in _keys) + ")" + _VS16 + "?")
+
+
+_rebuild()
+
+
+def norm(ch: str) -> str:
+    """Ключ словаря: эмодзи без variation selector."""
+    return (ch or "").replace(_VS16, "").strip()
+
+
+def register(mapping: dict, override: bool = False) -> int:
+    """Добавить пары «эмодзи → id премиум-эмодзи» на лету (05.12.2026, админка
+    «🎨 Премиум-эмодзи»). override=False не трогает уже известные эмодзи.
+    Возвращает, сколько добавлено/заменено."""
+    n = 0
+    for ch, eid in (mapping or {}).items():
+        k = norm(ch)
+        if not k or not str(eid).isdigit():
+            continue
+        if k in PREMIUM_EMOJI and not override:
+            continue
+        if PREMIUM_EMOJI.get(k) != str(eid):
+            PREMIUM_EMOJI[k] = str(eid)
+            n += 1
+    if n:
+        _rebuild()
+    return n
+
+
+def unregister(chars) -> None:
+    """Вернуть эмодзи к исходному виду (зашитые в код — к своим id)."""
+    for ch in chars:
+        k = norm(ch)
+        if k in _BUILTIN:
+            PREMIUM_EMOJI[k] = _BUILTIN[k]
+        else:
+            PREMIUM_EMOJI.pop(k, None)
+    _rebuild()
 _protect_re = re.compile(r"<tg-emoji\b[^>]*>.*?</tg-emoji>", re.S)
 
 

@@ -19,6 +19,7 @@
 коды, ссылки). Если результат не прошёл проверку вложенности тегов —
 отправляется исходный текст: оформление никогда не может сорвать отправку.
 """
+import contextvars
 import logging
 import re
 from html.parser import HTMLParser
@@ -122,6 +123,12 @@ def format_admin_html(text: str) -> str:
     return res
 
 
+# Не оформлять сообщения в текущем апдейте. Ставит раздел «Обучение»: уроки
+# Александр смотрит глазами ученика, и правила админ-чата (курсив длинных
+# строк, жирные «Подпись:») превращали урок в сплошной курсив. 05.12.2026
+SKIP = contextvars.ContextVar("admin_format_skip", default=False)
+
+
 class AdminFormatMiddleware(BaseRequestMiddleware):
     """Оформляет HTML-сообщения в админ-чат (см. описание модуля)."""
 
@@ -129,6 +136,11 @@ class AdminFormatMiddleware(BaseRequestMiddleware):
         self.admin_id = int(admin_id)
 
     async def __call__(self, make_request, bot, method):
+        try:
+            if SKIP.get():
+                return await make_request(bot, method)
+        except LookupError:
+            pass
         try:
             pm = getattr(method, "parse_mode", None)
             cid = getattr(method, "chat_id", None)

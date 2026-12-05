@@ -74,6 +74,15 @@ def giveaway_button_url() -> str:
     return _GW_BTN.get("url") or ""
 
 
+# Кнопка «Обучение» в главном меню: как у розыгрыша — флаг в памяти, его
+# ставит learning_menu при старте и при включении/выключении раздела в /admin.
+_LEARN_BTN = {"on": False}
+
+
+def set_learn_button(on: bool) -> None:
+    _LEARN_BTN["on"] = bool(on)
+
+
 def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyboardButton":
     """Кнопка меню: если для неё задана премиум-иконка в UI_EMOJI_IDS — иконка,
     иначе обычное эмодзи в тексте (чтобы не было двух значков сразу)."""
@@ -91,8 +100,11 @@ def kb_main():
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
-        [_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
-        [_eib("Вопрос Александру", "menu_chat"), _eib("Мой профиль", "menu_profile")],
+        *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
+           [_eib("Вопрос Александру", "menu_chat"), _eib("Мой профиль", "menu_profile")]]
+          if _LEARN_BTN["on"] else
+          [[_menu_btn("VPN-подборка", "menu_vpn", "🛡"), _eib("Вопрос Александру", "menu_chat")],
+           [_eib("Мой профиль", "menu_profile")]]),
     ])
 
 
@@ -539,6 +551,7 @@ def kb_admin_panel():
         [InlineKeyboardButton(text="🔗 Оплата по ссылке", callback_data="adm_linkpay")],
         [InlineKeyboardButton(text="🎓 Обучение", callback_data="adm_learn"),
          InlineKeyboardButton(text="🛡 VPN-подборка", callback_data="adm_vpn")],
+        [InlineKeyboardButton(text="🎨 Премиум-эмодзи", callback_data="adm_pemoji")],
         [InlineKeyboardButton(text="🔐 Вход в аккаунт", callback_data="adm_creds")],
         [InlineKeyboardButton(text="Приветствие",         callback_data="adm_welcome",        icon_custom_emoji_id="5190859184312167965"),
          InlineKeyboardButton(text="Рассылка",            callback_data="adm_broadcast",      icon_custom_emoji_id="5907027384439148391")],

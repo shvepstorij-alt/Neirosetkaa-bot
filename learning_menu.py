@@ -24,7 +24,9 @@ import csv
 import datetime as dt
 import html
 import io
+import json
 import logging
+import re
 import time
 
 from aiogram import F
@@ -36,11 +38,14 @@ from aiogram.types import (
     InlineKeyboardButton, InlineKeyboardMarkup, Message, PollAnswer,
 )
 
+import premium_emoji
+from admin_format import SKIP as ADMIN_FORMAT_SKIP
 from config import ADMIN_ID, _rand_sfx, bot, dp, fk_pay_url, is_admin
 from db import deduct_coins, get_coins, get_pool, get_setting, set_setting
-from keyboards import _eib
+from keyboards import _eib, set_learn_button
 from learning import certificate
 from learning import lessons as L
+from learning import render as R
 from learning.catalog import COURSES, GOALS, TARIFFS
 
 MSK = dt.timezone(dt.timedelta(hours=3))
@@ -177,7 +182,9 @@ async def q_exec(sql, *args):
 # ── Настройки ──
 
 async def section_on() -> bool:
-    return (await get_setting("learn_on", "1")) != "0"
+    """Раздел для клиентов. По умолчанию ВЫКЛЮЧЕН: владелец видит его
+    в /admin → 🎓 Обучение, клиенты — только после «▶️ Включить раздел»."""
+    return (await get_setting("learn_on", "0")) == "1"
 
 
 async def price(cid: str, tariff: str) -> int:
@@ -331,9 +338,9 @@ class LrnSt(StatesGroup):
 
 async def courses_screen(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     lines = ["🎓 <b>Обучение</b>",
-             "Короткие курсы по нейросетям прямо в этом чате: объяснение по шагам, "
-             "шаблоны промптов, тест и практика на ваших задачах. "
-             "Первые уроки бесплатные."]
+             "<blockquote>Короткие курсы по нейросетям прямо в этом чате: объяснение "
+             "по шагам, шаблоны промптов, тест и практика на ваших задачах.</blockquote>\n"
+             "🆓 Первые уроки каждого курса бесплатные."]
     rows = []
     for cid, c in COURSES.items():
         if c["ready"] and L.load_course(cid):
@@ -344,10 +351,11 @@ async def courses_screen(uid: int) -> tuple[str, InlineKeyboardMarkup]:
                      else f"{len(lessons)} {plural(len(lessons), 'урок', 'урока', 'уроков')}")
             if await q_val("SELECT 1 FROM learn_certs WHERE user_id=$1 AND course_id=$2", uid, cid):
                 state = "пройден, есть сертификат"
-            lines.append(f"{c['emoji']} <b>{c['title']}</b> · {state}\n<i>{c['short']}</i>")
+            lines.append(f"{c['emoji']} <b>{c['title']}</b>\n{bar(done, len(lessons), 10)}  {state}\n"
+                         f"<i>{c['short']}</i>")
             rows.append([b(f"{c['emoji']} {c['title']}", f"lrn:c:{cid}")])
         else:
-            lines.append(f"{c['emoji']} <b>{c['title']}</b> · скоро\n<i>{c['short']}</i>")
+            lines.append(f"{c['emoji']} <b>{c['title']}</b>  ·  ⏳ скоро\n<i>{c['short']}</i>")
             rows.append([b(f"{c['emoji']} {c['title']} · скоро", f"lrn:c:{cid}")])
     rows.append([_eib("Главное меню", "back_main")])
     return "\n\n".join(lines), kb(rows)
@@ -366,8 +374,7 @@ async def lrn_menu(cb: CallbackQuery, state: FSMContext):
 async def lrn_cmd(message: Message, state: FSMContext):
     await state.clear()
     if not await section_on() and not is_admin(message.from_user.id):
-        await message.answer("Раздел «Обучение» скоро откроется.")
-        return
+        return  # раздел скрыт: для клиента команды как будто нет
     text, markup = await courses_screen(message.from_user.id)
     await message.answer(text, reply_markup=markup, parse_mode=H)
 
@@ -376,9 +383,9 @@ async def course_card(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
     c = COURSES[cid]
     if not c["ready"] or not L.load_course(cid):
         waiting = await q_val("SELECT 1 FROM learn_waitlist WHERE user_id=$1 AND course_id=$2", uid, cid)
-        text = (f"{c['emoji']} <b>{c['title']}</b>\n\n{c['about']}\n\n"
-                "Курс готовится. " + ("Вы в листе ожидания: напишу, как только он выйдет."
-                                      if waiting else "Нажмите кнопку, и я напишу, когда он выйдет."))
+        text = (f"{c['emoji']} <b>{c['title']}</b>\n\n<blockquote>{c['about']}</blockquote>\n\n"
+                "⏳ Курс готовится. " + ("🔔 Вы в листе ожидания: напишу, как только он выйдет."
+                                         if waiting else "Нажмите кнопку, и я напишу, когда он выйдет."))
         rows = [] if waiting else [[b("🔔 Сообщить о запуске", f"lrn:wait:{cid}")]]
         rows.append([b("⬅️ Все курсы", "menu_learn")])
         return text, kb(rows)
@@ -390,21 +397,21 @@ async def course_card(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
     tariff = await access(uid, cid)
     u = await user_row(uid)
 
-    text = f"{c['emoji']} <b>{c['title']}</b>\n\n{c['about']}\n\n"
-    text += f"{bar(done, len(lessons))}\nПройдено {done} из {len(lessons)}"
+    text = f"{c['emoji']} <b>{c['title']}</b>\n\n<blockquote>{c['about']}</blockquote>\n\n"
+    text += f"📊 <b>Прогресс:</b> {done} из {len(lessons)}\n{bar(done, len(lessons))}"
     works = await q_val("SELECT COUNT(*) FROM learn_works WHERE user_id=$1 AND course_id=$2", uid, cid)
     if works:
-        text += f" · в копилке {works} {plural(works, 'работа', 'работы', 'работ')}"
+        text += f"\n🗂 <b>В копилке:</b> {works} {plural(works, 'работа', 'работы', 'работ')}"
     if (u["streak"] or 0) > 1 and u["last_day"] and \
             u["last_day"] >= dt.datetime.now(MSK).date() - dt.timedelta(days=1):
-        text += f"\n🔥 Учитесь {u['streak']} {plural(u['streak'], 'день', 'дня', 'дней')} подряд"
-    if u["goal"]:
-        text += f"\n🎯 Цель: {GOALS.get(u['goal'], '').lower()}"
+        text += f"\n🔥 <b>Серия:</b> {u['streak']} {plural(u['streak'], 'день', 'дня', 'дней')} подряд"
+    if u["goal"] in GOALS:
+        text += f"\n🎯 <b>Цель:</b> {GOALS[u['goal']].lower()}"
 
     rows = []
     label = "▶️ Начать" if done == 0 else "▶️ Продолжить"
     if tariff:
-        text += f"\n\nТариф: {TARIFFS[tariff]['name'].lower()}."
+        text += f"\n💎 <b>Тариф:</b> {TARIFFS[tariff]['name'].lower()}"
         if done < len(lessons):
             rows.append([b(f"{label}: урок {nxt['id']}", f"lrn:o:{cid}:{nxt['id']}")])
         else:
@@ -420,8 +427,8 @@ async def course_card(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
         free_ids = [l["id"] for l in lessons if l["free"]]
         start = next((l for l in lessons if l["free"] and not (prog.get(l["id"]) and
                                                                prog[l["id"]]["completed_at"])), nxt)
-        text += (f"\n\nУроки {' и '.join(free_ids)} бесплатные. "
-                 f"Полный курс — от {rub(await price(cid, 'self'))}.")
+        text += (f"\n\n🆓 Уроки {' и '.join(free_ids)} бесплатные.\n"
+                 f"💳 Полный курс — от <b>{rub(await price(cid, 'self'))}</b>.")
         if any(l["free"] and not (prog.get(l["id"]) and prog[l["id"]]["completed_at"]) for l in lessons):
             rows.append([b(f"🆓 {label} бесплатно: урок {start['id']}", f"lrn:o:{cid}:{start['id']}")])
         rows.append([b("💳 Открыть весь курс", f"lrn:buy:{cid}")])
@@ -475,14 +482,14 @@ async def lrn_buy(cb: CallbackQuery):
         await cb.answer("Продажа курса на паузе, загляните чуть позже", show_alert=True)
         return
     ps, pr = await price(cid, "self"), await price(cid, "review")
-    text = (f"💳 <b>{c['title']}</b>\n\nВыберите тариф:\n\n"
-            f"<b>{TARIFFS['self']['name']}</b> — {rub(ps)}\n{TARIFFS['self']['short']}\n\n"
-            f"<b>{TARIFFS['review']['name']}</b> — {rub(pr)}\n{TARIFFS['review']['short']}\n\n"
+    text = (f"💳 <b>{c['title']}</b>  ·  выберите тариф\n\n"
+            f"📘 <b>{TARIFFS['self']['name']}</b> — <b>{rub(ps)}</b>\n<blockquote>{TARIFFS['self']['short']}</blockquote>\n\n"
+            f"⭐ <b>{TARIFFS['review']['name']}</b> — <b>{rub(pr)}</b>\n<blockquote>{TARIFFS['review']['short']}</blockquote>\n\n"
             "<i>Доступ остаётся у вас, пока работает бот. Прогресс бесплатных уроков сохранится. "
             "Оплачивая, вы принимаете публичную оферту (/publicoffer).</i>")
     await show(cb, text, kb([
-        [b(f"{TARIFFS['self']['name']} · {rub(ps)}", f"lrn:pay:{cid}:self")],
-        [b(f"{TARIFFS['review']['name']} · {rub(pr)}", f"lrn:pay:{cid}:review")],
+        [b(f"📘 {TARIFFS['self']['name']} · {rub(ps)}", f"lrn:pay:{cid}:self")],
+        [b(f"⭐ {TARIFFS['review']['name']} · {rub(pr)}", f"lrn:pay:{cid}:review")],
         [b("⬅️ Назад", f"lrn:c:{cid}")],
     ]))
 
@@ -647,11 +654,13 @@ async def map_screen(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
     prog = await progress(uid, cid)
     nxt = next_lesson_for(lessons, prog)
     has = await access(uid, cid)
-    lines, module = [f"🗺 <b>{COURSES[cid]['title']}</b> · {done_count(lessons, prog)}/{len(lessons)}"], None
+    dn = done_count(lessons, prog)
+    lines, module = [f"🗺 <b>Карта курса «{COURSES[cid]['title']}»</b>\n📊 {dn} из {len(lessons)}  "
+                     f"{bar(dn, len(lessons), 12)}\n<i>✅ пройден · ▶️ вы здесь · ▫️ открыт · 🔒 после оплаты</i>"], None
     for l in lessons:
         if l["module"] != module:
             module = l["module"]
-            lines.append(f"\n<b>{esc(module)}</b>")
+            lines.append(f"\n🧩 <b>{esc(module)}</b>")
         p = prog.get(l["id"])
         if p and p["completed_at"]:
             mark = "✅"
@@ -700,14 +709,25 @@ async def lrn_pick(cb: CallbackQuery):
     await show(cb, "Какой урок открыть?", kb(rows))
 
 
-def goals_kb(suffix: str = "") -> InlineKeyboardMarkup:
-    return kb([[b(label, f"lrn:g:{key}{suffix}")] for key, label in GOALS.items()])
+GOAL_ICONS = {"work": "💼", "study": "📚", "business": "🏪", "creative": "🎨", "curious": "🧠"}
+
+
+def goals_kb(suffix: str = "", current: str | None = None) -> InlineKeyboardMarkup:
+    rows = [[b(("✅ " if key == current else f"{GOAL_ICONS.get(key, '▫️')} ") + label, f"lrn:g:{key}{suffix}")]
+            for key, label in GOALS.items()]
+    if not suffix:
+        rows.append([b("⬅️ Все курсы", "menu_learn")])
+    return kb(rows)
 
 
 @dp.callback_query(F.data == "lrn:goal")
 async def lrn_goal(cb: CallbackQuery):
-    await show(cb, "🎯 <b>Для чего вам нейросети?</b>\n\nОт ответа зависит, какую цель вы увидите "
-                   "в начале каждого урока.", goals_kb())
+    u = await user_row(cb.from_user.id)
+    cur = u["goal"] if u["goal"] in GOALS else None
+    now = (f"\n\nСейчас: <b>{GOAL_ICONS.get(cur, '')} {GOALS[cur].lower()}</b>. Можно поменять в любой момент."
+           if cur else "")
+    await show(cb, "🎯 <b>Для чего вам нейросети?</b>\n\n<blockquote>От ответа зависит, какую цель вы "
+                   "увидите в начале каждого урока.</blockquote>" + now, goals_kb(current=cur))
 
 
 @dp.callback_query(F.data.startswith("lrn:g:"))
@@ -717,23 +737,32 @@ async def lrn_goal_set(cb: CallbackQuery):
     if goal not in GOALS:
         await cb.answer()
         return
-    await user_row(cb.from_user.id)
-    await q_exec("UPDATE learn_users SET goal=$2 WHERE user_id=$1", cb.from_user.id, goal)
-    await cb.answer(f"Цель: {GOALS[goal].lower()}")
+    uid = cb.from_user.id
+    await q_exec("INSERT INTO learn_users (user_id, goal) VALUES ($1,$2) "
+                 "ON CONFLICT (user_id) DO UPDATE SET goal=EXCLUDED.goal", uid, goal)
+    saved = await q_val("SELECT goal FROM learn_users WHERE user_id=$1", uid)
+    if saved != goal:  # запись не легла — говорим честно, а не делаем вид
+        logging.error(f"learn goal not saved uid={uid} goal={goal} saved={saved}")
+        await cb.answer("Не получилось сохранить цель, попробуйте ещё раз", show_alert=True)
+        return
+    await cb.answer(f"Цель сохранена: {GOALS[goal].lower()}")
+    done_text = (f"🎯 <b>Цель сохранена:</b> {GOAL_ICONS.get(goal, '')} {GOALS[goal].lower()}\n"
+                 "<i>В начале каждого урока покажу, что он даст именно вам. "
+                 "Поменять: карточка курса → «🎯 Моя цель».</i>")
     if len(parts) == 5:  # цель спросили перед уроком — открываем его
-        await drop_kb(cb)
-        await open_lesson(cb.from_user.id, parts[3], parts[4])
+        await show(cb, done_text, None)
+        await open_lesson(uid, parts[3], parts[4])
     else:
-        await show(cb, f"🎯 Цель: <b>{GOALS[goal].lower()}</b>. В каждом уроке покажу, что он даст "
-                       "именно вам.", kb([[b("⬅️ Все курсы", "menu_learn")]]))
+        await show(cb, done_text, kb([[b("⬅️ Все курсы", "menu_learn")]]))
 
 
 async def works_screen(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
     works = await q_all("SELECT * FROM learn_works WHERE user_id=$1 AND course_id=$2 ORDER BY id", uid, cid)
     back = [b("⬅️ К курсу", f"lrn:c:{cid}")]
     if not works:
-        return ("🗂 <b>Копилка пока пустая</b>\n\nПрактика из каждого урока попадает сюда: "
-                "ваши промпты, тексты, картинки и файлы."), kb([back])
+        return ("🗂 <b>Копилка пока пустая</b>\n\n<blockquote>Практика из каждого урока попадает сюда: "
+                "ваши промпты, тексты, картинки и файлы. К концу курса здесь соберётся ваш "
+                "личный набор.</blockquote>"), kb([back])
     titles = {l["id"]: l["title"] for l in L.load_course(cid)}
     lines = [f"🗂 <b>Копилка: {len(works)} {plural(len(works), 'работа', 'работы', 'работ')}</b>\n"]
     for w in works[-30:]:
@@ -811,10 +840,11 @@ async def open_lesson(uid: int, cid: str, lid: str):
                              [b("🗺 Программа курса", f"lrn:map:{cid}")]]), parse_mode=H)
         return
     u = await user_row(uid)
-    if not u["goal"]:
+    if u["goal"] not in GOALS:
         await bot.send_message(
-            uid, "🎯 Перед первым уроком один вопрос: <b>для чего вам нейросети?</b>\n"
-                 "От ответа зависит, какую цель вы увидите в начале каждого урока.",
+            uid, "👋 Перед первым уроком один вопрос:\n\n🎯 <b>Для чего вам нейросети?</b>\n"
+                 "<blockquote>От ответа зависит, какую цель вы увидите в начале каждого урока. "
+                 "Спрошу один раз, поменять можно в любой момент.</blockquote>",
             reply_markup=goals_kb(f":{cid}:{lid}"), parse_mode=H)
         return
 
@@ -823,11 +853,12 @@ async def open_lesson(uid: int, cid: str, lid: str):
     streak = await touch(uid)
     lessons = L.load_course(cid)
     idx = next(i for i, l in enumerate(lessons) if l["id"] == lid)
-    cap = (f"<b>Урок {lid}. {esc(lesson['title'])}</b>\n{esc(lesson['module'])} · {lesson['minutes']} "
-           f"{plural(lesson['minutes'], 'минута', 'минуты', 'минут')}\n"
-           f"{bar(idx, len(lessons))} {idx + 1}/{len(lessons)}")
+    cap = (f"📖 <b>Урок {lid}. {esc(lesson['title'])}</b>\n"
+           f"🧩 {esc(lesson['module'])}\n"
+           f"⏱ {lesson['minutes']} {plural(lesson['minutes'], 'минута', 'минуты', 'минут')}"
+           f"  ·  📊 {idx + 1} из {len(lessons)}\n{bar(idx, len(lessons))}")
     if streak > 1:
-        cap += f"\n🔥 {streak} {plural(streak, 'день', 'дня', 'дней')} подряд"
+        cap += f"\n🔥 Серия: {streak} {plural(streak, 'день', 'дня', 'дней')} подряд"
     cover = L.cover_path(cid, lid)
     if cover:
         await bot.send_photo(uid, FSInputFile(cover), caption=cap, parse_mode=H)
@@ -837,10 +868,14 @@ async def open_lesson(uid: int, cid: str, lid: str):
     text = ""
     goal_text = lesson["goals"].get(u["goal"], "")
     if goal_text:
-        text += f"🎯 <b>Что это даст вам</b>\n{L.md_to_html(goal_text)}\n\n"
-    text += f"<b>Цель урока</b>\n{L.md_to_html(lesson['sections']['Цель урока'])}"
-    first = (b("Начать урок ›", f"lrn:s:{cid}:{lid}:0") if flow_steps(lesson)
-             else b("К мини-тесту ›", f"lrn:q:{cid}:{lid}"))
+        text += (f"{GOAL_ICONS.get(u['goal'], '🎯')} <b>Что это даст вам</b>  ·  "
+                 f"<i>{GOALS[u['goal']].lower()}</i>\n<blockquote>{R.inline(goal_text)}</blockquote>\n\n")
+    text += R.section("Цель урока", lesson["sections"]["Цель урока"])
+    steps = flow_steps(lesson)
+    if steps:
+        text += f"\n\n<i>Впереди: {len(steps)} {plural(len(steps), 'шаг', 'шага', 'шагов')}, тест и практика.</i>"
+    first = (b("▶️ Начать урок", f"lrn:s:{cid}:{lid}:0") if steps
+             else b("📝 К мини-тесту", f"lrn:q:{cid}:{lid}"))
     await send(uid, text, kb([[first]]))
 
 
@@ -867,15 +902,18 @@ async def lrn_step(cb: CallbackQuery):
     await drop_kb(cb)
     await cb.answer()
     name = steps[n]
-    text = f"<i>{n + 1}/{len(steps)}</i> · <b>{name}</b>\n\n" + L.md_to_html(lesson["sections"][name])
+    text = R.section(name, lesson["sections"][name], f"шаг {n + 1} из {len(steps)}")
     rows = []
     if name == "Шаблон":
         for i, tpl in enumerate(lesson["templates"], 1):
             if len(tpl) <= 256:
                 label = "📋 Скопировать шаблон" + (f" {i}" if len(lesson["templates"]) > 1 else "")
                 rows.append([InlineKeyboardButton(text=label, copy_text=CopyTextButton(text=tpl))])
-    rows.append([b(f"Дальше: {steps[n + 1].lower()} ›", f"lrn:s:{cid}:{lid}:{n + 1}")
-                 if n + 1 < len(steps) else b("К мини-тесту ›", f"lrn:q:{cid}:{lid}")])
+    if n + 1 < len(steps):
+        nxt_name = steps[n + 1]
+        rows.append([b(f"{R.ICONS.get(nxt_name, '▶️')} Дальше: {nxt_name.lower()}", f"lrn:s:{cid}:{lid}:{n + 1}")])
+    else:
+        rows.append([b("📝 К мини-тесту", f"lrn:q:{cid}:{lid}")])
     await send(cb.from_user.id, text, kb(rows))
 
 
@@ -909,8 +947,9 @@ async def lrn_quiz(cb: CallbackQuery, state: FSMContext):
     await q_exec("UPDATE learn_progress SET quiz_correct=0, quiz_total=$4 "
                  "WHERE user_id=$1 AND course_id=$2 AND lesson_id=$3", uid, cid, lid, len(lesson["quiz"]))
     n = len(lesson["quiz"])
-    await bot.send_message(uid, f"📝 <b>Мини-тест</b>: {n} {plural(n, 'вопрос', 'вопроса', 'вопросов')}. "
-                                "Выберите ответ, и бот сразу покажет, верно ли.", parse_mode=H)
+    await bot.send_message(uid, f"📝 <b>Мини-тест</b>  ·  <i>{n} {plural(n, 'вопрос', 'вопроса', 'вопросов')}</i>\n\n"
+                                "<blockquote>Выберите ответ, и бот сразу покажет, верно ли. "
+                                "Под вопросом будет 💡 пояснение.</blockquote>", parse_mode=H)
     await send_question(uid, cid, lesson, 0)
 
 
@@ -933,26 +972,33 @@ async def lrn_poll_answer(answer: PollAnswer):
     p = await q_one("SELECT quiz_correct, quiz_total FROM learn_progress "
                     "WHERE user_id=$1 AND course_id=$2 AND lesson_id=$3", uid, cid, lid)
     score, total = p["quiz_correct"], p["quiz_total"]
-    verdict = ("Все ответы верные 👏" if score == total else
-               "Загляните в пояснения к вопросам, где ошиблись: значок 💡 под вопросом.")
-    await bot.send_message(uid, f"Тест: <b>{score} из {total}</b>. {verdict}", parse_mode=H,
-                           reply_markup=kb([[b("К практике ›", f"lrn:p:{cid}:{lid}")],
-                                            [b("↻ Пройти тест ещё раз", f"lrn:q:{cid}:{lid}")]]))
+    if score == total:
+        head, verdict = "🎉", "Все ответы верные, так держать."
+    elif score >= total - 1:
+        head, verdict = "👍", "Почти идеально. Загляните в 💡 пояснение к вопросу, где ошиблись."
+    else:
+        head, verdict = "💪", "Стоит повторить: откройте 💡 пояснения под вопросами или пройдите тест ещё раз."
+    marks = "✅" * score + "▫️" * (total - score)
+    await bot.send_message(uid, f"{head} <b>Тест: {score} из {total}</b>\n{marks}\n\n<i>{verdict}</i>",
+                           parse_mode=H,
+                           reply_markup=kb([[b("✍️ К практике", f"lrn:p:{cid}:{lid}")],
+                                            [b("🔄 Пройти тест ещё раз", f"lrn:q:{cid}:{lid}")]]))
 
 
 # ── Практика ──
 
 async def show_practice(uid: int, cid: str, lesson: dict, state: FSMContext):
     s = lesson["sections"]
-    text = f"✍️ <b>Практика</b>\n\n{L.md_to_html(s['Практика'])}"
+    text = R.section("Практика", s["Практика"])
     if s.get("Самопроверка"):
-        text += f"\n\n<b>Самопроверка</b>\n{L.md_to_html(s['Самопроверка'])}"
+        text += "\n\n" + R.section("Самопроверка", s["Самопроверка"])
     final = is_final(cid, lesson["id"])
     if final and await access(uid, cid) == "review" and not is_admin(uid):
-        text += (f"\n\nПроект уйдёт Александру на проверку, ответ придёт сюда "
-                 f"в течение {await review_days()} рабочих дней.")
-    text += "\n\n👇 Пришлите результат сюда: текстом, скриншотом или файлом. Он сохранится в копилке."
-    await send(uid, text, None if final else kb([[b("Пропустить практику", f"lrn:sk:{cid}:{lesson['id']}")]]))
+        text += (f"\n\n📨 <i>Проект уйдёт Александру на проверку, ответ придёт сюда "
+                 f"в течение {await review_days()} рабочих дней.</i>")
+    text += ("\n\n👇 <b>Пришлите результат сюда</b>: текстом, скриншотом или файлом. "
+             "Он сохранится в вашей копилке.")
+    await send(uid, text, None if final else kb([[b("⏭ Пропустить практику", f"lrn:sk:{cid}:{lesson['id']}")]]))
     await state.set_state(LrnSt.practice)
     await state.update_data(lrn_cid=cid, lrn_lid=lesson["id"])
 
@@ -989,9 +1035,11 @@ async def lrn_practice_in(message: Message, state: FSMContext):
     if is_final(cid, lid):
         await submit_final(message, cid, lid, wid)
         return
-    await message.answer("🗂 Сохранил в копилку.", reply_markup=kb([
-        [b("Завершить урок ›", f"lrn:d:{cid}:{lid}")],
-        [b("＋ Добавить ещё", f"lrn:p:{cid}:{lid}")]]))
+    total = await q_val("SELECT COUNT(*) FROM learn_works WHERE user_id=$1 AND course_id=$2", uid, cid)
+    await message.answer(f"🗂 <b>Сохранил в копилку</b>  ·  <i>всего {total} "
+                         f"{plural(total, 'работа', 'работы', 'работ')}</i>", parse_mode=H,
+                         reply_markup=kb([[b("🏁 Завершить урок", f"lrn:d:{cid}:{lid}")],
+                                          [b("➕ Добавить ещё", f"lrn:p:{cid}:{lid}")]]))
 
 
 @dp.callback_query(F.data.startswith("lrn:sk:"))
@@ -1023,17 +1071,19 @@ async def finish_lesson(uid: int, cid: str, lid: str):
     prog = await progress(uid, cid)
     done = done_count(lessons, prog)
     s = lesson["sections"]
-    text = (f"✅ <b>Урок {lid} пройден</b>\n{bar(done, len(lessons))} {done}/{len(lessons)}\n\n"
-            f"<b>Теперь вы умеете</b>\n{L.md_to_html(s['Теперь вы умеете'])}\n\n"
-            f"<b>В копилку</b>\n{L.md_to_html(s['В копилку'])}\n\n"
-            f"<b>Дальше</b>\n{L.md_to_html(s['Дальше'])}")
+    p = prog.get(lid)
+    quiz = f"  ·  📝 тест {p['quiz_correct']}/{p['quiz_total']}" if p and p["quiz_total"] else ""
+    text = (f"🎉 <b>Урок {lid} пройден</b>{quiz}\n📊 {done} из {len(lessons)}  {bar(done, len(lessons))}\n\n"
+            + R.section("Теперь вы умеете", s["Теперь вы умеете"]) + "\n\n"
+            + R.section("В копилку", s["В копилку"]) + "\n\n"
+            + R.section("Дальше", s["Дальше"]))
     rows = []
     nxt = L.next_lesson(cid, lid)
     if nxt and await can_open(uid, cid, nxt):
         rows.append([b(f"▶️ Урок {nxt['id']}: {nxt['title']}"[:60], f"lrn:o:{cid}:{nxt['id']}")])
     elif nxt:
-        text += ("\n\n🔒 Бесплатная часть закончилась. Остальные уроки откроются после оплаты, "
-                 "прогресс сохранится.")
+        text += ("\n\n🔒 <b>Бесплатная часть закончилась.</b>\n<i>Остальные уроки откроются "
+                 "после оплаты, прогресс сохранится.</i>")
         rows.append([b("💳 Открыть весь курс", f"lrn:buy:{cid}")])
     rows.append([b("🗺 Карта курса", f"lrn:map:{cid}"), b("🗂 Копилка", f"lrn:works:{cid}")])
     await send(uid, text, kb(rows))
@@ -1135,11 +1185,14 @@ class LrnAdm(StatesGroup):
     find_uid = State()
     wait_text = State()
     setting = State()
+    pe_bulk = State()
+    pe_pack = State()
+    pe_slot = State()
 
 
 async def adm_main_screen() -> tuple[str, InlineKeyboardMarkup]:
     on = await section_on()
-    lines = [f"🎓 <b>Обучение</b> · раздел {'✅ включён' if on else '⏸ выключен'}"]
+    lines = [f"🎓 <b>Обучение</b> · раздел {'✅ виден клиентам' if on else '🔒 только для вас'}"]
     for cid in ready_courses():
         c = COURSES[cid]
         st = await q_one(
@@ -1164,8 +1217,9 @@ async def adm_main_screen() -> tuple[str, InlineKeyboardMarkup]:
         [b("🎁 Выдать доступ", "adm_lrn_give"), b("🔎 Ученик по ID", "adm_lrn_find")],
         [b("🧾 Продажи (CSV)", "adm_lrn_csv"), b("🔔 Лист ожидания", "adm_lrn_wait")],
         [b("⏰ Напомнить неактивным", "adm_lrn_nudge"), b("⚙️ Настройки", "adm_lrn_set")],
-        [b("⏸ Выключить раздел" if on else "▶️ Включить раздел", "adm_lrn_toggle"),
-         b("👁 Как видит клиент", "menu_learn")],
+        [b("⏸ Скрыть от клиентов" if on else "▶️ Открыть клиентам", "adm_lrn_toggle"),
+         b("👁 Открыть раздел", "menu_learn")],
+        [b("🎨 Премиум-эмодзи", "adm_pemoji")],
         [b("⬅️ Админ-панель", "adm_back")],
     ]
     return "\n\n".join(lines), kb(rows)
@@ -1205,7 +1259,11 @@ async def adm_lrn_cmd(message: Message, state: FSMContext):
 async def adm_lrn_toggle(cb: CallbackQuery):
     if await _not_admin(cb):
         return
-    await set_setting("learn_on", "0" if await section_on() else "1")
+    on = not await section_on()
+    await set_setting("learn_on", "1" if on else "0")
+    set_learn_button(on)
+    await cb.answer("Раздел виден клиентам, кнопка в главном меню появилась" if on
+                    else "Раздел скрыт: клиенты его не видят, вы — видите", show_alert=True)
     await show(cb, *await adm_main_screen())
 
 
@@ -1635,6 +1693,297 @@ async def adm_lrn_nudge_go(cb: CallbackQuery):
         await q_exec("UPDATE learn_users SET reminded_at=NOW() WHERE user_id=$1", uid)
         await asyncio.sleep(0.05)
     await show(cb, f"✅ Напоминаний отправлено: {sent}.", _back())
+
+
+# ══════════════════════════════════════════════════════════════════════════
+#  Поведение раздела: оформление, доступ, «не застревать» в практике
+# ══════════════════════════════════════════════════════════════════════════
+
+_LRN_CMDS = ("/learn", "/put", "/moi_raboty")
+
+
+async def _has_any_access(uid: int) -> bool:
+    return bool(await q_val("SELECT 1 FROM learn_access WHERE user_id=$1 AND revoked_at IS NULL", uid))
+
+
+@dp.callback_query.outer_middleware()
+async def _lrn_callback_mw(handler, event: CallbackQuery, data: dict):
+    d = event.data or ""
+    if d.startswith("lrn:") or d == "menu_learn":
+        # Урок — это экран ученика: правила оформления админ-чата его не трогают.
+        ADMIN_FORMAT_SKIP.set(True)
+        uid = event.from_user.id
+        if not is_admin(uid) and not await section_on() and not await _has_any_access(uid):
+            await event.answer("Раздел пока закрыт", show_alert=True)
+            return
+    elif data.get("raw_state") == LrnSt.practice.state:
+        # Ушёл из урока в другой раздел — снимаем ожидание практики, иначе его
+        # следующий вопрос консультанту молча записался бы в копилку.
+        state = data.get("state")
+        if state is not None:
+            await state.clear()
+            data["raw_state"] = None
+    return await handler(event, data)
+
+
+@dp.message.outer_middleware()
+async def _lrn_message_mw(handler, event: Message, data: dict):
+    raw = data.get("raw_state") or ""
+    cmd = ((event.text or "").split() or [""])[0].split("@")[0]
+    if raw.startswith("LrnSt:") or cmd in _LRN_CMDS:
+        ADMIN_FORMAT_SKIP.set(True)
+    return await handler(event, data)
+
+
+@dp.poll_answer.outer_middleware()
+async def _lrn_poll_mw(handler, event, data: dict):
+    ADMIN_FORMAT_SKIP.set(True)
+    return await handler(event, data)
+
+
+@dp.message(StateFilter(LrnSt.practice), ~F.text.startswith("/"))
+async def lrn_practice_other(message: Message):
+    """Голосовое, стикер, видео… в ответ на практику — подсказываем, а не молчим."""
+    await message.answer("✍️ Для практики пришлите <b>текст</b>, <b>скриншот</b> или <b>файл</b>. "
+                         "Голосовые и стикеры в копилку не сохраняются.", parse_mode=H)
+
+
+@dp.startup()
+async def lrn_on_startup():
+    try:
+        set_learn_button(await section_on())
+        n = premium_emoji.register(await _pe_load(), override=True)
+        logging.info(f"learning: раздел {'открыт' if await section_on() else 'скрыт'}, премиум-эмодзи из настроек: {n}")
+    except Exception as e:
+        logging.warning(f"learning startup: {e}")
+
+
+# ══════════════════════════════════════════════════════════════════════════
+#  /admin → 🎨 Премиум-эмодзи
+#  Значки — обычные эмодзи в коде; PremiumEmojiMiddleware заменяет их на
+#  премиум, если знает id. Здесь владелец даёт эти id: пачкой (присылает
+#  сообщение с премиум-эмодзи), набором (ссылка t.me/addemoji/…) или по одному.
+#  Хранится в settings[premium_map]; работает во ВСЁМ боте, не только в уроках.
+# ══════════════════════════════════════════════════════════════════════════
+
+PE_SLOTS = [
+    ("🎓", "Обучение"), ("📘", "Курс"), ("📖", "Урок"), ("🧩", "Модуль"), ("⏱", "Время урока"),
+    ("📊", "Прогресс"), ("🔥", "Серия дней"), ("🎯", "Цель"), ("💼", "Цель: работа"),
+    ("📚", "Цель: учёба"), ("🏪", "Цель: своё дело"), ("🎨", "Цель: творчество"),
+    ("🧠", "Цель: разобраться"), ("💡", "Как это работает"), ("🪜", "Шаг за шагом"),
+    ("📌", "Пример"), ("📋", "Шаблон"), ("⚠", "Ошибки"), ("⚡", "Лайфхак"), ("📝", "Тест"),
+    ("✍", "Практика"), ("☑", "Самопроверка"), ("🏆", "Теперь умеете"), ("🗂", "Копилка"),
+    ("➡", "Дальше"), ("▶", "Начать / продолжить"), ("✅", "Галочка"), ("❌", "Крестик"),
+    ("▫", "Пункт списка"), ("🗺", "Карта курса"), ("🔒", "Закрыто"), ("🆓", "Бесплатно"),
+    ("💳", "Оплата"), ("💎", "Тариф"), ("🪙", "Монетки"), ("🏦", "Экран оплаты"),
+    ("🧾", "Заказ"), ("🎉", "Ура"), ("👍", "Почти"), ("💪", "Повторить"), ("🔄", "Ещё раз"),
+    ("⏭", "Пропустить"), ("🏁", "Финиш"), ("➕", "Добавить"), ("🏅", "Сертификат"),
+    ("⭐", "Доплата"), ("🔔", "Лист ожидания"), ("⏳", "Скоро"), ("📨", "Отправлено"),
+    ("👋", "Привет"), ("👇", "Вниз"), ("⬅", "Назад"), ("🔢", "Выбрать урок"),
+    ("🎬", "Курс: видео"), ("🌐", "Курс: сайты"), ("🔗", "Курс: связки"),
+]
+
+
+async def _pe_load() -> dict:
+    try:
+        data = json.loads(await get_setting("premium_map", "") or "{}")
+        return {k: str(v) for k, v in data.items() if str(v).isdigit()}
+    except Exception:
+        return {}
+
+
+async def _pe_save(new: dict) -> int:
+    cur = await _pe_load()
+    cur.update({premium_emoji.norm(k): str(v) for k, v in new.items()})
+    await set_setting("premium_map", json.dumps(cur, ensure_ascii=False))
+    return premium_emoji.register(new, override=True)
+
+
+def _pe_has(ch: str) -> bool:
+    return premium_emoji.norm(ch) in premium_emoji.PREMIUM_EMOJI
+
+
+async def pe_screen() -> tuple[str, InlineKeyboardMarkup]:
+    have = [c for c, _ in PE_SLOTS if _pe_has(c)]
+    miss = [c for c, _ in PE_SLOTS if not _pe_has(c)]
+    text = (f"🎨 <b>Премиум-эмодзи</b>\n\n"
+            f"В обучении {len(PE_SLOTS)} значков, премиум уже у <b>{len(have)}</b>.\n"
+            + (f"\n<b>Пока обычные:</b>\n{' '.join(miss)}\n" if miss else "\n✅ Все значки премиум.\n") +
+            "\n<blockquote>Как добавить:\n"
+            "• <b>Пачкой</b> — пришлите одно сообщение с премиум-эмодзи. Каждый встанет "
+            "на место обычного эмодзи, которым он подписан в своём наборе (🔥 к 🔥).\n"
+            "• <b>Набором</b> — ссылка вида t.me/addemoji/Название: возьму из набора всё, "
+            "что подходит к значкам выше.\n"
+            "• <b>По одному</b> — выберите значок и пришлите любой премиум-эмодзи для него.</blockquote>\n\n"
+            "<i>Работает во всём боте: где в тексте или на кнопке есть такой эмодзи, он станет премиум.</i>")
+    rows = [[b("✨ Прислать пачкой", "adm_pe_bulk"), b("📦 Набор по ссылке", "adm_pe_pack")],
+            [b("🎯 Назначить по одному", "adm_pe_slots:0")],
+            [b("👁 Показать значки", "adm_pe_demo"), b("🧹 Сбросить", "adm_pe_reset")],
+            [b("⬅️ Обучение", "adm_learn")]]
+    return text, kb(rows)
+
+
+@dp.callback_query(F.data == "adm_pemoji")
+async def adm_pe_main(cb: CallbackQuery, state: FSMContext):
+    if await _not_admin(cb):
+        return
+    await state.clear()
+    await show(cb, *await pe_screen())
+
+
+@dp.callback_query(F.data == "adm_pe_bulk")
+async def adm_pe_bulk(cb: CallbackQuery, state: FSMContext):
+    if await _not_admin(cb):
+        return
+    await state.set_state(LrnAdm.pe_bulk)
+    await show(cb, "✨ Пришлите одним сообщением премиум-эмодзи (можно много подряд, до 100).",
+               _back("adm_pemoji"))
+
+
+def _custom_emojis(message: Message) -> list[tuple[str, str]]:
+    text = message.text or message.caption or ""
+    ents = message.entities or message.caption_entities or []
+    out = []
+    for e in ents:
+        if e.type == "custom_emoji" and e.custom_emoji_id:
+            try:
+                ch = e.extract_from(text)
+            except Exception:
+                ch = ""
+            out.append((ch, e.custom_emoji_id))
+    return out
+
+
+@dp.message(StateFilter(LrnAdm.pe_bulk))
+async def adm_pe_bulk_in(message: Message, state: FSMContext):
+    if await _not_admin(message):
+        return
+    found = _custom_emojis(message)
+    if not found:
+        await message.answer("Здесь нет премиум-эмодзи. Пришлите сообщение именно с ними.",
+                             reply_markup=_back("adm_pemoji"))
+        return
+    await state.clear()
+    mapping = {}
+    for ch, eid in found:
+        if premium_emoji.norm(ch):
+            mapping[premium_emoji.norm(ch)] = eid
+    n = await _pe_save(mapping)
+    await message.answer(f"✅ Принято премиум-эмодзи: <b>{len(mapping)}</b>, новых или заменённых: {n}.",
+                         parse_mode=H)
+    text, markup = await pe_screen()
+    await message.answer(text, reply_markup=markup, parse_mode=H)
+
+
+@dp.callback_query(F.data == "adm_pe_pack")
+async def adm_pe_pack(cb: CallbackQuery, state: FSMContext):
+    if await _not_admin(cb):
+        return
+    await state.set_state(LrnAdm.pe_pack)
+    await show(cb, "📦 Пришлите ссылку на набор премиум-эмодзи: <code>t.me/addemoji/Название</code>.\n"
+                   "Займу из него только подходящие значки, уже настроенные не трону.",
+               _back("adm_pemoji"))
+
+
+@dp.message(StateFilter(LrnAdm.pe_pack), F.text)
+async def adm_pe_pack_in(message: Message, state: FSMContext):
+    if await _not_admin(message):
+        return
+    m = re.search(r"(?:addemoji|addstickers)/([A-Za-z0-9_]+)", message.text) or \
+        re.fullmatch(r"\s*([A-Za-z0-9_]{3,64})\s*", message.text)
+    if not m:
+        await message.answer("Не вижу ссылку вида t.me/addemoji/Название, пришлите ещё раз.",
+                             reply_markup=_back("adm_pemoji"))
+        return
+    try:
+        st = await bot.get_sticker_set(m.group(1))
+    except Exception as e:
+        await message.answer(f"Не открылся набор: {esc(str(e)[:150])}", parse_mode=H,
+                             reply_markup=_back("adm_pemoji"))
+        return
+    await state.clear()
+    wanted = {premium_emoji.norm(c) for c, _ in PE_SLOTS if not _pe_has(c)}
+    mapping = {}
+    for sticker in st.stickers:
+        ch = premium_emoji.norm(sticker.emoji or "")
+        if sticker.custom_emoji_id and ch in wanted and ch not in mapping:
+            mapping[ch] = sticker.custom_emoji_id
+    n = await _pe_save(mapping) if mapping else 0
+    await message.answer(f"📦 Набор «{esc(st.title)}»: подошло <b>{n}</b> "
+                         f"{plural(n, 'значок', 'значка', 'значков')} из {len(st.stickers)}.", parse_mode=H)
+    text, markup = await pe_screen()
+    await message.answer(text, reply_markup=markup, parse_mode=H)
+
+
+@dp.callback_query(F.data.startswith("adm_pe_slots:"))
+async def adm_pe_slots(cb: CallbackQuery, state: FSMContext):
+    if await _not_admin(cb):
+        return
+    await state.clear()
+    page = int(cb.data.split(":")[1])
+    per = 12
+    chunk = PE_SLOTS[page * per:(page + 1) * per]
+    btns = [b(f"{'✅' if _pe_has(c) else '▫️'} {c} {label}", f"adm_pe_s:{PE_SLOTS.index((c, label))}")
+            for c, label in chunk]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    nav = []
+    if page > 0:
+        nav.append(b("⬅️", f"adm_pe_slots:{page - 1}"))
+    if (page + 1) * per < len(PE_SLOTS):
+        nav.append(b("➡️", f"adm_pe_slots:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([b("⬅️ Премиум-эмодзи", "adm_pemoji")])
+    await show(cb, f"🎯 <b>Выберите значок</b>  ·  стр. {page + 1}\n✅ — уже премиум, ▫️ — обычный.", kb(rows))
+
+
+@dp.callback_query(F.data.startswith("adm_pe_s:"))
+async def adm_pe_slot(cb: CallbackQuery, state: FSMContext):
+    if await _not_admin(cb):
+        return
+    i = int(cb.data.split(":")[1])
+    if not 0 <= i < len(PE_SLOTS):
+        await cb.answer()
+        return
+    ch, label = PE_SLOTS[i]
+    await state.set_state(LrnAdm.pe_slot)
+    await state.update_data(pe_char=ch)
+    await show(cb, f"Значок {ch} «{label}». Пришлите один премиум-эмодзи, который поставить вместо него.",
+               _back(f"adm_pe_slots:{i // 12}"))
+
+
+@dp.message(StateFilter(LrnAdm.pe_slot))
+async def adm_pe_slot_in(message: Message, state: FSMContext):
+    if await _not_admin(message):
+        return
+    found = _custom_emojis(message)
+    if not found:
+        await message.answer("Нужен именно премиум-эмодзи, пришлите ещё раз.")
+        return
+    ch = (await state.get_data()).get("pe_char")
+    await state.clear()
+    await _pe_save({ch: found[0][1]})
+    await message.answer(f"✅ Готово: {ch} теперь премиум.", reply_markup=kb([[b("🎯 К значкам", "adm_pe_slots:0")]]))
+
+
+@dp.callback_query(F.data == "adm_pe_demo")
+async def adm_pe_demo(cb: CallbackQuery):
+    if await _not_admin(cb):
+        return
+    await cb.answer()
+    lines = [f"{c} {label}" for c, label in PE_SLOTS]
+    await bot.send_message(ADMIN_ID, "👁 <b>Так значки выглядят сейчас</b>\n\n" + "\n".join(lines), parse_mode=H)
+
+
+@dp.callback_query(F.data == "adm_pe_reset")
+async def adm_pe_reset(cb: CallbackQuery):
+    if await _not_admin(cb):
+        return
+    cur = await _pe_load()
+    premium_emoji.unregister(cur.keys())
+    await set_setting("premium_map", "{}")
+    await cb.answer("Свои значки сброшены, остались только встроенные", show_alert=True)
+    await show(cb, *await pe_screen())
 
 
 # ── Проверка уроков при старте ──
