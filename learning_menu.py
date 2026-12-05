@@ -427,7 +427,9 @@ async def course_card(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
         free_ids = [l["id"] for l in lessons if l["free"]]
         start = next((l for l in lessons if l["free"] and not (prog.get(l["id"]) and
                                                                prog[l["id"]]["completed_at"])), nxt)
-        text += (f"\n\n🆓 Уроки {' и '.join(free_ids)} бесплатные.\n"
+        free_txt = (f"Урок {free_ids[0]} бесплатный" if len(free_ids) == 1
+                    else f"Уроки {' и '.join(free_ids)} бесплатные")
+        text += (f"\n\n🆓 {free_txt}.\n"
                  f"💳 Полный курс — от <b>{rub(await price(cid, 'self'))}</b>.")
         if any(l["free"] and not (prog.get(l["id"]) and prog[l["id"]]["completed_at"]) for l in lessons):
             rows.append([b(f"🆓 {label} бесплатно: урок {start['id']}", f"lrn:o:{cid}:{start['id']}")])
@@ -766,7 +768,7 @@ async def works_screen(uid: int, cid: str) -> tuple[str, InlineKeyboardMarkup]:
     titles = {l["id"]: l["title"] for l in L.load_course(cid)}
     lines = [f"🗂 <b>Копилка: {len(works)} {plural(len(works), 'работа', 'работы', 'работ')}</b>\n"]
     for w in works[-30:]:
-        prev = (w["text"] or {"photo": "картинка", "document": "файл"}.get(w["kind"], "")).replace("\n", " ")
+        prev = (w["text"] or {"photo": "картинка", "document": "файл", "video": "видео", "video_note": "кружок"}.get(w["kind"], "")).replace("\n", " ")
         prev = prev[:50] + ("…" if len(prev) > 50 else "")
         lines.append(f"<b>{w['lesson_id']}</b> {esc(titles.get(w['lesson_id'], ''))}: {esc(prev)}")
     lines.append("\nНажмите номер урока, чтобы открыть работу целиком.")
@@ -801,6 +803,10 @@ async def send_work(chat_id: int, w):
     cap = esc((w["text"] or "")[:1000]) or None
     if w["kind"] == "photo":
         await bot.send_photo(chat_id, w["file_id"], caption=cap, parse_mode=H)
+    elif w["kind"] == "video":
+        await bot.send_video(chat_id, w["file_id"], caption=cap, parse_mode=H)
+    elif w["kind"] == "video_note":
+        await bot.send_video_note(chat_id, w["file_id"])
     elif w["kind"] == "document":
         await bot.send_document(chat_id, w["file_id"], caption=cap, parse_mode=H)
     else:
@@ -996,7 +1002,7 @@ async def show_practice(uid: int, cid: str, lesson: dict, state: FSMContext):
     if final and await access(uid, cid) == "review" and not is_admin(uid):
         text += (f"\n\n📨 <i>Проект уйдёт Александру на проверку, ответ придёт сюда "
                  f"в течение {await review_days()} рабочих дней.</i>")
-    text += ("\n\n👇 <b>Пришлите результат сюда</b>: текстом, скриншотом или файлом. "
+    text += ("\n\n👇 <b>Пришлите результат сюда</b>: текстом, скриншотом, видео или файлом. "
              "Он сохранится в вашей копилке.")
     await send(uid, text, None if final else kb([[b("⏭ Пропустить практику", f"lrn:sk:{cid}:{lesson['id']}")]]))
     await state.set_state(LrnSt.practice)
@@ -1014,7 +1020,7 @@ async def lrn_practice(cb: CallbackQuery, state: FSMContext):
     await show_practice(cb.from_user.id, cid, lesson, state)
 
 
-@dp.message(StateFilter(LrnSt.practice), (F.text & ~F.text.startswith("/")) | F.photo | F.document)
+@dp.message(StateFilter(LrnSt.practice), (F.text & ~F.text.startswith("/")) | F.photo | F.document | F.video | F.animation | F.video_note)
 async def lrn_practice_in(message: Message, state: FSMContext):
     data = await state.get_data()
     cid, lid = data.get("lrn_cid"), data.get("lrn_lid")
@@ -1024,6 +1030,11 @@ async def lrn_practice_in(message: Message, state: FSMContext):
     uid = message.from_user.id
     if message.photo:
         kind, fid, text = "photo", message.photo[-1].file_id, message.caption
+    elif message.video or message.animation:
+        v = message.video or message.animation
+        kind, fid, text = "video", v.file_id, message.caption
+    elif message.video_note:
+        kind, fid, text = "video_note", message.video_note.file_id, None
     elif message.document:
         kind, fid, text = "document", message.document.file_id, message.caption
     else:
@@ -1744,8 +1755,8 @@ async def _lrn_poll_mw(handler, event, data: dict):
 @dp.message(StateFilter(LrnSt.practice), ~F.text.startswith("/"))
 async def lrn_practice_other(message: Message):
     """Голосовое, стикер, видео… в ответ на практику — подсказываем, а не молчим."""
-    await message.answer("✍️ Для практики пришлите <b>текст</b>, <b>скриншот</b> или <b>файл</b>. "
-                         "Голосовые и стикеры в копилку не сохраняются.", parse_mode=H)
+    await message.answer("✍️ Для практики пришлите <b>текст</b>, <b>скриншот</b>, <b>видео</b> или <b>файл</b>. "
+                         "Видео тоже можно. Голосовые и стикеры в копилку не сохраняются.", parse_mode=H)
 
 
 @dp.startup()

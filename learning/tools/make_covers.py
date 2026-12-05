@@ -85,9 +85,13 @@ def decor(draw, p, number: str):
     # Крупный номер урока справа и два круга — спокойная геометрия без градиентов
     draw.ellipse((W - 420, -140, W + 140, 420), fill=p["light"])
     draw.ellipse((W - 250, H - 230, W - 40, H - 20), outline=p["accent"], width=6)
-    num_font = font("InterDisplay-Bold.otf", 220)
+    size = 220
+    num_font = font("InterDisplay-Bold.otf", size)
+    while draw.textlength(number, font=num_font) > 330 and size > 120:
+        size -= 10
+        num_font = font("InterDisplay-Bold.otf", size)
     tw = draw.textlength(number, font=num_font)
-    draw.text((W - tw - 70, 40), number, font=num_font, fill=p["bg"])
+    draw.text((W - tw - 70, 40 + (220 - size) // 2), number, font=num_font, fill=p["bg"])
 
 
 def lesson_cover(course_id: str, lesson: dict, index: int, total: int, out: Path):
@@ -100,7 +104,7 @@ def lesson_cover(course_id: str, lesson: dict, index: int, total: int, out: Path
     d.text((PAD, PAD + 46), lesson["module"], font=font("Inter-Medium.otf", 28), fill=p["muted"])
 
     title_font = font("InterDisplay-Bold.otf", 78)
-    lines = wrap(d, lesson["title"], title_font, W - PAD * 2 - 300)
+    lines = wrap(d, lesson["title"], title_font, W - PAD * 2 - 360)
     y = 250
     for line in lines[:3]:
         d.text((PAD, y), line, font=title_font, fill=p["text"])
