@@ -16251,6 +16251,21 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             asyncio.create_task(_sms_fulfill(order_id, user_id))
             await _mark_order_fulfilled(order_id)
             return True
+        if order_id.startswith("crs_"):
+            # Курс из раздела «Обучение»: открываем доступ к урокам.
+            from learning_menu import fulfill_order as _crs_fulfill
+            try:
+                await _crs_fulfill(order_id, user_id,
+                                   method="Карта" if method_used_msg == "card" else "СБП")
+            except Exception as _e_crs:
+                logging.error(f"course fulfill {order_id}: {_e_crs}", exc_info=True)
+                await gpt_card_send(order_id, ADMIN_ID,
+                                    f"🚨 Курс оплачен, но доступ не открылся: <code>{order_id}</code>\n"
+                                    f"{str(_e_crs)[:200]}\nВыдай вручную: /admin → 🎓 Обучение → Выдать доступ",
+                                    parse_mode="HTML")
+                return True
+            await _mark_order_fulfilled(order_id)
+            return True
         if order_id.startswith("nsg_"):
             await nsgifts_fulfill_after_payment(order_id, user_id)
             # Выдача App Store живёт по своему состоянию в nsgifts_orders и

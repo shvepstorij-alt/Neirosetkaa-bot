@@ -85,13 +85,14 @@ def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyb
 def kb_main():
     # 04.12.2026: шесть разделов генерации убраны в папку «Генерации»
     # (menu_gen), добавлена «VPN-подборка» (menu_vpn, модуль vpn_menu.py).
+    # 05.12.2026: «Обучение» (menu_learn, модуль learning_menu.py).
     return InlineKeyboardMarkup(inline_keyboard=[
         *([[InlineKeyboardButton(text=_GW_BTN["text"], url=_GW_BTN["url"])]]
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
-        [_menu_btn("VPN-подборка", "menu_vpn", "🛡"), _eib("Вопрос Александру", "menu_chat")],
-        [_eib("Мой профиль",   "menu_profile")],
+        [_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
+        [_eib("Вопрос Александру", "menu_chat"), _eib("Мой профиль", "menu_profile")],
     ])
 
 
@@ -536,7 +537,8 @@ def kb_admin_panel():
         [InlineKeyboardButton(text="🤝 Премиум-рефералка", callback_data="adm_refprem")],
         [InlineKeyboardButton(text="🏢 Партнёры (наценка)", callback_data="adm_partners")],
         [InlineKeyboardButton(text="🔗 Оплата по ссылке", callback_data="adm_linkpay")],
-        [InlineKeyboardButton(text="🛡 VPN-подборка", callback_data="adm_vpn")],
+        [InlineKeyboardButton(text="🎓 Обучение", callback_data="adm_learn"),
+         InlineKeyboardButton(text="🛡 VPN-подборка", callback_data="adm_vpn")],
         [InlineKeyboardButton(text="🔐 Вход в аккаунт", callback_data="adm_creds")],
         [InlineKeyboardButton(text="Приветствие",         callback_data="adm_welcome",        icon_custom_emoji_id="5190859184312167965"),
          InlineKeyboardButton(text="Рассылка",            callback_data="adm_broadcast",      icon_custom_emoji_id="5907027384439148391")],
