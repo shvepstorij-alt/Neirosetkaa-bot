@@ -23,6 +23,8 @@ PALETTES = {
               "light": "#CECBF6", "muted": "#534AB7"},
     "visual": {"bg": "#FAECE7", "text": "#4A1B0C", "accent": "#D85A30",
                "light": "#F5C4B3", "muted": "#993C1D"},
+    "earn": {"bg": "#FAEEDA", "text": "#412402", "accent": "#BA7517",
+             "light": "#FAC775", "muted": "#854F0B"},
     "sites": {"bg": "#E1F5EE", "text": "#04342C", "accent": "#1D9E75",
               "light": "#9FE1CB", "muted": "#0F6E56"},
     "auto": {"bg": "#E6F1FB", "text": "#042C53", "accent": "#378ADD",
@@ -32,6 +34,7 @@ PALETTES = {
 COURSE_NAMES = {
     "basic": "Нейросети с нуля",
     "visual": "ИИ-визуал и видео",
+    "earn": "Первые деньги на нейросетях",
     "sites": "Сайты через нейросети",
     "auto": "Связки и автоматизация",
 }
