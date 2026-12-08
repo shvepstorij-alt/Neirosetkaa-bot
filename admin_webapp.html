@@ -1413,6 +1413,67 @@ function _cropSave(){var st=window._crop;if(!st)return;var img=document.getEleme
 }
 function _logoDel(key){toast('Удаляю…');api('/api/admin/logo-del',{key:key}).then(function(d){toast(d&&d.ok?'Сброшено ✅':'Ошибка');open2('Логотипы сервисов');});}
 
+
+/* ═════════════════════════════ VPN-ПОДБОРКА (08.12.2026) ═══════════════
+   Сервисы подборки: вкл/выкл, порядок, правка текстов, ссылки, промокода;
+   вывеска в мини-приложении каталога; вступление. Данные — vpn_menu.py
+   (/api/admin/vpn-list, /api/admin/vpn-save). Пустое поле у сервиса из
+   каталога = «как в каталоге»: «↺» возвращает исходный текст.
+   Блок #vpnStats и vpnStatsRender(el) — статистика (отдельная доработка). */
+SCREENS["VPN-подборка"]=function(){setTimeout(_vpLoad,30);
+  return hdr("VPN-подборка","в боте и в мини-приложении каталога")+'<div class="wrap"><div id="vpnStats"></div><div id="vpbody"><div class="note">Загружаю…</div></div></div>';};
+window._vp=null;window._vpEdit=null;
+function vpnStatsRender(el){ /* заполняется доработкой статистики */ }
+function _vpLoad(){api('/api/admin/vpn-list').then(function(d){var b=document.getElementById('vpbody');if(!b)return;
+  if(!d||!d.ok){b.innerHTML='<div class="note">Не удалось загрузить</div>';return;}
+  window._vp=d;window._vpEdit=null;_vpRender();
+  try{var st=document.getElementById('vpnStats');if(st)vpnStatsRender(st);}catch(e){}});}
+function _vpRender(){var b=document.getElementById('vpbody');if(!b||!window._vp)return;if(window._vpEdit===null)_vpList(b);else _vpForm(b,window._vpEdit);}
+function _vpList(b){var d=window._vp,L=d.items||[];
+  var h='<div class="block"><div class="row"><div style="flex:1"><div class="lbl2">🛍 Вывеска в каталоге</div><div class="sub">Плитка «VPN-подборка» на главной мини-приложения</div></div>'
+    +'<span class="tag '+(d.shop_on?'g':'r')+'" style="cursor:pointer" onclick="window._vp.shop_on=!window._vp.shop_on;_vpRender()">'+(d.shop_on?'вкл':'выкл')+'</span></div>'
+    +'<label class="fl" style="margin-top:10px">Текст над списком</label><textarea class="f" style="min-height:70px" placeholder="'+esc(d.intro_default||'')+'" oninput="window._vp.intro=this.value">'+esc(d.intro||'')+'</textarea>'
+    +'<div class="sub">Пусто — стандартный текст (виден серым).</div></div>';
+  h+='<div class="glabel">Сервисы — порядок как у клиента</div>';
+  h+=L.map(function(v,i){var c=v.clicks||{};
+    return '<div class="row"><div style="flex:1;cursor:pointer" onclick="window._vpEdit='+i+';_vpRender()"><div class="lbl2"'+(v.on?'':' style="opacity:.45"')+'>'+esc(v.menu_button||v.name)+'</div>'
+      +'<div class="sub">'+esc(v.short||'—')+'</div><div class="sub">переходов '+(c.all||0)+' · людей '+(c.uniq||0)+' · 7 дн. '+(c.week||0)+(v.custom?' · свой':'')+'</div></div>'
+      +'<span class="tag '+(v.on?'g':'r')+'" style="cursor:pointer" onclick="window._vp.items['+i+'].on=!window._vp.items['+i+'].on;_vpRender()">'+(v.on?'вкл':'выкл')+'</span>'
+      +'<span class="tag a" style="cursor:pointer;padding:4px 8px;margin-left:4px" onclick="_vpMove('+i+',-1)">▲</span>'
+      +'<span class="tag a" style="cursor:pointer;padding:4px 8px" onclick="_vpMove('+i+',1)">▼</span>'
+      +'<span class="tag a" style="cursor:pointer;margin-left:4px;padding:4px 8px" onclick="window._vpEdit='+i+';_vpRender()">✏️</span></div>';
+  }).join('');
+  h+='<button class="btn sec" style="margin-top:10px" onclick="_vpAdd()">➕ Свой VPN (не из каталога)</button>'
+    +'<button class="btn" style="margin-top:8px" onclick="_vpSave()">💾 Сохранить</button>'
+    +'<div class="sub" style="margin-top:8px">Каталог обновлён: '+esc(d.catalog_updated||'—')+'. Правки сразу видны в боте и в каталоге.</div>';
+  b.innerHTML=h;}
+function _vpMove(i,dir){var L=window._vp.items,j=i+dir;if(j<0||j>=L.length)return;var t=L[i];L[i]=L[j];L[j]=t;_vpRender();}
+function _vpAdd(){window._vp.items.push({id:0,custom:true,on:true,name:'',menu_button:'',short:'',promo:'',url:'',card_html:'',link_text:''});window._vpEdit=window._vp.items.length-1;_vpRender();}
+var _VP_FIELDS=[["name","Название",0],["menu_button","Кнопка в списке (с эмодзи)",0],["short","Коротко: чем отличается (строка в списке)",0],
+  ["promo","Промокод",0],["url","Главная реф-ссылка ({uid} — ID клиента)",0],["link_text","Слова на кнопке перехода",0],["card_html","Карточка целиком",1]];
+function _vpForm(b,i){var v=window._vp.items[i];if(!v){window._vpEdit=null;_vpRender();return;}
+  var base=v.base||{};
+  var h='<div class="block"><div class="lbl2">'+esc(v.name||'Новый VPN')+(v.custom?' <span class="tag a">свой</span>':' <span class="tag g">из каталога</span>')+'</div>';
+  _VP_FIELDS.forEach(function(f){var k=f[0],val=v[k]||'';
+    var reset=(!v.custom&&base[k]!=null&&val!==base[k])?' <span class="tag a" style="cursor:pointer" onclick="window._vp.items['+i+'].'+k+'=window._vp.items['+i+'].base.'+k+';_vpRender()">↺ как в каталоге</span>':'';
+    h+='<label class="fl" style="margin-top:10px">'+f[1]+reset+'</label>';
+    h+=f[2]?('<textarea class="f" style="min-height:260px;font-size:12.5px" oninput="window._vp.items['+i+'].'+k+'=this.value">'+esc(val)+'</textarea>')
+           :('<input class="f" value="'+esc(val)+'" oninput="window._vp.items['+i+'].'+k+'=this.value">');
+  });
+  h+='<div class="sub" style="margin-top:6px">Карточка — разметка Telegram: &lt;b&gt;жирный&lt;/b&gt;, &lt;i&gt;курсив&lt;/i&gt;, &lt;code&gt;промокод&lt;/code&gt;. '
+    +'Ссылка в словах: {link:ID|слова}. ID ссылок этого сервиса: '+esc((v.link_ids||[]).join(', ')||(v.custom?'(после сохранения) id…_main':'—'))+'. '
+    +(v.custom?'Пустая карточка — соберётся сама из «Коротко», промокода и ссылки.':'')+'</div>';
+  if(!v.custom&&(v.platforms||[]).length){h+='<div class="sub" style="margin-top:6px">📸 Фото-инструкции: '+esc(v.platforms.join(', '))+' (из каталога)</div>';}
+  h+='</div><button class="btn" onclick="window._vpEdit=null;_vpRender()">← К списку</button>'
+    +'<button class="btn sec" style="margin-top:8px" onclick="_vpSave()">💾 Сохранить всё</button>';
+  if(v.custom){h+='<button class="btn sec" style="margin-top:8px;color:var(--red)" onclick="window._vp.items.splice('+i+',1);window._vpEdit=null;_vpRender();toast(\'Убрано — нажми «Сохранить»\')">🗑 Удалить</button>';}
+  b.innerHTML=h;}
+function _vpSave(){var d=window._vp;if(!d)return;
+  var items=d.items.map(function(v){var o={id:v.id||0,on:!!v.on};_VP_FIELDS.forEach(function(f){o[f[0]]=v[f[0]]||'';});return o;});
+  for(var n=0;n<d.items.length;n++){if(d.items[n].custom&&!(d.items[n].name||'').trim()){toast('У своего VPN нужно название');return;}}
+  api('/api/admin/vpn-save',{items:items,intro:d.intro||'',shop_on:!!d.shop_on}).then(function(r){
+    if(r&&r.ok){toast('Сохранено');_vpLoad();}else{toast((r&&r.error)||'Ошибка сохранения');}});}
+
 /* Баннеры/акции на главной приложения */
 SCREENS["Баннеры"]=function(){setTimeout(_bnLoad,30);
   return hdr("Баннеры","реклама на главной приложения")+'<div class="wrap"><div id="bnbody"><div class="note">Загружаю…</div></div></div>';};
@@ -1435,7 +1496,7 @@ function _bnList2(b){var L=window._bnList||[];
 function _bnEdit(b,i){var bn=window._bnList[i];if(!bn){window._bnEditIdx=null;_bnRender();return;}
   var svcOpts=window._bnSvcs.map(function(s){return '<option value="'+esc(s.key)+'"'+(bn.act==='svc'&&bn.val===s.key?' selected':'')+'>'+esc(s.name)+'</option>';}).join('');
   var catOpts=window._bnCats.map(function(c){return '<option value="'+esc(c.id)+'"'+(bn.act==='cat'&&bn.val===c.id?' selected':'')+'>'+esc(c.name)+'</option>';}).join('');
-  var actPicker = bn.act==='svc' ? ('<select class="f" style="margin-top:8px" onchange="window._bnList['+i+'].val=this.value"><option value="">— выбери сервис —</option>'+svcOpts+'</select>')
+  var actPicker = bn.act==='vpn' ? '<div class="sub" style="margin-top:6px">Откроет экран 🛡 VPN-подборки в каталоге.</div>' : bn.act==='svc' ? ('<select class="f" style="margin-top:8px" onchange="window._bnList['+i+'].val=this.value"><option value="">— выбери сервис —</option>'+svcOpts+'</select>')
     : bn.act==='cat' ? ('<select class="f" style="margin-top:8px" onchange="window._bnList['+i+'].val=this.value"><option value="">— выбери категорию —</option>'+catOpts+'</select>')
     : ('<input class="f" style="margin-top:8px" placeholder="https://…" value="'+esc(bn.val||'')+'" oninput="window._bnList['+i+'].val=this.value">');
   b.innerHTML='<div class="block">'
@@ -1463,7 +1524,8 @@ function _bnEdit(b,i){var bn=window._bnList[i];if(!bn){window._bnEditIdx=null;_b
     +'<select class="f" onchange="window._bnList['+i+'].act=this.value;window._bnList['+i+'].val=\'\';_bnRender()">'
       +'<option value="url"'+(bn.act==='url'?' selected':'')+'>Ссылка</option>'
       +'<option value="svc"'+(bn.act==='svc'?' selected':'')+'>Сервис</option>'
-      +'<option value="cat"'+(bn.act==='cat'?' selected':'')+'>Категория</option></select>'
+      +'<option value="cat"'+(bn.act==='cat'?' selected':'')+'>Категория</option>'
+      +'<option value="vpn"'+(bn.act==='vpn'?' selected':'')+'>VPN-подборка</option></select>'
     +actPicker+'</div>'
     +'<button class="btn" style="margin-top:10px" onclick="window._bnEditIdx=null;_bnRender()">← К списку</button>'
     +'<button class="btn sec" style="margin-top:8px" onclick="_bnSave()">💾 Сохранить всё</button>';
@@ -3830,7 +3892,7 @@ function home(){
    ["💰","Деньги и заказы",[["💰","Деньги","Деньги"],["🧾","Заказы","Заказы"],["📦","Выдача","Выдача",1]]],
    ["📈","Аналитика",[["🎨","Генерации и аудитория","Аналитика"],["🔥","Аналитика Каталога","Аналитика Каталога"]]],
    ["👥","Клиенты",[["🔎","Найти по ID","Найти по ID"],["👥","Кто кого привёл","Рефералы"],["💳","Балансы","Балансы"],["🚫","Блокировки","Блокировки"],["🤝","Премиум-рефералы (%)","Премиум-рефералка"],["🏢","Партнёры B2B","Партнёры"]]],
-   ["🛒","Каталог и цены",[["💵","Цены и себестоимость","Редактор цен"],["🤖","Модели и стоимость","Модели"],["🎟️","Промокоды","Промокоды"],["🍎","App Store (NS Gifts)","NS Gifts каталог"],["🏷️","Шапка магазина","Шапка магазина"],["✨","Лента реко.","Лента рекомендаций"],["🗂️","Категории магазина","Категории магазина"],["📁","Разделы (ред.)","Разделы категорий"],["↕️","Витрина: порядок/показ","Витрина магазина"],["🖼️","Логотипы","Логотипы сервисов"],["📢","Баннеры","Баннеры",1]]],
+   ["🛒","Каталог и цены",[["💵","Цены и себестоимость","Редактор цен"],["🤖","Модели и стоимость","Модели"],["🎟️","Промокоды","Промокоды"],["🍎","App Store (NS Gifts)","NS Gifts каталог"],["🏷️","Шапка магазина","Шапка магазина"],["✨","Лента реко.","Лента рекомендаций"],["🗂️","Категории магазина","Категории магазина"],["📁","Разделы (ред.)","Разделы категорий"],["↕️","Витрина: порядок/показ","Витрина магазина"],["🖼️","Логотипы","Логотипы сервисов"],["📢","Баннеры","Баннеры"],["🛡","VPN-подборка","VPN-подборка"]]],
    ["⚙️","Управление",[["🎁","Розыгрыш","Розыгрыш"],["👋","Приветствие","Приветствие"],["📣","Рассылка","Рассылка"],["🎉","Промо после активации","Промо активации"],["⏱","Время активации","Время активации"],["🛠️","Техобслуживание","Техобслуживание"]]],
    ["📱","Mini Apps",[["✨","ChatGPT","ChatGPT Mini App"],["⚡","Claude","Claude Mini App"],["🔍","Perplexity","Perplexity Mini App"],["🖼","Фото/видео активации","Медиа активации"],["🎬","CapCut","Аккаунты на выдачу"],["📱","Номера SMS","Номера SMS"]]]
   ];
