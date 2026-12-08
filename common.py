@@ -3081,6 +3081,11 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
             _shophead = {"title": "Neirosetka — Александр ИИ",
                          "sub": "Подписки на ИИ-сервисы и пополнение App Store",
                          "emoji": "🛍", "img": "", "color": "", "pos": "left", "size": 56, "cols": 3}
+        try:
+            from vpn_menu import webapp_payload as _vpn_wp   # VPN-подборка в каталоге (08.12.2026)
+            _vpn_payload = await _vpn_wp()
+        except Exception:
+            _vpn_payload = {"on": False}
         _tag = ("<script>window.__RECS__=" + _json.dumps(_recs, ensure_ascii=False)
                 + ";window.__CATALOG__=" + _json.dumps(_cat, ensure_ascii=False)
                 + ";window.__CATEGORIES__=" + _json.dumps(_cats, ensure_ascii=False)
@@ -3090,6 +3095,7 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
                 + ";window.__EDITMODELS__=" + _json.dumps(_editmodels, ensure_ascii=False)
                 + ";window.__ANIMMODELS__=" + _json.dumps(_animmodels, ensure_ascii=False)
                 + ";window.__SHOPHEAD__=" + _json.dumps(_shophead, ensure_ascii=False)
+                + ";window.__VPN__=" + _json.dumps(_vpn_payload, ensure_ascii=False)
                 + ";window.__BOT__=" + _json.dumps(_uname) + ";</script>")
         if "</head>" in html:
             return html.replace("</head>", _tag + "</head>", 1)

@@ -1,0 +1,591 @@
+{
+ "schema_version": "2.0",
+ "updated_at": "2026-12-08",
+ "language": "ru",
+ "text_format": "telegram_html",
+ "menu_button": "🛡️ ВПН подборка",
+ "intro": {
+  "text_html": "🛡 <b>VPN-подборка</b>\n\nВолшебного VPN, который никогда не блокируют, нет. Но есть проверенные сервисы с современными протоколами и оплатой из России. Коротко, чем они отличаются:\n\n⚡ <b>BlancVPN</b> — безлимит устройств на одну подписку и скидка 15% по нашему промокоду. Лучший универсальный вариант.\n\n✈️ <b>Durev VPN</b> — всё прямо в Telegram: оплата и ключ за минуту, плюс от 3 дней до 2 месяцев в подарок.\n\n🛡 <b>Trust.Zone</b> — 3 дня бесплатно без карты, VLESS и AmneziaWG, можно взять личный статический IP.\n\n🧩 <b>AdGuard VPN</b> — 3 ГБ бесплатно каждый месяц, 80+ стран и удобные исключения для российских сайтов.\n\n🔒 <b>Amnezia VPN</b> — открытый код и собственный протокол против блокировок. Для максимальной приватности.\n\n👇 Выберите сервис, чтобы прочитать подробности, условия и инструкцию с фото:",
+  "back_button": "⬅️ Назад в главное меню"
+ },
+ "platform_buttons": {
+  "ios": "🍏 iPhone / iPad",
+  "android": "🤖 Android",
+  "windows": "🪟 Windows",
+  "macos": "💻 macOS"
+ },
+ "services": [
+  {
+   "id": "blancvpn",
+   "enabled": true,
+   "order": 1,
+   "title": "BlancVPN",
+   "menu_button": "⚡ BlancVPN",
+   "promo_code": "TRYBLANCVPN",
+   "promo_note": "Скидка 15%",
+   "purchase": {
+    "steps": [
+     "Перейдите по кнопке оформления и выберите срок.",
+     "Укажите электронную почту и способ оплаты.",
+     "После оплаты войдите в личный кабинет по коду из письма.",
+     "Установите приложение и войдите с той же почтой."
+    ],
+    "price_note": "Срок и окончательная цена показываются перед оплатой.",
+    "billing": "При оплате картой автопродление включается; его можно отключить в личном кабинете или Telegram-боте сервиса.",
+    "refund": "Возврат в течение 30 дней после первой покупки; платежи криптовалютой не возвращаются. Покупки через магазины приложений регулируются правилами магазина."
+   },
+   "platforms": {
+    "windows": {
+     "title": "Windows",
+     "photo_source": "codex",
+     "steps": [
+      "Скачайте BlancVPN for Windows из личного кабинета.",
+      "Откройте приложение, введите почту и нажмите Continue.",
+      "Введите код из письма.",
+      "Выберите локацию и включите VPN. На снимке подключения показаны выбранная локация и On."
+     ],
+     "photos": [
+      {
+       "image": "images/blanc-windows-01.jpg",
+       "caption": "Скачайте приложение."
+      },
+      {
+       "image": "images/blanc-windows-02.jpg",
+       "caption": "Введите почту."
+      },
+      {
+       "image": "images/blanc-windows-03.jpg",
+       "caption": "Введите код из письма."
+      },
+      {
+       "image": "images/blanc-windows-04.jpg",
+       "caption": "Проверьте выбранную локацию и положение On."
+      }
+     ],
+     "official_guide": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-windows"
+    },
+    "macos": {
+     "title": "macOS",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/01_blancvpn_pc.jpg",
+       "caption": "💻 BlancVPN на Windows / macOS (2 шага):\n1. Скачайте приложение BlancVPN (не расширение для браузера) и включите «Открывать российские сервисы без VPN».\n2. Выберите локацию и переведите переключатель в «Вкл»."
+      }
+     ],
+     "official_guide": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-macOS"
+    },
+    "ios": {
+     "title": "iPhone / iPad",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/01_blancvpn_phone.jpg",
+       "caption": "📱 BlancVPN на iOS / Android (3 шага):\n1. Перейдите по ссылке, введите промокод TRYBLANCVPN (-15%) и оформите подписку.\n2. Установите приложение BlancVPN, в «Настройках» оставьте «Автовыбор» (или выберите Xray).\n3. Выберите локацию и переведите тумблер в «Вкл» (российские сайты работают без VPN)."
+      }
+     ],
+     "official_guide": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-ios"
+    },
+    "android": {
+     "title": "Android",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/01_blancvpn_phone.jpg",
+       "caption": "📱 BlancVPN на iOS / Android (3 шага):\n1. Перейдите по ссылке, введите промокод TRYBLANCVPN (-15%) и оформите подписку.\n2. Установите приложение BlancVPN, в «Настройках» оставьте «Автовыбор» (или выберите Xray).\n3. Выберите локацию и переведите тумблер в «Вкл» (российские сайты работают без VPN)."
+      }
+     ],
+     "official_guide": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-android"
+    }
+   },
+   "official_guides": [
+    "https://blancvpn.com/help/how-to-subscribe-to-blancvpn",
+    "https://blancvpn.com/help/request-a-refund",
+    "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-windows"
+   ],
+   "card_html": "<b>⚡ BlancVPN</b>\n<i>Главное отличие: безлимит устройств и высокая скорость на базе VLESS.</i>\n\nОдин из самых удобных универсальных VPN для работы из России — одной подписки хватит на все ваши гаджеты и близких.\n\n<b>✅ Преимущества:</b>\n• Безлимит устройств: телефоны, ноутбуки, планшеты, Smart TV и роутеры на один аккаунт.\n• Современные протоколы: VLESS/XRay, Outline, WireGuard — работают и в своём приложении, и через клиенты вроде Happ / v2RayTun.\n• 50+ стран и безлимитный трафик — хватает на рабочие созвоны и видео в высоком качестве.\n• Раздельное туннелирование: российские банки и Госуслуги работают напрямую без отключения VPN.\n\n<b>💳 Оплата и скидка:</b>\n• Принимает карты РФ (включая МИР), СБП, зарубежные карты и крипту.\n• Действует 30-дневная гарантия возврата средств на первую покупку.\n• 🎁 Скидка 15% по промокоду: TRYBLANCVPN\n\n<b>⚠️ Честно о нюансах:</b>\n• Браузерные расширения в РФ работают нестабильно — лучше сразу ставить приложение на телефон или ПК.\n• При оплате картой включается автопродление (отключается в личном кабинете).\n\n📋 <b>Условия:</b>\n• Срок и окончательная цена показываются перед оплатой.\n• При оплате картой автопродление включается; его можно отключить в личном кабинете или Telegram-боте сервиса.\n• Возврат в течение 30 дней после первой покупки; платежи криптовалютой не возвращаются. Покупки через магазины приложений регулируются правилами магазина.\n\n📝 <b>Как подключить:</b>\n1. Перейдите на {link:blancvpn_main|сайт BlancVPN по нашей ссылке} и выберите срок подписки.\n2. При оплате введите промокод <code>TRYBLANCVPN</code>, чтобы получить скидку 15%.\n3. Войдите в приложение по коду из письма и включите VPN.\n\n👉 {link:blancvpn_main|Оформить BlancVPN со скидкой 15%}",
+   "guide_button": "📸 Инструкция с фото",
+   "back_button": "⬅️ Назад к подборке",
+   "slug": "blancvpn",
+   "name": "BlancVPN",
+   "short": "безлимит устройств на одну подписку и скидка 15% по промокоду",
+   "difference": "безлимит устройств и высокая скорость на базе VLESS.",
+   "promo": "TRYBLANCVPN",
+   "ref_url": "https://getblancvpn.deals/?ref=alexkk",
+   "ref_link_text": "Оформить BlancVPN со скидкой 15%"
+  },
+  {
+   "id": "durevvpn",
+   "enabled": true,
+   "order": 2,
+   "title": "Durev VPN",
+   "menu_button": "✈️ Durev VPN",
+   "promo_code": null,
+   "promo_note": "От 3 дней до 2 месяцев в подарок",
+   "purchase": {
+    "steps": [
+     "Откройте Telegram-бота Durev VPN по кнопке.",
+     "Выберите оформление доступа и изучите срок, цену и условия платежа.",
+     "После оформления выберите своё устройство.",
+     "Следуйте инструкции, которую бот выдаст для выбранной платформы."
+    ],
+    "price_note": "Стоимость, срок и способы оплаты уточняйте в боте до оплаты.",
+    "billing": "Автопродление и возврат не подтверждены; проверьте условия на экране заказа.",
+    "refund": "Условия возврата смотрите в заказе до оплаты."
+   },
+   "platforms": {
+    "windows": {
+     "title": "Windows",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/02_durevvpn_pc.jpg",
+       "caption": "💻 Durev VPN на Windows / macOS (2 шага):\n1. Скопируйте «Основной ключ» в @DureVpnBot (Telegram Desktop) или на сайте.\n2. Откройте клиент Happ, нажмите «Из Буфера» и запустите подключение."
+      }
+     ],
+     "official_guide": "https://t.me/s/DurevVPN"
+    },
+    "macos": {
+     "title": "macOS",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/02_durevvpn_pc.jpg",
+       "caption": "💻 Durev VPN на Windows / macOS (2 шага):\n1. Скопируйте «Основной ключ» в @DureVpnBot (Telegram Desktop) или на сайте.\n2. Откройте клиент Happ, нажмите «Из Буфера» и запустите подключение."
+      }
+     ],
+     "official_guide": "https://t.me/s/DurevVPN"
+    },
+    "ios": {
+     "title": "iPhone / iPad",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/02_durevvpn_phone.jpg",
+       "caption": "📱 Durev VPN на iOS / Android (3 шага):\n1. Откройте @DureVpnBot по нашей ссылке (бонус до 2 мес.), оформите тариф, скопируйте VLESS-ключ и скачайте Happ.\n2. Откройте Happ и нажмите «Из Буфера».\n3. Выберите локацию и нажмите центральную кнопку подключения."
+      }
+     ],
+     "official_guide": "https://t.me/s/DurevVPN"
+    },
+    "android": {
+     "title": "Android",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/02_durevvpn_phone.jpg",
+       "caption": "📱 Durev VPN на iOS / Android (3 шага):\n1. Откройте @DureVpnBot по нашей ссылке (бонус до 2 мес.), оформите тариф, скопируйте VLESS-ключ и скачайте Happ.\n2. Откройте Happ и нажмите «Из Буфера».\n3. Выберите локацию и нажмите центральную кнопку подключения."
+      }
+     ],
+     "official_guide": "https://t.me/s/DurevVPN"
+    }
+   },
+   "official_guides": [
+    "https://t.me/s/DurevVPN"
+   ],
+   "card_html": "<b>✈️ Durev VPN (прямо в Telegram)</b>\n<i>Главное отличие: оформление и выдача ключа за 1 минуту прямо внутри Telegram, без заблокированных сайтов.</i>\n\nПопулярный сервис на базе современного протокола VLESS, который удобно подключать и продлевать прямо в мессенджере.\n\n<b>✅ Преимущества:</b>\n• Всё внутри Telegram: не нужно искать зеркала — оплата, выдача ключа и поддержка прямо в боте.\n• Современный протокол VLESS — устойчив к блокировкам и хорошо держит скорость.\n• Более 50 стран и поддержка большого числа устройств на одну подписку (в зависимости от тарифа — от 10 устройств).\n• Простая пошаговая инструкция для iOS, Android, Windows и macOS.\n\n<b>💳 Оплата и бонус:</b>\n• Принимает российские карты, СБП и криптовалюту прямо в боте.\n• 🎁 При подключении по кнопке ниже — от 3 дней до 2 месяцев в подарок к покупке!\n\n<b>⚠️ Честно о нюансах:</b>\n• Вечером на популярных локациях скорость может проседать — обычно решается сменой страны.\n• Для работы ключа понадобится бесплатное приложение-клиент (бот сам пришлёт ссылку и инструкцию).\n\n📋 <b>Условия:</b>\n• Стоимость, срок и способы оплаты уточняйте в боте до оплаты.\n• Автопродление и возврат не подтверждены; проверьте условия на экране заказа.\n• Условия возврата смотрите в заказе до оплаты.\n\n📝 <b>Как подключить:</b>\n1. Откройте {link:durevvpn_main|бота Durev VPN в Telegram} по нашей ссылке, так вы получите бонус до 2 месяцев.\n2. Выберите тариф и оплатите картой РФ, СБП или криптой прямо в боте.\n3. Скопируйте ключ и вставьте его в приложение Happ (бот пришлёт ссылку).\n\nЕсли удобнее через браузер, есть {link:durevvpn_alt1|сайт Durev VPN}.\n\n👉 {link:durevvpn_main|Получить Durev VPN с бонусом}",
+   "guide_button": "📸 Инструкция с фото",
+   "back_button": "⬅️ Назад к подборке",
+   "slug": "durevvpn",
+   "name": "Durev VPN",
+   "short": "всё в Telegram: ключ за минуту и до 2 месяцев в подарок",
+   "difference": "оформление и выдача ключа за 1 минуту прямо внутри Telegram, без заблокированных сайтов.",
+   "promo": null,
+   "ref_url": "https://telegram.me/DureVpnBot?start=YYFpHPog9",
+   "ref_link_text": "Получить Durev VPN с бонусом"
+  },
+  {
+   "id": "trustzone",
+   "enabled": true,
+   "order": 3,
+   "title": "Trust.Zone V2",
+   "menu_button": "🛡 Trust.Zone",
+   "promo_code": null,
+   "promo_note": "3 дня бесплатно без привязки карты",
+   "purchase": {
+    "steps": [
+     "Откройте Trust.Zone по кнопке и создайте аккаунт.",
+     "Подтвердите электронную почту.",
+     "Выберите тариф и проверьте цену, лимит устройств и тип списания.",
+     "Скачайте подходящий клиент со страницы загрузок и следуйте инструкции сервиса."
+    ],
+    "price_note": "Цена и срок показываются перед оплатой.",
+    "billing": "Автопродление действует, только если выбран способ оплаты с повторным списанием и пользователь согласился на него.",
+    "refund": "Для первой платной подписки, купленной напрямую на сайте, действует 10-дневная гарантия возврата по условиям сервиса."
+   },
+   "platforms": {
+    "windows": {
+     "title": "Windows",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/03_trustzone_pc.jpg",
+       "caption": "💻 Trust.Zone V2 на Windows / macOS (2 шага):\n1. Скачайте именно Trust.Zone V2, войдите в аккаунт или нажмите «Start Free Trial».\n2. Выберите протокол VLESS в настройках, укажите сервер и включите VPN."
+      }
+     ],
+     "official_guide": "https://trust.zone/ru/setup"
+    },
+    "macos": {
+     "title": "macOS",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/03_trustzone_pc.jpg",
+       "caption": "💻 Trust.Zone V2 на Windows / macOS (2 шага):\n1. Скачайте именно Trust.Zone V2, войдите в аккаунт или нажмите «Start Free Trial».\n2. Выберите протокол VLESS в настройках, укажите сервер и включите VPN."
+      }
+     ],
+     "official_guide": "https://trust.zone/ru/setup"
+    },
+    "ios": {
+     "title": "iPhone / iPad",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/03_trustzone_phone.jpg",
+       "caption": "📱 Trust.Zone V2 на iOS / Android (3 шага):\n1. Установите Trust.Zone V2 и нажмите «Start Free Trial» (3 дня бесплатно без ввода карты).\n2. Откройте Settings → VPN Protocol → выберите VLESS.\n3. Вернитесь на главный экран и нажмите на центральный щит для подключения."
+      }
+     ],
+     "official_guide": "https://trust.zone/ru/setup"
+    },
+    "android": {
+     "title": "Android",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/03_trustzone_phone.jpg",
+       "caption": "📱 Trust.Zone V2 на iOS / Android (3 шага):\n1. Установите Trust.Zone V2 и нажмите «Start Free Trial» (3 дня бесплатно без ввода карты).\n2. Откройте Settings → VPN Protocol → выберите VLESS.\n3. Вернитесь на главный экран и нажмите на центральный щит для подключения."
+      }
+     ],
+     "official_guide": "https://trust.zone/ru/setup"
+    }
+   },
+   "official_guides": [
+    "https://trust.zone/download",
+    "https://trust.zone/terms",
+    "https://trust.zone/ru/setup"
+   ],
+   "card_html": "<b>🛡️ Trust.Zone (V2)</b>\n<i>Главное отличие: бесплатный тест на 3 дня без привязки карты + поддержка VLESS и AmneziaWG.</i>\n\nНадёжный независимый VPN с жёсткой политикой конфиденциальности (без логов), обновлённый специально под современные блокировки.\n\n<b>✅ Преимущества:</b>\n• Бесплатный тест на 3 дня без ввода карты — спокойно проверяете скорость на своём интернете, никаких скрытых списаний.\n• Современные протоколы: в версии V2 добавлены VLESS и AmneziaWG для стабильного обхода блокировок.\n• Более 150 серверов по всему миру + опция выделенного статического IP (удобно для работы с зарубежными сервисами и биржами).\n• До 3–5 устройств на платных тарифах (Windows, macOS, Android, iOS).\n\n<b>💳 Оплата из РФ:</b>\n• Принимает карты РФ и СБП (через платёжный шлюз), зарубежные карты и криптовалюту (при оплате криптой часто действует дополнительная скидка).\n\n<b>⚠️ Честно о нюансах:</b>\n• На базовых тарифах лимит устройств меньше (3 устройства), чем у безлимитных сервисов.\n• Если ссылка не открывается напрямую — попробуйте с другого оператора или включённого резервного VPN.\n\n📋 <b>Условия:</b>\n• Цена и срок показываются перед оплатой.\n• Автопродление действует, только если выбран способ оплаты с повторным списанием и пользователь согласился на него.\n• Для первой платной подписки, купленной напрямую на сайте, действует 10-дневная гарантия возврата по условиям сервиса.\n\n📝 <b>Как подключить:</b>\n1. Зарегистрируйтесь на {link:trustzone_main|сайте Trust.Zone по нашей ссылке} и подтвердите почту.\n2. Нажмите «Start Free Trial»: 3 дня бесплатно, карта не нужна.\n3. Скачайте приложение Trust.Zone V2, в настройках выберите протокол VLESS и подключитесь.\n\n👉 {link:trustzone_main|Попробовать Trust.Zone 3 дня бесплатно}",
+   "guide_button": "📸 Инструкция с фото",
+   "back_button": "⬅️ Назад к подборке",
+   "slug": "trustzone",
+   "name": "Trust.Zone V2",
+   "short": "3 дня бесплатно без карты, VLESS и AmneziaWG",
+   "difference": "бесплатный тест на 3 дня без привязки карты + поддержка VLESS и AmneziaWG.",
+   "promo": null,
+   "ref_url": "https://affiliate.trust.zone/r.php?RID=B-PaHYw-MDAxNzk2NzQ5NDA4&subId={uid}",
+   "ref_link_text": "Попробовать Trust.Zone 3 дня бесплатно"
+  },
+  {
+   "id": "adguardvpn",
+   "enabled": true,
+   "order": 4,
+   "title": "AdGuard VPN",
+   "menu_button": "🧩 AdGuard VPN",
+   "promo_code": null,
+   "promo_note": "3 ГБ/мес бесплатно",
+   "purchase": {
+    "steps": [
+     "Откройте страницу AdGuard VPN.",
+     "Установите приложение и войдите в аккаунт AdGuard.",
+     "При необходимости выберите платный срок и проверьте сумму перед оплатой.",
+     "Выберите локацию и включите VPN."
+    ],
+    "price_note": "Цена и срок показываются перед оплатой.",
+    "billing": "На сайте автопродление включено по умолчанию; его можно отключить в аккаунте AdGuard.",
+    "refund": "Для годовой и двухлетней подписки с сайта действует 30-дневная гарантия возврата. Месячная подписка не возвращается."
+   },
+   "platforms": {
+    "windows": {
+     "title": "Windows",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/04_adguardvpn_pc.jpg",
+       "caption": "💻 AdGuard VPN на Windows / macOS (2 шага):\n1. Установите приложение для ПК (не расширение), выберите быструю локацию и нажмите кнопку подключения.\n2. Вкладка Exclusions → Domains → добавьте «ru», чтобы сайты РФ открывались без VPN."
+      }
+     ],
+     "official_guide": "https://adguard-vpn.com/kb/adguard-vpn-for-windows/installation/"
+    },
+    "macos": {
+     "title": "macOS",
+     "photo_source": "codex+antigravity",
+     "steps": [
+      "Скачайте AdGuard VPN для Mac с официального сайта.",
+      "Откройте DMG и дважды нажмите значок приложения.",
+      "В системном установщике нажмите Continue.",
+      "Нажмите Install, затем войдите в аккаунт и включите VPN."
+     ],
+     "photos": [
+      {
+       "image": "images/adguard-macos-01.jpg",
+       "caption": "Нажмите Download."
+      },
+      {
+       "image": "images/adguard-macos-02.jpg",
+       "caption": "Дважды нажмите значок установщика."
+      },
+      {
+       "image": "images/adguard-macos-03.jpg",
+       "caption": "Нажмите Continue."
+      },
+      {
+       "image": "images/adguard-macos-04.jpg",
+       "caption": "Нажмите Install."
+      },
+      {
+       "image": "images/04_adguardvpn_pc.jpg",
+       "caption": "💻 AdGuard VPN на Windows / macOS (2 шага):\n1. Установите приложение для ПК (не расширение), выберите быструю локацию и нажмите кнопку подключения.\n2. Вкладка Exclusions → Domains → добавьте «ru», чтобы сайты РФ открывались без VPN."
+      }
+     ],
+     "official_guide": "https://adguard-vpn.com/kb/adguard-vpn-for-mac/installation/"
+    },
+    "ios": {
+     "title": "iPhone / iPad",
+     "photo_source": "codex+antigravity",
+     "steps": [
+      "Найдите AdGuard VPN в App Store.",
+      "Установите и откройте приложение.",
+      "Войдите в аккаунт AdGuard.",
+      "Выберите локацию, включите VPN и разрешите конфигурацию."
+     ],
+     "photos": [
+      {
+       "image": "images/adguard-ios-01.jpg",
+       "caption": "Найдите AdGuard VPN в App Store."
+      },
+      {
+       "image": "images/adguard-ios-02.jpg",
+       "caption": "После установки нажмите OPEN."
+      },
+      {
+       "image": "images/04_adguardvpn_phone.jpg",
+       "caption": "📱 AdGuard VPN на iOS / Android (3 шага):\n1. Скачайте приложение с зеркала РФ, войдите по Email (3 ГБ/мес бесплатно) и нажмите кнопку подключения.\n2. Откройте Exclusions (Исключения) → Websites (Сайты).\n3. Введите «ru» и нажмите Add — российские банки и Госуслуги будут работать напрямую."
+      }
+     ],
+     "official_guide": "https://adguard-vpn.com/kb/adguard-vpn-for-ios/installation/"
+    },
+    "android": {
+     "title": "Android",
+     "photo_source": "antigravity",
+     "steps": null,
+     "photos": [
+      {
+       "image": "images/04_adguardvpn_phone.jpg",
+       "caption": "📱 AdGuard VPN на iOS / Android (3 шага):\n1. Скачайте приложение с зеркала РФ, войдите по Email (3 ГБ/мес бесплатно) и нажмите кнопку подключения.\n2. Откройте Exclusions (Исключения) → Websites (Сайты).\n3. Введите «ru» и нажмите Add — российские банки и Госуслуги будут работать напрямую."
+      }
+     ],
+     "official_guide": "https://adguard-vpn.com/kb/adguard-vpn-for-android/installation/"
+    }
+   },
+   "official_guides": [
+    "https://adguard-vpn.com/ru/free-vpn.html",
+    "https://adguard-vpn.com/en/terms-of-sale.html",
+    "https://adguard-vpn.com/kb/adguard-vpn-for-ios/installation/"
+   ],
+   "card_html": "<b>🧩 AdGuard VPN</b>\n<i>Главное отличие: 80+ стран, лучшие исключения для российских сайтов и бесплатный тест 3 ГБ/мес.</i>\n\nКрупный международный сервис с собственным протоколом маскировки трафика и очень удобным приложением.\n\n<b>✅ Преимущества:</b>\n• Гибкие исключения: в пару кликов настраивается список сайтов и приложений (банки, Госуслуги, маркетплейсы), которые работают напрямую без VPN.\n• Бесплатный тариф 3 ГБ/мес (до 2 устройств) — можно сразу проверить, стабильно ли работает у вашего провайдера.\n• На платном тарифе: до 10 устройств одновременно и более 80 локаций.\n• Приложения для Windows, macOS, iOS и Android.\n\n<b>💳 Оплата и гарантия:</b>\n• На годовые тарифы действует 30-дневная гарантия возврата средств.\n• Актуальные способы оплаты из РФ отображаются при выборе валюты ₽ RUB на сайте.\n\n<b>⚠️ Честно о нюансах:</b>\n• Браузерные расширения в РФ блокируются чаще всего — для стабильной работы используйте именно полноценное приложение на телефон или ПК.\n• Подвержен волнам блокировок РКН: иногда нужно обновить приложение и сменить протокол или локацию. Обязательно начните с бесплатных 3 ГБ.\n\n📋 <b>Условия:</b>\n• Цена и срок показываются перед оплатой.\n• На сайте автопродление включено по умолчанию; его можно отключить в аккаунте AdGuard.\n• Для годовой и двухлетней подписки с сайта действует 30-дневная гарантия возврата. Месячная подписка не возвращается.\n\n📝 <b>Как подключить:</b>\n1. Откройте {link:adguardvpn_main|сайт AdGuard VPN} (если не открывается, попробуйте {link:adguardvpn_alt1|запасное зеркало}).\n2. Скачайте приложение и войдите по почте: 3 ГБ в месяц бесплатно.\n3. Если понравится, выберите платный тариф в рублях прямо в приложении или на сайте.\n\n👉 {link:adguardvpn_main|Начать с бесплатных 3 ГБ в AdGuard VPN}",
+   "guide_button": "📸 Инструкция с фото",
+   "back_button": "⬅️ Назад к подборке",
+   "slug": "adguardvpn",
+   "name": "AdGuard VPN",
+   "short": "3 ГБ бесплатно каждый месяц и 80+ стран",
+   "difference": "80+ стран, лучшие исключения для российских сайтов и бесплатный тест 3 ГБ/мес.",
+   "promo": null,
+   "ref_url": "https://adguard-vpn.com?aid=138812",
+   "ref_link_text": "Начать с бесплатных 3 ГБ в AdGuard VPN"
+  },
+  {
+   "id": "amneziavpn",
+   "enabled": true,
+   "order": 5,
+   "title": "Amnezia VPN",
+   "menu_button": "🔒 Amnezia VPN",
+   "promo_code": null,
+   "promo_note": null,
+   "purchase": {
+    "steps": [
+     "Откройте страницу Amnezia Premium и выберите срок подписки.",
+     "Укажите электронную почту и оплатите заказ.",
+     "Получите письмо с ключом vpn:// или откройте ключ в личном кабинете.",
+     "Выберите инструкцию для своего устройства и добавьте ключ."
+    ],
+    "price_note": "Стоимость и срок показываются на странице оплаты.",
+    "billing": "Покупка на сайте: продление вручную. Покупка в App Store или Google Play: автопродление через магазин.",
+    "refund": "Условия возврата уточняйте при оплате или у поддержки сервиса."
+   },
+   "platforms": {
+    "windows": {
+     "title": "Windows",
+     "photo_source": "codex",
+     "steps": [
+      "Установите AmneziaVPN с официальной страницы для совместимой версии Windows.",
+      "Скопируйте ключ vpn:// из письма или личного кабинета.",
+      "Нажмите «+» или «Приступим».",
+      "Нажмите «Вставить» → «Продолжить» → «Подключиться»."
+     ],
+     "photos": [
+      {
+       "image": "images/amnezia-windows-01.jpg",
+       "caption": "Нажмите «+»."
+      },
+      {
+       "image": "images/amnezia-windows-02.jpg",
+       "caption": "Вставьте ключ vpn://."
+      },
+      {
+       "image": "images/amnezia-windows-03.jpg",
+       "caption": "Нажмите «Продолжить»."
+      },
+      {
+       "image": "images/amnezia-windows-04.jpg",
+       "caption": "Нажмите «Подключиться»."
+      }
+     ],
+     "official_guide": "https://docs.amnezia.org/ru/documentation/instructions/first-connect-amnezia-premium/"
+    },
+    "macos": {
+     "title": "macOS",
+     "photo_source": "codex",
+     "steps": [
+      "Установите AmneziaVPN на macOS 14 или новее и выдайте требуемые разрешения.",
+      "Скопируйте ключ vpn:// из письма или личного кабинета.",
+      "Нажмите «+» или «Приступим».",
+      "Нажмите «Вставить» → «Продолжить» → «Подключиться»."
+     ],
+     "photos": [
+      {
+       "image": "images/amnezia-macos-01.jpg",
+       "caption": "Нажмите «+»."
+      },
+      {
+       "image": "images/amnezia-macos-02.jpg",
+       "caption": "Вставьте ключ vpn://."
+      },
+      {
+       "image": "images/amnezia-macos-03.jpg",
+       "caption": "Нажмите «Продолжить»."
+      },
+      {
+       "image": "images/amnezia-macos-04.jpg",
+       "caption": "Нажмите «Подключиться»."
+      }
+     ],
+     "official_guide": "https://docs.amnezia.org/ru/documentation/instructions/first-connect-amnezia-premium/"
+    },
+    "ios": {
+     "title": "iPhone / iPad",
+     "photo_source": "codex",
+     "steps": [
+      "Для iOS 16 или новее установите DefaultVPN, если AmneziaVPN недоступно в App Store.",
+      "Скопируйте ключ vpn:// из письма или личного кабинета.",
+      "Нажмите «+» → «Вставить» → «Добавить».",
+      "Нажмите «Подключиться» и подтвердите системный запрос VPN, если он появится."
+     ],
+     "photos": [
+      {
+       "image": "images/amnezia-ios-01.jpg",
+       "caption": "В DefaultVPN нажмите «+»."
+      },
+      {
+       "image": "images/amnezia-ios-02.jpg",
+       "caption": "Нажмите «Вставить»."
+      },
+      {
+       "image": "images/amnezia-ios-03.jpg",
+       "caption": "Нажмите «Добавить»."
+      },
+      {
+       "image": "images/amnezia-ios-04.jpg",
+       "caption": "Нажмите «Подключиться»."
+      }
+     ],
+     "official_guide": "https://docs.amnezia.org/ru/documentation/instructions/first-connect-amnezia-premium/"
+    },
+    "android": {
+     "title": "Android",
+     "photo_source": "codex",
+     "steps": [
+      "Установите AmneziaVPN на Android 9 или новее.",
+      "Скопируйте ключ vpn:// из письма или личного кабинета.",
+      "Нажмите «+» или «Приступим».",
+      "Нажмите «Вставить» → «Продолжить» → «Подключиться»."
+     ],
+     "photos": [
+      {
+       "image": "images/amnezia-android-01.jpg",
+       "caption": "Нажмите «+»."
+      },
+      {
+       "image": "images/amnezia-android-02.jpg",
+       "caption": "Вставьте ключ vpn://."
+      },
+      {
+       "image": "images/amnezia-android-03.jpg",
+       "caption": "Нажмите «Продолжить»."
+      },
+      {
+       "image": "images/amnezia-android-04.jpg",
+       "caption": "Нажмите «Подключиться»."
+      }
+     ],
+     "official_guide": "https://docs.amnezia.org/ru/documentation/instructions/first-connect-amnezia-premium/"
+    }
+   },
+   "official_guides": [
+    "https://docs.amnezia.org/ru/documentation/instructions/first-connect-amnezia-premium/",
+    "https://docs.amnezia.org/ru/faq/"
+   ],
+   "ref_status": "pending",
+   "card_html": "<b>🔒 Amnezia VPN (Premium)</b>\n<i>Главное отличие: открытый исходный код и собственный протокол против блокировок.</i>\n\nОдин из самых уважаемых сервисов среди IT-специалистов — команда быстро адаптируется к новым ограничениям.\n\n<b>✅ Преимущества:</b>\n• Устойчивые протоколы: собственный AmneziaWG и XRay/VLESS, регулярное обновление IP-адресов.\n• До 7 устройств на одну подписку: Windows, macOS, Linux, iOS, Android, Android TV и роутеры.\n• Более 50 локаций по всему миру (Европа, США, Азия, Турция, Казахстан и др.).\n• Полностью открытый исходный код (open-source) — без скрытого сбора данных.\n• Автопродление выключено по умолчанию — никаких неожиданных списаний с карты.\n\n<b>💳 Оплата и тест:</b>\n• Принимает российские карты, зарубежные карты и криптовалюту.\n• Можно запросить бесплатный тест на 7 дней через официальную поддержку + действует 14 дней гарантии возврата денег.\n\n<b>⚠️ Честно о нюансах:</b>\n• Для стабильной работы важно своевременно обновлять приложение (иногда при сбоях нужно сменить протокол или локацию).\n• На iOS приложение может отсутствовать в российском App Store — на сайте есть простая инструкция по установке.\n\n📋 <b>Условия:</b>\n• Стоимость и срок показываются на странице оплаты.\n• Покупка на сайте: продление вручную. Покупка в App Store или Google Play: автопродление через магазин.\n• Условия возврата уточняйте при оплате или у поддержки сервиса.\n\n📝 <b>Как подключить:</b>\n1. Откройте {link:amneziavpn_main|страницу Amnezia Premium} и выберите срок подписки.\n2. Укажите почту и оплатите заказ.\n3. Скопируйте ключ vpn:// из письма и вставьте его в приложение AmneziaVPN.\n\n👉 {link:amneziavpn_main|Оформить Amnezia Premium}",
+   "guide_button": "📸 Инструкция с фото",
+   "back_button": "⬅️ Назад к подборке",
+   "slug": "amneziavpn",
+   "name": "Amnezia VPN",
+   "short": "открытый код и собственный протокол против блокировок",
+   "difference": "открытый исходный код и собственный протокол против блокировок.",
+   "promo": null,
+   "ref_url": "https://amnezia.org/ru/premium",
+   "ref_link_text": "Оформить Amnezia Premium"
+  }
+ ],
+ "sources": {
+  "amnezia_guide": "https://docs.amnezia.org/ru/documentation/instructions/first-connect-amnezia-premium/",
+  "amnezia_faq": "https://docs.amnezia.org/ru/faq/",
+  "blanc_buy": "https://blancvpn.com/help/how-to-subscribe-to-blancvpn",
+  "blanc_refund": "https://blancvpn.com/help/request-a-refund",
+  "blanc_windows": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-windows",
+  "blanc_macos": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-macOS",
+  "blanc_ios": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-ios",
+  "blanc_android": "https://blancvpn.com/help/how-to-set-up-blancvpn-app-on-android",
+  "adguard_free": "https://adguard-vpn.com/ru/free-vpn.html",
+  "adguard_terms": "https://adguard-vpn.com/en/terms-of-sale.html",
+  "adguard_windows": "https://adguard-vpn.com/kb/adguard-vpn-for-windows/installation/",
+  "adguard_macos": "https://adguard-vpn.com/kb/adguard-vpn-for-mac/installation/",
+  "adguard_ios": "https://adguard-vpn.com/kb/adguard-vpn-for-ios/installation/",
+  "adguard_android": "https://adguard-vpn.com/kb/adguard-vpn-for-android/installation/",
+  "trust_download": "https://trust.zone/download",
+  "trust_terms": "https://trust.zone/terms",
+  "trust_setup": "https://trust.zone/ru/setup",
+  "durev_channel": "https://t.me/s/DurevVPN"
+ },
+ "link_placeholder_note": "В текстах стоят метки {link:ID}. Бот заменяет их на ссылку из links[ID] (или на свою трекинговую ссылку /go/ID, чтобы считать переходы в админке).",
+ "links": {
+  "blancvpn_main": "https://getblancvpn.deals/?ref=alexkk",
+  "durevvpn_main": "https://telegram.me/DureVpnBot?start=YYFpHPog9",
+  "durevvpn_alt1": "https://silent.durev-connect.online/?ref_code=YYFpHPog9",
+  "trustzone_main": "https://affiliate.trust.zone/r.php?RID=B-PaHYw-MDAxNzk2NzQ5NDA4&subId={uid}",
+  "adguardvpn_main": "https://adguard-vpn.com?aid=138812",
+  "adguardvpn_alt1": "https://ad-guard-vpn.info?aid=138812",
+  "amneziavpn_main": "https://amnezia.org/ru/premium"
+ }
+}

@@ -78,6 +78,32 @@
   .tile .pr{font-size:12px;color:var(--text2)}
 
   /* Карточка сервиса */
+
+  /* ─── VPN-подборка (08.12.2026) ─── */
+  .vpn-tile{display:flex;align-items:center;gap:12px;margin:0 2px 14px;padding:14px;border-radius:16px;cursor:pointer;background:linear-gradient(135deg,#1e3a8a,#0f766e);color:#fff}
+  .vpn-tile:active{transform:scale(.99)}
+  .vpn-tile .vt-ic{font-size:34px;line-height:1}
+  .vpn-tile .vt-t{font-size:16px;font-weight:800}
+  .vpn-tile .vt-s{font-size:12px;opacity:.9;margin-top:2px}
+  .vpn-tile .vt-ch{margin-left:auto;font-size:22px;opacity:.8}
+  .vpn-lead{color:var(--text2);font-size:13.5px;line-height:1.45;margin:4px 2px 12px}
+  .vpn-item{display:flex;gap:12px;align-items:flex-start;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+  .vpn-item .vi-e{font-size:24px;line-height:1.1}
+  .vpn-item .vi-n{font-weight:700;font-size:15px}
+  .vpn-item .vi-s{color:var(--text2);font-size:12.5px;margin-top:2px;line-height:1.35}
+  .vpn-item .vi-ch{margin-left:auto;color:var(--text3);font-size:20px;align-self:center}
+  .vpn-card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px;font-size:14px;line-height:1.5;word-wrap:break-word}
+  .vpn-card a{color:var(--green);font-weight:600;text-decoration:underline;cursor:pointer}
+  .vpn-card code{background:var(--bg3);border:1px dashed var(--green);border-radius:6px;padding:1px 6px;cursor:pointer;font-weight:700}
+  .vpn-btn{display:block;width:100%;text-align:center;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;margin-top:10px;background:var(--green);color:#fff}
+  .vpn-btn.sec{background:var(--bg2);color:var(--text);border:1px solid var(--border)}
+  .vpn-plats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .vpn-plat{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center;font-weight:600;cursor:pointer}
+  .vpn-plat.on{border-color:var(--green);color:var(--green)}
+  .vpn-step{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-top:10px}
+  .vpn-step img{display:block;width:100%;height:auto}
+  .vpn-step .vs-c{padding:10px 12px;font-size:13.5px;line-height:1.45;white-space:pre-line}
+  .vpn-steps-list{margin:10px 2px 0;padding-left:20px;font-size:13.5px;line-height:1.5;color:var(--text)}
   .card-back{position:fixed;top:52px;left:10px;z-index:30;width:38px;height:38px;border-radius:50%;background:var(--bg2);border:1px solid var(--border);color:var(--text);font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding-bottom:3px}
   #card .wrap{padding-top:22px}
   .card-head{display:flex;flex-direction:column;align-items:center;gap:12px;margin:6px 0 14px}
@@ -215,6 +241,7 @@
   <div class="wrap">
     <div class="hero" id="shop-hero"></div>
     <div class="banners" id="banners" style="display:none"></div>
+    <div id="vpnTile"></div>
     <div class="chips" id="chips"></div>
     <div class="grid" id="grid"></div>
   </div>
@@ -230,6 +257,11 @@
 <div id="card" class="screen">
   <div class="card-back" onclick="showHome()">‹</div>
   <div class="wrap"><div id="card-body"></div></div>
+</div>
+
+<div id="vpn" class="screen">
+  <div class="card-back" onclick="vpnBack()">‹</div>
+  <div class="wrap" style="padding-top:44px"><div id="vpn-body"></div></div>
 </div>
 
 <div id="gen" class="screen">
@@ -405,7 +437,113 @@ function bannerTap(i){
   try{ _track('banner:'+(b.id!=null?b.id:i)); }catch(e){}
   if(b.act==='svc' && b.val){ openCard(b.val); }
   else if(b.act==='cat' && b.val){ setCat(b.val); window.scrollTo(0,0); }
+  else if(b.act==='vpn'){ openVpn(); }
   else if(b.act==='url' && b.val){ try{ if(tg&&tg.openLink){ tg.openLink(b.val); return; } }catch(e){} try{ window.open(b.val,'_blank'); }catch(e){} }
+}
+
+
+/* ─── VPN-подборка (08.12.2026) ───────────────────────────────────────────
+   Данные — window.__VPN__ (vpn_menu.webapp_payload): то же, что в боте.
+   Вывеска на главной → список 5 сервисов (коротко и отличия) → карточка с
+   описанием, ссылкой в словах и кнопкой → фото-инструкция по устройству.
+   Переход по ссылке идёт через /api/vpn/go: сервер записывает, кто и куда
+   перешёл, и отдаёт реф-ссылку (у Trust.Zone в неё подставляется ID). */
+var _vpnStack=[];
+function _vpn(){ return window.__VPN__||{}; }
+function _vpnItem(k){ var I=_vpn().items||[]; for(var i=0;i<I.length;i++){ if(I[i].key===k) return I[i]; } return null; }
+function _vpnEv(ev,svc,plat){ try{ fetch('/api/vpn/ev',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+  body:JSON.stringify({initData:_getInitData(),ev:ev,service:svc||'',platform:plat||''})}).catch(function(){}); }catch(e){} }
+function renderVpnTile(){
+  var el=document.getElementById('vpnTile'); if(!el) return;
+  var V=_vpn(); if(!V.on||!(V.items||[]).length){ el.innerHTML=''; return; }
+  el.innerHTML='<div class="vpn-tile" onclick="openVpn()"><span class="vt-ic">🛡</span><div><div class="vt-t">VPN-подборка</div>'
+    +'<div class="vt-s">'+(V.items.length)+' проверенных VPN для нейросетей: условия и инструкции с фото</div></div><span class="vt-ch">›</span></div>';
+}
+function _vpnShow(html){
+  ['home','cabinet','card','gen'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('active');});
+  var tb=document.getElementById('tabbar'); if(tb) tb.classList.add('hidden');
+  document.getElementById('vpn-body').innerHTML=html;
+  document.getElementById('vpn').classList.add('active');
+  window.scrollTo(0,0);
+}
+function vpnBack(){
+  _vpnStack.pop(); var prev=_vpnStack.pop();
+  if(!prev){ _vpnStack=[]; showHome(); return; }
+  if(prev[0]==='card') vpnCard(prev[1],true); else if(prev[0]==='guide') vpnGuide(prev[1],prev[2],true); else openVpn(true);
+}
+function openVpn(_silent){
+  var V=_vpn(); if(!V.on) return;
+  if(!_silent){ _vpnStack=[]; _vpnEv('menu'); try{ _track('vpn:menu'); }catch(e){} }
+  _vpnStack.push(['menu']);
+  var h='<div class="hero"><h1>🛡 VPN-подборка</h1></div><div class="vpn-lead">'+_h(V.lead||'')+'</div>';
+  (V.items||[]).forEach(function(it){
+    h+='<div class="vpn-item" onclick="vpnCard(\''+it.key+'\')"><span class="vi-e">'+_h(it.emoji||'🔹')+'</span><div><div class="vi-n">'+_h(it.name)+'</div>'
+      +(it.short?'<div class="vi-s">'+_h(it.short)+'</div>':'')+'</div><span class="vi-ch">›</span></div>';
+  });
+  _vpnShow(h);
+}
+function _vpnCardHtml(it){
+  /* card — Telegram HTML (b, i, u, code, a) из каталога/админки: эти теги
+     в браузере значат то же самое; переносы строк → <br>. */
+  var t=(it.card||'').replace(/\{link:([A-Za-z0-9_\-]+)\|([^}]+)\}/g,function(m,id,txt){
+    return '<a onclick="vpnGo(\''+it.key+'\',\''+id+'\')">'+txt+'</a>';
+  });
+  t=t.replace(/<code>/g,'<code onclick="_vpnCopy(this)">');
+  return t.replace(/\n/g,'<br>');
+}
+function _vpnCopy(el){
+  var t=el.textContent||''; try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t); }catch(e){}
+  var o=el.textContent; el.textContent='Скопировано ✓'; setTimeout(function(){ el.textContent=o; },1200);
+}
+function vpnCard(k,_silent){
+  var it=_vpnItem(k); if(!it) return;
+  if(!_silent){ _vpnEv('card',k); }
+  _vpnStack.push(['card',k]);
+  var h='<div class="vpn-card">'+_vpnCardHtml(it)+'</div>'
+    +'<button class="vpn-btn" onclick="vpnGo(\''+it.key+'\',\''+it.main+'\')">🔗 '+_h(it.link_text||'Перейти на сайт')+'</button>';
+  var P=Object.keys(it.platforms||{});
+  if(P.length){
+    h+='<div class="hero" style="margin-top:16px;padding-bottom:0"><p>📸 Инструкция с фото — выберите устройство:</p></div><div class="vpn-plats">'
+      +['ios','android','windows','macos'].filter(function(p){return it.platforms[p];}).map(function(p){
+        return '<div class="vpn-plat" onclick="vpnGuide(\''+it.key+'\',\''+p+'\')">'+_h(it.platforms[p].title)+'</div>';
+      }).join('')+'</div>';
+  }
+  h+='<button class="vpn-btn sec" onclick="openVpn(true)">⬅️ Вся подборка</button>';
+  _vpnShow(h);
+}
+function vpnGuide(k,p,_silent){
+  var it=_vpnItem(k); if(!it) return; var g=(it.platforms||{})[p]; if(!g) return;
+  if(!_silent){ _vpnEv('guide',k,p); }
+  _vpnStack.push(['guide',k,p]);
+  var h='<div class="hero"><h1>'+_h(it.name)+'</h1><p>'+_h(g.title)+'</p></div>';
+  if((g.steps||[]).length){ h+='<ol class="vpn-steps-list">'+g.steps.map(function(s){return '<li>'+_h(s)+'</li>';}).join('')+'</ol>'; }
+  var n=(g.photos||[]).length;
+  (g.photos||[]).forEach(function(ph,i){
+    h+='<div class="vpn-step"><img loading="lazy" src="'+_h(ph.img)+'" alt="">'
+      +((ph.cap||n>1)?'<div class="vs-c">'+(n>1?('<b>Шаг '+(i+1)+'/'+n+'.</b> '):'')+_h(ph.cap||'')+'</div>':'')+'</div>';
+  });
+  if(it.promo){ h+='<div class="vpn-card" style="margin-top:10px">🎁 Промокод: <code onclick="_vpnCopy(this)">'+_h(it.promo)+'</code></div>'; }
+  h+='<button class="vpn-btn" onclick="vpnGo(\''+it.key+'\',\''+it.main+'\')">🔗 '+_h(it.link_text||'Перейти на сайт')+'</button>';
+  if(g.guide){ h+='<button class="vpn-btn sec" onclick="_vpnOpen(\''+_h(g.guide)+'\')">📖 Официальная инструкция</button>'; }
+  h+='<button class="vpn-btn sec" onclick="vpnCard(\''+it.key+'\',true)">⬅️ '+_h(it.name)+'</button>';
+  _vpnShow(h);
+}
+function _vpnOpen(url){
+  try{
+    if(tg&&/^https:\/\/(t\.me|telegram\.me)\//.test(url)&&tg.openTelegramLink){ tg.openTelegramLink(url); return; }
+    if(tg&&tg.openLink){ tg.openLink(url); return; }
+  }catch(e){}
+  try{ window.open(url,'_blank'); }catch(e){}
+}
+function vpnGo(k,link){
+  /* Ссылку открываем сразу, в том же нажатии: после ожидания ответа сервера
+     телефон может не дать открыть окно. Переход записываем параллельно. */
+  var it=_vpnItem(k); if(!it) return;
+  var L=it.links||{}; var url=L[link]||L[it.main]; if(!url) return;
+  var uid=''; try{ uid=String(((tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user)||{}).id||''); }catch(e){}
+  try{ fetch('/api/vpn/go',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+    body:JSON.stringify({initData:_getInitData(),service:k,link:(L[link]?link:it.main)})}).catch(function(){}); }catch(e){}
+  _vpnOpen(url.split('{uid}').join(uid||'tg'));
 }
 
 /* ─── Главная: категории + сетка ─── */
@@ -449,6 +587,7 @@ function switchTab(which){
   try{ _track('tab:'+which); }catch(e){}
   var tb=document.getElementById('tabbar'); if(tb) tb.classList.remove('hidden');
   document.getElementById('card').classList.remove('active');
+  var _vs=document.getElementById('vpn'); if(_vs) _vs.classList.remove('active');
   ['home','gen','cabinet'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('active');});
   ['catalog','gen','cabinet'].forEach(function(id){var e=document.getElementById('tab-'+id);if(e)e.classList.remove('on');});
   if(which==='cabinet'){ document.getElementById('cabinet').classList.add('active'); document.getElementById('tab-cabinet').classList.add('on'); loadCabinet(); }
@@ -1494,7 +1633,7 @@ function _init(){
   try{ var _a=_getAccent(); if(_a) _applyAccent(_a); }catch(e){}
   CATALOG=window.__CATALOG__||{}; CATS=window.__CATEGORIES__||[]; RECS=window.__RECS__||[];
   BOT_USERNAME=window.__BOT__||BOT_USERNAME;
-  renderShopHead(); renderBanners(); renderChips(); renderGrid();
+  renderShopHead(); renderBanners(); try{ renderVpnTile(); }catch(e){} renderChips(); renderGrid();
   setTimeout(_authBannerIfNeeded,600);
   /* Цены клиента партнёра. В страницу вшита розница (сервер при отдаче HTML
      не знает, кто открыл), поэтому свои цены дозапрашиваем и перерисовываем.
