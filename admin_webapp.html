@@ -1432,6 +1432,8 @@ function _vpRender(){var b=document.getElementById('vpbody');if(!b||!window._vp)
 function _vpList(b){var d=window._vp,L=d.items||[];
   var h='<div class="block"><div class="row"><div style="flex:1"><div class="lbl2">🛍 Вывеска в каталоге</div><div class="sub">Плитка «VPN-подборка» на главной мини-приложения</div></div>'
     +'<span class="tag '+(d.shop_on?'g':'r')+'" style="cursor:pointer" onclick="window._vp.shop_on=!window._vp.shop_on;_vpRender()">'+(d.shop_on?'вкл':'выкл')+'</span></div>'
+    +'<div class="row" style="margin-top:8px"><div style="flex:1"><div class="lbl2">📊 Счётчик на кнопке «Оформить» в боте</div><div class="sub">Выкл: кнопка ведёт прямо на реф-ссылку, переходы из бота не считаются. Вкл: сайты открываются через бота, переход записывается, в браузере на миг виден адрес бота. Ссылки в тексте и в каталоге всегда прямые.</div></div>'
+    +'<span class="tag '+(d.count_on?'g':'r')+'" style="cursor:pointer" onclick="window._vp.count_on=!window._vp.count_on;_vpRender()">'+(d.count_on?'вкл':'выкл')+'</span></div>'
     +'<label class="fl" style="margin-top:10px">Текст над списком</label><textarea class="f" style="min-height:70px" placeholder="'+esc(d.intro_default||'')+'" oninput="window._vp.intro=this.value">'+esc(d.intro||'')+'</textarea>'
     +'<div class="sub">Пусто — стандартный текст (виден серым).</div></div>';
   h+='<div class="glabel">Сервисы — порядок как у клиента</div>';
@@ -1471,7 +1473,7 @@ function _vpForm(b,i){var v=window._vp.items[i];if(!v){window._vpEdit=null;_vpRe
 function _vpSave(){var d=window._vp;if(!d)return;
   var items=d.items.map(function(v){var o={id:v.id||0,on:!!v.on};_VP_FIELDS.forEach(function(f){o[f[0]]=v[f[0]]||'';});return o;});
   for(var n=0;n<d.items.length;n++){if(d.items[n].custom&&!(d.items[n].name||'').trim()){toast('У своего VPN нужно название');return;}}
-  api('/api/admin/vpn-save',{items:items,intro:d.intro||'',shop_on:!!d.shop_on}).then(function(r){
+  api('/api/admin/vpn-save',{items:items,intro:d.intro||'',shop_on:!!d.shop_on,count_on:!!d.count_on}).then(function(r){
     if(r&&r.ok){toast('Сохранено');_vpLoad();}else{toast((r&&r.error)||'Ошибка сохранения');}});}
 
 /* Баннеры/акции на главной приложения */

@@ -102,7 +102,7 @@
   .vpn-plat.on{border-color:var(--green);color:var(--green)}
   .vpn-step{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-top:10px}
   .vpn-step img{display:block;width:100%;height:auto}
-  .vpn-step .vs-c{padding:10px 12px;font-size:13.5px;line-height:1.45;white-space:pre-line}
+  .vpn-step .vs-c{padding:10px 12px;font-size:13.5px;line-height:1.45}
   .vpn-steps-list{margin:10px 2px 0;padding-left:20px;font-size:13.5px;line-height:1.5;color:var(--text)}
   .card-back{position:fixed;top:52px;left:10px;z-index:30;width:38px;height:38px;border-radius:50%;background:var(--bg2);border:1px solid var(--border);color:var(--text);font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding-bottom:3px}
   #card .wrap{padding-top:22px}
@@ -482,6 +482,12 @@ function openVpn(_silent){
   });
   _vpnShow(h);
 }
+function _vpnRich(it,txt){
+  /* Подписи к фото и шаги — тот же Telegram HTML с метками {link:ID|слова}. */
+  return String(txt||'').replace(/\{link:([A-Za-z0-9_\-]+)\|([^}]+)\}/g,function(m,id,t){
+    return '<a style="color:var(--green);font-weight:600;text-decoration:underline;cursor:pointer" onclick="vpnGo(\''+it.key+'\',\''+id+'\')">'+t+'</a>';
+  }).replace(/\n/g,'<br>');
+}
 function _vpnCardHtml(it){
   /* card — Telegram HTML (b, i, u, code, a) из каталога/админки: эти теги
      в браузере значат то же самое; переносы строк → <br>. */
@@ -516,15 +522,16 @@ function vpnGuide(k,p,_silent){
   if(!_silent){ _vpnEv('guide',k,p); }
   _vpnStack.push(['guide',k,p]);
   var h='<div class="hero"><h1>'+_h(it.name)+'</h1><p>'+_h(g.title)+'</p></div>';
-  if((g.steps||[]).length){ h+='<ol class="vpn-steps-list">'+g.steps.map(function(s){return '<li>'+_h(s)+'</li>';}).join('')+'</ol>'; }
+  if((g.steps||[]).length){ h+='<ol class="vpn-steps-list">'+g.steps.map(function(s){return '<li>'+_vpnRich(it,s)+'</li>';}).join('')+'</ol>'; }
   var n=(g.photos||[]).length;
   (g.photos||[]).forEach(function(ph,i){
     h+='<div class="vpn-step"><img loading="lazy" src="'+_h(ph.img)+'" alt="">'
-      +((ph.cap||n>1)?'<div class="vs-c">'+(n>1?('<b>Шаг '+(i+1)+'/'+n+'.</b> '):'')+_h(ph.cap||'')+'</div>':'')+'</div>';
+      +((ph.cap||n>1)?'<div class="vs-c">'+(n>1?('<b>Шаг '+(i+1)+'/'+n+'.</b> '):'')+_vpnRich(it,ph.cap)+'</div>':'')+'</div>';
   });
   if(it.promo){ h+='<div class="vpn-card" style="margin-top:10px">🎁 Промокод: <code onclick="_vpnCopy(this)">'+_h(it.promo)+'</code></div>'; }
   h+='<button class="vpn-btn" onclick="vpnGo(\''+it.key+'\',\''+it.main+'\')">🔗 '+_h(it.link_text||'Перейти на сайт')+'</button>';
-  if(g.guide){ h+='<button class="vpn-btn sec" onclick="_vpnOpen(\''+_h(g.guide)+'\')">📖 Официальная инструкция</button>'; }
+  if(g.guide_link){ h+='<button class="vpn-btn sec" onclick="vpnGo(\''+it.key+'\',\''+g.guide_link+'\')">📖 '+_h(g.guide_text||'Подробная инструкция')+'</button>'; }
+  else if(g.guide){ h+='<button class="vpn-btn sec" onclick="_vpnOpen(\''+_h(g.guide)+'\')">📖 Официальная инструкция</button>'; }
   h+='<button class="vpn-btn sec" onclick="vpnCard(\''+it.key+'\',true)">⬅️ '+_h(it.name)+'</button>';
   _vpnShow(h);
 }
