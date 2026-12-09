@@ -279,6 +279,24 @@ async def init_db():
             "CREATE INDEX IF NOT EXISTS idx_refprem_referrer_time "
             "ON ref_premium_log(referrer_id, created_at)"
         )
+        # Обычная рефералка: 5% монетками с КАЖДОЙ последующей покупки друга
+        # (первая покупка — 10% в process_referral_bonus). order_id уникален:
+        # повторный вебхук по тому же заказу не начислит дважды. 09.12.2026
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS ref_repeat_log (
+                id          SERIAL PRIMARY KEY,
+                referrer_id BIGINT NOT NULL,
+                referee_id  BIGINT,
+                order_id    TEXT UNIQUE,
+                amount_rub  NUMERIC(12,2),
+                coins       NUMERIC(12,2),
+                created_at  TIMESTAMP DEFAULT NOW()
+            )
+        """)
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_refrepeat_referrer_time "
+            "ON ref_repeat_log(referrer_id, created_at)"
+        )
         # ── Партнёрская программа ───────────────────────────────────────────
         # Ставки по конкретному сервису каталога. Перекрывают общие проценты
         # партнёра. Нет строки — действуют общие.
@@ -3670,6 +3688,34 @@ async def log_premium_ref(referrer_id: int, referee_id: int, order_id: str,
                 # обычный дубль. Именно так и пряталась поломка с FOR UPDATE.
                 logging.error(f"log_premium_ref: сбой начисления "
                               f"referrer={referrer_id} order={order_id}: {_e_prem}",
+                              exc_info=True)
+                return 0.0
+
+
+async def log_repeat_ref(referrer_id: int, referee_id: int, order_id: str,
+                         amount_rub: float, coins: float) -> float:
+    """Начисляет 5% с повторной покупки друга: запись в лог и монетки — одной
+    транзакцией. Возвращает начисленную сумму, 0.0 — уже начисляли по этому
+    order_id (или сбой, он пишется в лог)."""
+    if not order_id or coins <= 0:
+        return 0.0
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            try:
+                await conn.execute(
+                    "INSERT INTO ref_repeat_log (referrer_id, referee_id, order_id, amount_rub, coins) "
+                    "VALUES ($1,$2,$3,$4,$5)",
+                    referrer_id, referee_id, order_id, round(amount_rub, 2), round(coins, 2)
+                )
+                await add_coins(referrer_id, round(float(coins), 2),
+                                reason=f"ref_repeat order={order_id}", conn=conn)
+                return round(float(coins), 2)
+            except asyncpg.UniqueViolationError:
+                return 0.0
+            except Exception as _e_rep:
+                logging.error(f"log_repeat_ref: сбой начисления "
+                              f"referrer={referrer_id} order={order_id}: {_e_rep}",
                               exc_info=True)
                 return 0.0
 

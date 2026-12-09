@@ -25,7 +25,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from config import gpt_is_new_account_plan
 from config import (
-    ACTIVITY_DAYS_PER_PAGE, ADMIN_ID, ANIM_LIMIT_PER_HOUR, CLAUDE_API_KEY, COINS_REF_PERCENT, FK_ALLOWED_IPS,
+    ACTIVITY_DAYS_PER_PAGE, ADMIN_ID, ANIM_LIMIT_PER_HOUR, CLAUDE_API_KEY, COINS_REF_PERCENT, COINS_REF_REPEAT_PERCENT, FK_ALLOWED_IPS,
     FK_API_KEY, FK_IP_CHECK_DISABLED, FK_SECRET2, FK_SHOP_ID, MAX_CONCURRENT_GENS, MOTION_LIMIT_PER_HOUR,
     PAYMENTS_PAGE_SIZE, PERSONAL_USERNAME, PHOTO_LIMIT_PER_HOUR, SHOP_CATALOG, USERS_PAGE_SIZE, VIDEO_LIMIT_PER_HOUR,
     UI_EMOJI_IDS, WEBAPP_BASE_URL, webapp_url, _BOT_TZ, _CLAUDE_WEBAPP_HTML_PATH, _WEBAPP_HTML_PATH, _activation_jobs, _active_generations,
@@ -50,7 +50,7 @@ from db import (
     count_claude_free_by_provider, count_claude_free_by_provider_plan, count_gpt_free_by_provider,
     log_event, log_payment, mark_claude_code_used, mark_gpt_code_used, release_claude_code, release_gpt_code,
     save_claude_pending_activation, save_pending_activation, mark_promo_used,
-    get_ref_premium, premium_ref_earned_this_month, log_premium_ref,
+    get_ref_premium, premium_ref_earned_this_month, log_premium_ref, log_repeat_ref,
     webgen_job_start, webgen_job_finish, webgen_job_finish_refund,
     get_partner_of, get_partner_rate, partner_prices, log_partner_earning, list_partner_rates,
     partner_stats, partner_recent_orders, list_partners, set_partner,
@@ -1096,22 +1096,26 @@ async def fk_monitor_order(order_id: str):
     logging.info(f"FK monitor: order {order_id} не оплачен за 5 минут - стоп (auto-check продолжит)")
 
 
-async def process_referral_bonus(user_id: int, order_amount: float = 0):
+async def process_referral_bonus(user_id: int, order_amount: float = 0) -> bool:
     """Начисляет бонус пригласившему при первой покупке реферала.
-    Размер бонуса зависит от количества уже оплативших рефералов."""
+    Размер бонуса зависит от количества уже оплативших рефералов.
+
+    Возвращает True, если ЭТА покупка засчитана как первая (флаг
+    ref_bonus_paid захвачен здесь). False — покупка не первая или реферера
+    нет; тогда вызывающий начисляет 5% через process_repeat_referral."""
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             "SELECT referred_by, ref_bonus_paid FROM users WHERE user_id=$1", user_id
         )
         if not row or not row["referred_by"] or row["ref_bonus_paid"]:
-            return
+            return False
         referrer_id = row["referred_by"]
         # Премиум-партнёрам разовый бонус не начисляем — у них пожизненный %
         # (начисляется отдельно в process_premium_referral на КАЖДОЙ оплате).
         _rp_chk = await get_ref_premium(referrer_id)
         if _rp_chk and _rp_chk.get("ref_premium"):
-            return
+            return False
         # Если реферер заблокирован - не платим бонус, но помечаем что «обработано»
         # чтобы не дёргать эту функцию каждый раз
         # Захват флага и НАЧИСЛЕНИЕ — в одной транзакции. Раньше флаг
@@ -1126,12 +1130,12 @@ async def process_referral_bonus(user_id: int, order_amount: float = 0):
             )
             if _claim.split()[-1] == "0":
                 # уже обработано другим платежом/потоком — выходим без повторного начисления
-                return
+                return False
             # Если реферер заблокирован - бонус не платим (флаг уже установлен выше).
             # Выход отсюда КОММИТИТ флаг — так и задумано: больше не дёргаем.
             if await is_blocked(referrer_id, conn=conn):
                 logging.info(f"Ref bonus SKIPPED: referrer {referrer_id} is blocked")
-                return
+                return True
             # Считаем сколько у реферера уже было платящих (без текущего, который мы только что пометили)
             paid_count = (await conn.fetchval(
                 "SELECT COUNT(*) FROM users WHERE referred_by=$1 AND ref_bonus_paid=TRUE",
@@ -1191,6 +1195,54 @@ async def process_referral_bonus(user_id: int, order_amount: float = 0):
         )
     except Exception as e:
         logging.error(f"ref bonus notify error: {e}")
+    return True
+
+
+async def process_repeat_referral(referee_id: int, order_id: str, amount_rub) -> None:
+    """Обычная рефералка: 5% монетками с каждой покупки друга ПОСЛЕ первой.
+    Первую покупку обрабатывает process_referral_bonus (10%). Премиум-партнёры
+    получают свой % в process_premium_referral, здесь их пропускаем.
+    Идемпотентно по order_id (таблица ref_repeat_log). 09.12.2026"""
+    try:
+        amount = float(amount_rub or 0)
+        if amount <= 0 or not order_id:
+            return
+        pool = await get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT referred_by, ref_bonus_paid FROM users WHERE user_id=$1", referee_id
+            )
+        if not row or not row["referred_by"] or not row["ref_bonus_paid"]:
+            return
+        referrer_id = row["referred_by"]
+        if referrer_id == referee_id:
+            return
+        rp = await get_ref_premium(referrer_id)
+        if rp and rp.get("ref_premium"):
+            return
+        if await is_blocked(referrer_id):
+            return
+        coins = round(amount * COINS_REF_REPEAT_PERCENT, 2)
+        if coins <= 0:
+            return
+        coins = await log_repeat_ref(referrer_id, referee_id, str(order_id), amount, coins)
+        if not coins or coins <= 0:
+            return
+        try:
+            new_coins = await get_coins(referrer_id)
+            await bot.send_message(
+                referrer_id,
+                f"🪙 <b>Монетки за покупку друга</b>\n\n"
+                f"Твой друг снова оплатил покупку на {int(round(amount))}₽.\n"
+                f"Тебе начислено <b>+{coins:.0f}₽</b> монетками "
+                f"({COINS_REF_REPEAT_PERCENT * 100:g}% от суммы).\n"
+                f"💰 Баланс монеток: <b>{new_coins:.0f}₽</b>",
+                parse_mode="HTML"
+            )
+        except Exception as _e_ntf:
+            logging.error(f"repeat ref notify error: {_e_ntf}")
+    except Exception as e:
+        logging.error(f"process_repeat_referral error order={order_id}: {e}")
 
 
 # ══════════════════════════════════════════════════════════
@@ -16183,11 +16235,18 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             await log_payment(user_id, credits, int(amount_rub), "freekassa")
         except Exception as _log_err:
             logging.error(f"FK: не записал журнал платежа order={order_id}: {_log_err}")
+        _first_ref = True
         try:
-            await process_referral_bonus(user_id, order_amount=float(amount_rub or 0))
+            _first_ref = await process_referral_bonus(user_id, order_amount=float(amount_rub or 0))
+        except Exception as _ref_err:
+            logging.error(f"FK referral bonus error order={order_id}: {_ref_err}")
+        # Не первая покупка друга — 5% монетками пригласившему.
+        if not _first_ref:
+            await process_repeat_referral(user_id, order_id, amount_rub)
+        try:
             await process_premium_referral(user_id, order_id, amount_rub)
         except Exception as _ref_err:
-            logging.error(f"FK referral post-processing error order={order_id}: {_ref_err}")
+            logging.error(f"FK premium referral error order={order_id}: {_ref_err}")
 
         # ── Доход партнёра (B2B) ────────────────────────────────────────────
         try:

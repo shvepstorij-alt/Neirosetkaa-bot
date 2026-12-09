@@ -24,7 +24,7 @@ class CoinTests(unittest.TestCase):
     def test_only_friend_purchases(self):
         text = scenario('как получить и потратить монетки')['reply']
         self.assertIn('только за приглашённых друзей', text)
-        self.assertIn('10% с первой покупки каждого друга', text)
+        self.assertIn('10% с первой покупки каждого друга и 5% с каждой следующей', text)
         self.assertIn('оплату подписки', text)
         self.assertIn('Других способов получить или потратить монетки нет', text)
 
