@@ -126,21 +126,66 @@ class VpnTests(unittest.TestCase):
         self.assertEqual(len(items), 6)
 
     # ── бот ──
-    def test_card_links_tracked(self):
+    def test_card_links_direct(self):
         s = run(vm.service("adguardvpn"))
         txt = vm.render_card(s, 555)
         self.assertNotIn("{link:", txt)
-        self.assertIn(f'href="https://bot.example/vpn/{s["id"]}/555/', txt)
-        self.assertIn("?l=adguardvpn_alt1", txt)
+        self.assertNotIn("bot.example", txt)          # 09.12: без адреса railway
+        self.assertIn('href="https://adguard-vpn.com?aid=138812"', txt)
+        self.assertIn('href="https://ad-guard-vpn.info?aid=138812"', txt)
+        tz = run(vm.service("trustzone"))
+        self.assertIn("subId=555", vm.render_card(tz, 555))
 
     def test_client_menu_and_card_kb(self):
         text, kb = run(vm._client_view(1))
         self.assertEqual(len(kb.inline_keyboard), 6)
-        self.assertIn("BlancVPN", text)
+        self.assertIn("<b>BlancVPN</b>\n<i>", text)
         s = run(vm.service("blancvpn"))
         ckb = vm._card_kb(s, 1)
-        self.assertTrue(ckb.inline_keyboard[0][0].url.startswith("https://bot.example/vpn/"))
+        self.assertEqual(ckb.inline_keyboard[0][0].url, "https://getblancvpn.deals/?ref=alexkk")
         self.assertEqual(ckb.inline_keyboard[1][0].callback_data, "vpn:g:blancvpn")
+        # счётчик включён: сайт через редирект, Telegram-бот всё равно прямо
+        self.assertTrue(vm._card_kb(s, 1, counted=True).inline_keyboard[0][0].url.startswith("https://bot.example/vpn/"))
+        d = run(vm.service("durevvpn"))
+        self.assertTrue(vm._card_kb(d, 1, counted=True).inline_keyboard[0][0].url.startswith("https://t.me/DureVpnBot?start="))
+
+    def test_only_referral_links(self):
+        """09.12: ни бота, ни канала, ни сайта сервиса без реф-кода (кроме Amnezia без партнёрки)."""
+        raw = open(vm._CATALOG_PATH, encoding="utf-8").read()
+        self.assertNotIn("@DureVpnBot", raw)
+        self.assertNotIn("t.me/s/", raw)
+        cat = vm.catalog()
+        for s in cat["services"]:
+            for p in s["platforms"].values():
+                g = p.get("official_guide") or ""
+                if g:
+                    self.assertTrue("aid=138812" in g or "amnezia.org" in g, g)
+                gl = p.get("guide_link")
+                if gl:
+                    self.assertIn(gl, cat["links"])
+                for t in [ph["caption"] for ph in p["photos"]] + (p.get("steps") or []):
+                    for lid in re.findall(r"\{link:([^|}]+)\|", t):
+                        self.assertIn(lid, cat["links"])
+                    self.assertNotIn("http", t)
+
+    def test_html_balanced(self):
+        import html.parser
+        class P(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__(); self.st = []
+            def handle_starttag(self, t, a):
+                assert t in ("b", "i", "u", "code", "a"), t; self.st.append(t)
+            def handle_endtag(self, t):
+                assert self.st and self.st.pop() == t, t
+        for s in run(vm.services()):
+            texts = [vm.render_card(s, 1)]
+            for p in s["platforms"].values():
+                texts += [vm.render_html(s, ph["caption"], 1) for ph in p["photos"]]
+                texts += [vm.render_html(s, t, 1) for t in (p.get("steps") or [])]
+            for t in texts:
+                pr = P(); pr.feed(t); pr.close()
+                self.assertEqual(pr.st, [], t[:80])
+            self.assertLess(len(texts[0]), 4096)
 
     def test_redirect_logs_and_substitutes_uid(self):
         s = run(vm.service("trustzone"))

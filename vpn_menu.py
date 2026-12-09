@@ -21,12 +21,14 @@
   • settings[vpn_intro] — вступление над списком (пусто = из каталога).
   • settings[vpn_shop_on] — показывать ли вывеску в мини-приложении каталога.
 
-Ссылки в тексте. В card_html стоят метки {link:ID|слова}. Бот превращает
-их в <a href="…">слова</a>. Адрес — наш WEBAPP_BASE_URL/vpn/<id>/<user>/<подпись>?l=ID:
-сервер записывает переход и перекидывает (302) на реф-ссылку. Telegram не
-сообщает боту о нажатии на ссылку в тексте, поэтому без этого редиректа
-переходы было бы не посчитать. В ссылке можно писать {uid} — подставится
-ID клиента (у Trust.Zone это subId, по нему сверяются покупки).
+Ссылки в тексте. В card_html, подписях к фото и шагах стоят метки
+{link:ID|слова}. Бот превращает их в <a href="прямая реф-ссылка">слова</a>
+(09.12.2026: раньше шли через WEBAPP_BASE_URL/vpn/…, Александру не
+понравился адрес railway в окне «Открыть ссылку?»). Кнопка «Оформить» тоже
+прямая, если в админке не включён счётчик на кнопке (settings[vpn_count_clicks]).
+Мини-приложение каталога считает переходы всегда: перед открытием ссылки
+оно сообщает серверу. В ссылке можно писать {uid} — подставится ID клиента
+(у Trust.Zone это subId, по нему сверяются покупки).
 
 События для статистики (мини-приложение админки) — таблица vpn_events:
   action = menu | card | guide | ref_click; service = slug (у menu — NULL);
@@ -60,6 +62,7 @@ from keyboards import _eib
 _KEY = "vpn_list"
 _KEY_INTRO = "vpn_intro"
 _KEY_SHOP = "vpn_shop_on"
+_KEY_COUNT = "vpn_count_clicks"
 
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vpn")
 _CATALOG_PATH = os.path.join(_DIR, "catalog.json")
@@ -305,10 +308,45 @@ def tracked_link(s: dict, uid: int, link_id: str | None = None, src: str = "bot"
     return f"{base}/vpn/{s['id']}/{uid}/{_sig(s['id'], uid)}{q}"
 
 
-def render_card(s: dict, uid: int, src: str = "bot") -> str:
+def _is_tg(url: str) -> bool:
+    return bool(re.match(r"^(https?://)?(t\.me|telegram\.me)/", url or ""))
+
+
+def direct_link(s: dict, uid: int | None, link_id: str | None = None) -> str:
+    """Прямая реф-ссылка (с ID клиента вместо {uid})."""
+    link_id = link_id if link_id in s["links"] else s["main_link"]
+    return _final_url(s["links"].get(link_id, ""), uid)
+
+
+def button_link(s: dict, uid: int, counted: bool) -> str:
+    """Адрес для кнопки «Оформить».
+
+    09.12.2026 Александр: ссылки должны быть прямые, без адреса railway.
+    Поэтому по умолчанию кнопка ведёт прямо на реф-ссылку, и переход по ней
+    бот не видит (Telegram о нажатии на ссылку не сообщает). Если в админке
+    включён «счётчик на кнопке», сайты открываются через наш редирект
+    /vpn/… — у кнопки окна «Открыть ссылку?» нет, но в браузере на миг
+    мелькает адрес бота. Ссылки на Telegram (бот Durev) всегда прямые:
+    через браузер они открываются плохо."""
+    url = s["links"].get(s["main_link"], "")
+    if counted and url and not _is_tg(url):
+        return tracked_link(s, uid)
+    return _final_url(url, uid)
+
+
+def render_html(s: dict, text: str, uid: int | None) -> str:
+    """{link:ID|слова} → <a href="прямая реф-ссылка">слова</a>."""
     def _sub(m):
-        return f'<a href="{html.escape(tracked_link(s, uid, m.group(1), src), quote=True)}">{m.group(2)}</a>'
-    return _LINK_RE.sub(_sub, s["card_html"])
+        return f'<a href="{html.escape(direct_link(s, uid, m.group(1)), quote=True)}">{m.group(2)}</a>'
+    return _LINK_RE.sub(_sub, text or "")
+
+
+def render_card(s: dict, uid: int, src: str = "bot") -> str:
+    return render_html(s, s["card_html"], uid)
+
+
+async def count_on() -> bool:
+    return (await get_setting(_KEY_COUNT, "0")) == "1"
 
 
 _DDL = """
@@ -417,6 +455,8 @@ async def webapp_payload() -> dict:
                     "title": _PLATFORM_NAMES.get(p, p),
                     "steps": d.get("steps") or [],
                     "guide": d.get("official_guide") or "",
+                    "guide_link": d.get("guide_link") if d.get("guide_link") in s["links"] else "",
+                    "guide_text": d.get("guide_text") or "",
                     "photos": [{"img": _img_url(ph.get("image")), "cap": ph.get("caption") or ""}
                                for ph in (d.get("photos") or []) if ph.get("image")],
                 }
@@ -509,6 +549,7 @@ async def api_admin_vpn_list_handler(request: web.Request) -> web.Response:
     return web.json_response({
         "ok": True, "items": items, "intro": await get_setting(_KEY_INTRO, ""),
         "intro_default": default_intro_lead(), "shop_on": await shop_on(),
+        "count_on": await count_on(),
         "catalog_updated": catalog().get("updated_at", ""),
     })
 
@@ -575,6 +616,8 @@ async def api_admin_vpn_save_handler(request: web.Request) -> web.Response:
         await set_setting(_KEY_INTRO, str(body.get("intro") or "").strip()[:600])
     if "shop_on" in body:
         await set_setting(_KEY_SHOP, "1" if body.get("shop_on") else "0")
+    if "count_on" in body:
+        await set_setting(_KEY_COUNT, "1" if body.get("count_on") else "0")
     _invalidate_shop_cache()
     return web.json_response({"ok": True})
 
@@ -617,18 +660,18 @@ async def _client_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     for s in items:
         line = f"{_emoji_of(s)} <b>{html.escape(s['name'])}</b>"
         if s["short"]:
-            line += f" — {html.escape(s['short'])}"
+            line += f"\n<i>{html.escape(s['short'])}</i>"
         parts.append(line)
-    parts.append("👇 Выберите сервис, чтобы прочитать подробности, условия и инструкцию с фото:")
+    parts.append("👇 <b>Выберите сервис:</b> внутри подробности, условия и инструкция с фото.")
     rows = [[InlineKeyboardButton(text=s["menu_button"], callback_data=f"vpn:c:{s['key']}")] for s in items]
     rows.append(_back_main_kb())
     return "\n\n".join(parts), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _card_kb(s: dict, uid: int) -> InlineKeyboardMarkup:
+def _card_kb(s: dict, uid: int, counted: bool = False) -> InlineKeyboardMarkup:
     rows = []
     if s["links"].get(s["main_link"]):
-        rows.append([InlineKeyboardButton(text=f"🔗 {s['link_text']}", url=tracked_link(s, uid))])
+        rows.append([InlineKeyboardButton(text=f"🔗 {s['link_text']}", url=button_link(s, uid, counted))])
     if s["platforms"]:
         rows.append([InlineKeyboardButton(text=s["guide_button"] or "📸 Инструкция с фото",
                                           callback_data=f"vpn:g:{s['key']}")])
@@ -668,7 +711,7 @@ async def vpn_card(cb: CallbackQuery):
     if not s or (not s["on"] and not is_admin(cb.from_user.id)):
         await cb.answer("Этого VPN сейчас нет в подборке", show_alert=True)
         return
-    await _edit_or_send(cb, render_card(s, cb.from_user.id), _card_kb(s, cb.from_user.id))
+    await _edit_or_send(cb, render_card(s, cb.from_user.id), _card_kb(s, cb.from_user.id, await count_on()))
     await cb.answer()
     await log_event(cb.from_user.id, "card", s["key"], "bot")
 
@@ -725,12 +768,14 @@ async def vpn_guide_show(cb: CallbackQuery):
         for n, ph in enumerate(photos, 1):
             path = os.path.join(_DIR, ph["image"])
             src = _file_ids.get(path) or FSInputFile(path)
-            cap = f"Шаг {n}/{len(photos)}. {ph.get('caption') or ''}" if len(photos) > 1 else (ph.get("caption") or "")
-            media.append(InputMediaPhoto(media=src, caption=cap[:1024]))
+            cap = render_html(s, ph.get("caption") or "", uid)
+            if len(photos) > 1:
+                cap = f"<b>Шаг {n}/{len(photos)}.</b> {cap}"
+            media.append(InputMediaPhoto(media=src, caption=cap[:1024], parse_mode="HTML"))
             paths.append(path)
         try:
             if len(media) == 1:
-                msgs = [await bot.send_photo(chat_id, media[0].media, caption=media[0].caption)]
+                msgs = [await bot.send_photo(chat_id, media[0].media, caption=media[0].caption, parse_mode="HTML")]
             else:
                 msgs = await bot.send_media_group(chat_id, media)
             for path, m in zip(paths, msgs):
@@ -741,16 +786,20 @@ async def vpn_guide_show(cb: CallbackQuery):
     lines = [f"📸 <b>{html.escape(title)}</b>"]
     steps = d.get("steps") or []
     if steps:
-        lines.append("\n".join(f"{i}. {html.escape(t)}" for i, t in enumerate(steps, 1)))
+        lines.append("\n".join(f"<b>{i}.</b> {render_html(s, t, uid)}" for i, t in enumerate(steps, 1)))
     if s["promo"]:
         lines.append(f"🎁 Промокод: <code>{html.escape(s['promo'])}</code>")
     if s["links"].get(s["main_link"]):
-        lines.append(f'👉 <a href="{html.escape(tracked_link(s, uid), quote=True)}">{html.escape(s["link_text"])}</a>')
-    if d.get("official_guide"):
+        lines.append(f'👉 <a href="{html.escape(direct_link(s, uid), quote=True)}">{html.escape(s["link_text"])}</a>')
+    if d.get("guide_link") in s["links"]:
+        # у Durev подробная инструкция живёт в его боте — ведём туда по реф-ссылке
+        lines.append(f'📖 <a href="{html.escape(direct_link(s, uid, d["guide_link"]), quote=True)}">'
+                     f'{html.escape(d.get("guide_text") or "Подробная инструкция")}</a>')
+    elif d.get("official_guide"):
         lines.append(f'📖 <a href="{html.escape(d["official_guide"], quote=True)}">Официальная инструкция</a>')
     rows = []
     if s["links"].get(s["main_link"]):
-        rows.append([InlineKeyboardButton(text=f"🔗 {s['link_text']}", url=tracked_link(s, uid))])
+        rows.append([InlineKeyboardButton(text=f"🔗 {s['link_text']}", url=button_link(s, uid, await count_on()))])
     rows.append([InlineKeyboardButton(text="📱 Другое устройство", callback_data=f"vpn:g:{s['key']}"),
                  InlineKeyboardButton(text=f"⬅️ {s['name']}", callback_data=f"vpn:c:{s['key']}")])
     rows.append([InlineKeyboardButton(text="🛡 Вся подборка", callback_data="menu_vpn")])
@@ -816,6 +865,9 @@ async def _adm_list_view() -> tuple[str, InlineKeyboardMarkup]:
                      f"{c.get('all', 0)} (людей {c.get('uniq', 0)}, за 7 дн. {c.get('week', 0)})")
     shop = "✅ показана" if await shop_on() else "⏸ скрыта"
     lines.append(f"\nВывеска в мини-приложении каталога: {shop}")
+    cnt = await count_on()
+    lines.append("Кнопка «Оформить» в боте: " + ("через счётчик (переходы считаются, в браузере мелькает адрес бота)"
+                                              if cnt else "прямая реф-ссылка (переходы из бота не считаются)"))
     if items:
         lines.append("✅ — видно клиентам, ⏸ — скрыт. Нажми на VPN, чтобы изменить.\n"
                      "<i>Полный текст карточки, порядок и статистика — в мини-приложении админки.</i>")
@@ -823,6 +875,7 @@ async def _adm_list_view() -> tuple[str, InlineKeyboardMarkup]:
                                   callback_data=f"adm_vpn_it:{s['id']}")] for s in items]
     rows.append([InlineKeyboardButton(text="➕ Добавить VPN", callback_data="adm_vpn_add"),
                  InlineKeyboardButton(text="🛍 Вывеска вкл/выкл", callback_data="adm_vpn_shop")])
+    rows.append([InlineKeyboardButton(text="📊 Счётчик на кнопке вкл/выкл", callback_data="adm_vpn_count")])
     rows.append([InlineKeyboardButton(text="📝 Текст подборки", callback_data="adm_vpn_intro"),
                  InlineKeyboardButton(text="👁 Как видит клиент", callback_data="adm_vpn_preview")])
     rows.append([InlineKeyboardButton(text="⬅️ Админ-панель", callback_data="adm_back")])
@@ -913,6 +966,17 @@ async def adm_vpn_shop(cb: CallbackQuery):
     await set_setting(_KEY_SHOP, "1" if on else "0")
     _invalidate_shop_cache()
     await cb.answer("Вывеска в каталоге показана" if on else "Вывеска в каталоге скрыта")
+    await _show(cb, *await _adm_list_view())
+
+
+@dp.callback_query(F.data == "adm_vpn_count")
+async def adm_vpn_count(cb: CallbackQuery):
+    if not is_admin(cb.from_user.id):
+        await cb.answer()
+        return
+    on = not await count_on()
+    await set_setting(_KEY_COUNT, "1" if on else "0")
+    await cb.answer("Кнопка идёт через счётчик" if on else "Кнопка ведёт прямо на реф-ссылку")
     await _show(cb, *await _adm_list_view())
 
 
