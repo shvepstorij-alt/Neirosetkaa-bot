@@ -24,7 +24,7 @@ from config import (
     brand_min_credits,
     ADMIN_ID, ADMIN_USERNAME, CHANNEL_ID, FREE_CREDITS, PERSONAL_USERNAME, REF_BONUS, REF_WELCOME_CREDITS,
     SHOP_CATALOG, WELCOME_BACK, WELCOME_NEW, bot, dp, is_admin,
-    strip_surrogates, tg_name, COINS_REF_PERCENT, _ref_bonus_for_count,
+    strip_surrogates, tg_name, COINS_REF_PERCENT, COINS_REF_REPEAT_PERCENT, _ref_bonus_for_count,
 )
 from db import (
     add_credits_batch, ensure_user, fk_get_order, get_coins, get_credits, get_gen_count,
@@ -550,10 +550,11 @@ async def cmd_ref(message: Message):
         f"❓ <b>Как работает:</b>\n"
         f"1\u20e3 Поделись своей ссылкой\n"
         f"2\u20e3 Друг регистрируется \u2192 он получает <b>+{REF_WELCOME_CREDITS} кредитов</b>\n"
-        f"3\u20e3 Друг делает первую покупку \u2192 ты получаешь <b>кредиты по уровню</b> и <b>{COINS_REF_PERCENT * 100:g}% монетками</b> с этой покупки\n\n"
+        f"3\u20e3 Друг делает первую покупку \u2192 ты получаешь <b>кредиты по уровню</b> и <b>{COINS_REF_PERCENT * 100:g}% монетками</b> с этой покупки\n"
+        f"4\u20e3 С каждой следующей покупки друга \u2192 ещё <b>{COINS_REF_REPEAT_PERCENT * 100:g}% монетками</b>\n\n"
         f"Размер кредитного бонуса растёт с уровнем: от {_ref_bonus_for_count(0)} до {_ref_bonus_for_count(50)} кредитов.\n"
         f"Бонусные кредиты действуют 30 дней. Монетки можно тратить на покупки в боте.\n"
-        f"Бонус за первую покупку разовый, а не с каждой оплаты друга.\n\n"
+        f"Кредиты дают только за первую покупку друга, монетки капают со всех его покупок.\n\n"
         f"\U0001f4ca <b>Статистика:</b>\n"
         f"\U0001f465 Приглашено: <b>{total_refs}</b>\n"
         f"\U0001f4b0 Купили: <b>{paid_refs}</b>\n"
