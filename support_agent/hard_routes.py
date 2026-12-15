@@ -71,7 +71,8 @@ def _business_detect(burst, context, answer):
         return False
     if not _GPT.search(burst) and _OTHER_SERVICE.search(burst):
         return False
-    if re.search(r'(?i)уже\s+(?:подключ|оформ|есть|куплен|работа)|у\s+нас\s+(?:уже\s+)?(?:есть|подключ)|подключ\w*\s+бизнес|действующ', burst):
+    if re.search(r'(?i)уже\s+(?:подключ|оформ|есть|куплен|работа)|у\s+нас\s+(?:уже\s+)?(?:есть|подключ)|подключ\w*\s+бизнес|действующ|'
+                 r'владел|главн\w+ (?:аккаунт|профил)|личн\w+ (?:аккаунт|профил)|рабоч\w+ (?:област|пространств)', burst):
         return False  # 04.12.2026 (4055): Business already in use — a question about it, not the purchase terms
     text = _faq('chatgpt_business')
     reply = str(answer.get('reply') or '')
@@ -327,10 +328,12 @@ def _human_act(answer, burst, context):
 
 
 # --- 11. calm refund request → reason and order number, the owner decides (owner 21.11.2026) ----------
-_REFUND = re.compile(r'(?i)верн\w*\s+(?:мне\s+)?(?:деньг|средств|оплат)|возврат\w*\s+(?:денег|средств|оплаты)|хочу\s+возврат|оформ\w*\s+возврат|refund')
-REFUND_ASK = ('Подскажите, пожалуйста, номер заказа и что именно не подошло — Александр посмотрит и ответит здесь '
-              'при первой возможности.')
-REFUND_TAKEN = 'Спасибо, передал Александру — он посмотрит и ответит здесь при первой возможности.'
+_REFUND = re.compile(r'(?i)верн\w*\s+(?:мне\s+)?(?:деньг|средств|оплат)|возврат\w*\s+(?:денег|средств|оплаты)|'
+                     r'(?:хочу|прошу|нужен|нуждаюсь в|сделайте|оформ\w*)\s+(?:полный\s+)?возврат|^\s*возврат[!.\s]*$|refund')
+_RETURNED = re.compile(r'(?i)вернул[аи]?\s+(?:мне\s+)?(?:деньги|средства|оплату)|возврат\s+(?:отправлен|оформлен|поступил)')
+_REFUND_HEAD = 'Передаю запрос на возврат Александру.'
+REFUND_ASK = _REFUND_HEAD + ' Подскажите, пожалуйста, номер заказа и что именно не подошло. Александр посмотрит обращение.'
+REFUND_TAKEN = _REFUND_HEAD + ' Если ещё не указывали причину, напишите её здесь.'
 
 
 _REFUND_QUESTION = re.compile(r'(?i)\bесли\b|можно\s+ли|возмож\w*\s+ли|бывает\s+ли|а\s+можно|можно\s+(?:будет\s+)?вернуть|'
@@ -339,16 +342,18 @@ _REFUND_QUESTION = re.compile(r'(?i)\bесли\b|можно\s+ли|возмож\
 
 def _refund_detect(burst, context, answer):
     # A question about the refund policy or timing is not a refund request: it keeps its FAQ answer.
-    return bool(_REFUND.search(burst)) and not _REFUND_QUESTION.search(burst)
+    return bool(_REFUND.search(burst) or _RETURNED.search(burst)) and not _REFUND_QUESTION.search(burst)
 
 
 def _refund_act(answer, burst, context):
     evidence = dict(answer.get('evidence') or {})
     evidence.update(owner_alert=True, owner_text_used=True, refund_hold=False, conflict_hold=False, hard_route_auto=True)
-    history = ' '.join(str(m.get('text') or '') for m in (context or {}).get('history') or () if isinstance(m, dict))
-    has_order = bool(re.search(r'#?\b\d{4,}\b', burst + ' ' + history))
-    # 04.12.2026 (2943, 3413): the order is known from the chat — Alexander just does the refund, no «что не подошло».
+    known = ((context.get('dialog_state') or {}).get('collected') or {})
+    history = ' '.join(str(m.get('text') or '') for m in context.get('history', []) if m.get('role') == 'client')
+    has_order = known.get('order_number') or any(_order_refs(burst + ' ' + history))
     reply = REFUND_TAKEN if has_order else REFUND_ASK
+    if _RETURNED.search(burst):
+        reply = 'Передаю сообщение Александру. Он проверит поступление денег по возврату.'
     return dict(answer, reply=reply, handoff=False, evidence=evidence)
 
 
@@ -468,6 +473,17 @@ def _paid_service_step(burst, context):
     except Exception:
         return ''
     rows = _asked_rows(burst, context)
+    if not rows and re.search(r'(?i)\b(?:pro|про)\s*(?:5|20|50|100|200)\s*[xх×]?\b', burst) and not _OTHER_SERVICE.search(burst):
+        rows = _asked_rows('ChatGPT ' + burst, context)
+    if re.search(r'(?i)кредит|токены\b', burst) and _GPT.search(burst):
+        return _after(load_guide(), 'chatgpt_credits', '', None, 'ChatGPT')
+    if not rows:
+        # Some products have no live price row. Only the fulfilment mode is
+        # known in that case. Do not infer a price or a payment from the name.
+        links = load_guide()['modes']['link_pay']['services']
+        names = [name for name in links if re.search(r'(?i)\b' + re.escape(name) + r'\b', burst)]
+        if len(names) == 1:
+            return _after(load_guide(), 'link_pay', '', None, names[0])
     if len({str(r.get('service_id') or '') for r in rows}) != 1:
         return ''
     row = rows[0]
@@ -661,6 +677,20 @@ def _yearly_act(answer, burst, context):
         names = [state] if state else []
         service_rows = [r for r in (context or {}).get('tariffs') or () if isinstance(r, dict) and str(r.get('service') or '') == state]
     if not names:
+        for message in reversed(context.get('history', [])[-6:]):
+            rows = _asked_rows(message.get('text') or '', context)
+            if rows:
+                options = {r['service'] for r in rows}
+                if len(options) == 1:
+                    names, service_rows = list(options), rows
+                break
+    if names and re.search(r'(?i)акци|скидк|предложени|stripe', burst):
+        from .payment_guide import kind_for
+        if service_rows and all(kind_for(r.get('service_id'), r.get('plan')) == 'link_pay' for r in service_rows):
+            evidence['owner_alert'] = True
+            return dict(answer, reply='Пришлите ссылку на оплату годового предложения с сайта сервиса. '
+                        'Не оплачивайте его самостоятельно. Александр проверит условия акции.', handoff=False, evidence=evidence)
+    if not names:
         text = ('Подписки оформляются на месяц, автосписаний нет 🙂 Годовые тарифы есть не на все сервисы — '
                 'подскажите, какой сервис нужен, проверю по каталогу.')
     else:
@@ -675,6 +705,8 @@ def _yearly_act(answer, burst, context):
             text = ('Годового тарифа на ' + ', '.join(names) + ' в каталоге сейчас нет — подписка оформляется на месяц. '
                     'Автосписаний нет, а продлить можно в боте в любой момент, когда текущий срок закончится 🙂')
     rest = str(answer.get('reply') or '').strip()
+    if names and re.search(r'(?i)какой сервис|какую подписку|какая нейросеть', rest):
+        rest = ''
     rest = '\n'.join(l for l in rest.split('\n') if not _YEARLY.search(l) and not re.search(r'(?i)на\s+месяц|только\s+на\s+1', l)).strip()
     from .playbook import dedupe
     return dict(answer, reply=dedupe(text + ('\n\n' + rest if rest else '')), handoff=False, evidence=evidence)

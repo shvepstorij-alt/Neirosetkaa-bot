@@ -10,7 +10,7 @@ UNCLEAR = 'Не расслышал голосовое, напишите, пож�
 VERIFY = ('Гарантии прохождения верификации Claude нет. Если аккаунт заблокировали сразу после успешной '
           'верификации, возвращаем плату за верификацию. Решение и сумму подтверждает Александр. '
           'За оформленную подписку возврата нет.')
-ORDER = re.compile(r'(?i)актив|заказ|оплатил|оплачен|плат[её]ж|чек|списал|кнопк|оформлен|сколько ждать|когда будет|не пришл|не работает|статус')
+ORDER = re.compile(r'(?i)актив|заказ|[#№]\s*\d{3,}|оплатил|оплачен|плат[её]ж|чек|списал|кнопк|оформлен|сколько ждать|когда будет|не пришл|не работает|статус')
 TROUBLE = re.compile(r'(?i)оплатил|оплачен|купил|бонус|с курса|не (?:работ|откры|приш|могу|получ|актив|появ|отображ)|ошиб|жалоб|возврат|проблем|слетел|списал|бан\b|заблок|заказ\s*[№#\d]')
 PRICE = re.compile(r'(?i)номинал\w*|скока стоит|цен[ауые]|поч[её]м\b|стоимост|сколько (?:за|стоит|будет|выйдет|руб)|прайс|тариф\w* (?:выбрать|лучше|подойд)|како\w+ (?:есть )?(?:тариф|план)|сравни|подбер|варианты|разниц\w* между|цены|по деньгам|price|how much')
 UNKNOWN = re.compile(r'(?i)\bwow\b|world of warcraft|battle[. ]?net|батл[. ]?нет|нет в каталоге|вне каталога|нестандартн\w+ (?:сервис|заказ)')
@@ -100,7 +100,8 @@ def direct(context):
         if re.search(r'(?i)оплатил|оплачен|плат[её]ж.{0,30}внес', text):
             return fixed('Александр проверит оплаченный заказ Grok. Если ещё не отправляли почту аккаунта, укажите её здесь.',
                          'Проверить ранее оплаченный Grok.', owner_alert=True)
-    if re.search(r'(?i)бонус|курс(?!ор)|обучени', text+' '+history) and CLAUDE.search(text+' '+history) and BLOCKED.search(text):
+    from .course_sheets import bonus_requested
+    if bonus_requested(context) and CLAUDE.search(text+' '+history) and BLOCKED.search(text):
         return fixed('Если бонусную подписку Claude уже пробовали оформить и аккаунт заблокировали '
                      'или верификация не прошла, замены и возврата нет.', 'Бонус с курса')
     if CLAUDE.search(text+' '+history) and re.search(r'(?i)верифик', text+' '+history) and (
@@ -109,6 +110,10 @@ def direct(context):
     if re.search(r'(?i)возврат|верн\w*.{0,20}(?:деньг|оплат)|вернуть', text) and re.search(
             r'(?i)активир|после оформ|уже оформ|ссылк.{0,25}верифик|начал.{0,20}верифик|условия возврата', text):
         return fixed(usable_answer('refund_terms'), 'Условия возврата')
+    from .followup import priority, account_question
+    choice = priority(context) or account_question(context)
+    if choice:
+        return choice
     if UNKNOWN.search(text) or (re.search(r'(?i)купить|оплатить|оформить|цена|сколько стоит',text) and
             re.search(r'(?i)\b[a-z]{4,}\b',text) and _outside_catalog(text, context)):
         return fixed(usable_answer('off_catalog'), 'Запрос вне каталога', owner_alert=True)
@@ -149,44 +154,88 @@ def direct(context):
         return fixed(NAVSEX, 'Скидка по просьбе клиента')
 
 
+_PICTURE = r'\b(?:скрин\w*|фото\w*|изображени\w*|сним(?:ок|к\w*)|картинк\w*)'
+_DENIED = re.compile(
+    rf'(?i)(?<!на )(?<!по ){_PICTURE}(?:\s+(?:у меня|здесь|в чате|пока|мне|так и|сейчас|всё ещё))*\s+'
+    r'не (?:вижу|отобража\w*|видно|прикреп\w*|приш\w*|получи\w*|загруз\w*|открыв\w*)|'
+    rf'не (?:вижу|видно|получил\w*|отобража\w*|загрузил\w*)(?:\s+(?:ваш\w*|здесь|сам\w*|пока|в чате|прикрепл[её]нн\w*))*\s+{_PICTURE}')
+_RESEND = re.compile(rf'(?i)(?:пришлите|отправьте|продублируйте|скиньте|вышлите|пришл[её]те|можете прислать).{{0,42}}{_PICTURE}|'
+                     rf'{_PICTURE}.{{0,24}}(?:пришлите|отправьте|продублируйте|скиньте|вышлите|прислать)')
+
+
+def _screen_text(reply):
+    """Remove a denial or duplicate request locally, keeping observations and new steps."""
+    from .repeat_guard import sentences
+    kept = []
+    for part in sentences(reply):
+        denial = _DENIED.search(part)
+        if denial and not re.search(r'(?i)\b(?:на|по|в)\s+(?:\w+\s+){0,2}$', part[:denial.start()]):
+            continue
+        if _RESEND.search(part) and not re.search(r'(?i)\bесли\b|друг(?:ой|ого)|нов(?:ый|ого) (?:скрин|сним)|не (?:нужно|надо)', part):
+            before = re.split(r'(?i)[,;:—]\s*(?:пожалуйста,?\s*)?(?=пришлите|отправьте|скиньте)', part)[0]
+            if before != part and re.search(r'(?i)на (?:скрин|сним|фото)|вижу|откройте|проверьте', before):
+                kept.append(before.rstrip() + '.')
+            continue
+        kept.append(part)
+    return ''.join(kept).strip()
+
+
 def clean(answer, context):
     """One final pass over all fragments, including rescued and direct replies."""
     if not answer:
         return answer
     from .playbook import dedupe
+    from .repeat_guard import repair_lists, sentences, without_repeated_steps
+    from .followup import order_for_turn, manual_step, problem, priority, account_question, continuation, focus_reply
     ev = answer.get('evidence') or {}
     burst = context.get('burst', '')
     reply = answer.get('reply', '')
-    if not ev.get('verified_payment') and (context.get('has_screenshot') or context.get('images') or context.get('previous_screens')):
-        picture = r'(?:скрин\w*|фото\w*|изображени\w*|сним\w*|картинк\w*)'
-        denial = r'не (?:вижу|отобража\w*|видно|прикреп\w*|приш\w*|получи\w*|загруз\w*|открыв\w*)'
-        if re.search(rf'(?i)(?<!на ){picture}(?:\s+(?:у меня|здесь|в чате|пока|мне|так и|сейчас|всё ещё))*\s+{denial}|{denial}.{{0,35}}{picture}|'
-                     rf'(?:пришлите|отправьте|продублируйте|скиньте).{{0,35}}{picture}|'
-                     rf'{picture}.{{0,30}}(?:заново|повторно|ещ[её] раз)',
-                     # «Если не поможет — пришлите скрин настроек» is a next step, not a denial.
-                     ' '.join(part for part in re.split(r'(?<=[.!?\n])\s*', reply) if not re.search(r'(?i)\bесли\b', part))):
-            return fixed('Снимок получил. Александр посмотрит его и подскажет, как действовать дальше.',
-                         'Проверить уже полученное фото.', owner_alert=True)
+    screen = context.get('has_screenshot') or context.get('images') or context.get('previous_screens')
     state = context.get('dialog_state') or {}
     known = state.get('collected') or {}
     history = '\n'.join(str(m.get('text') or '') for m in context.get('history', []) if m.get('role') in ('client','owner','assistant'))
     current = history + '\n' + burst
     has_order = (known.get('order_number') or ev.get('order_number') or
-                 re.search(r'(?i)(?:#|№|заказ\w*\s*[:№#]?|freekassa\s*:?)\s*\d{3,}', current+'\n'+reply))
+                 re.search(r'(?i)(?:#|№|заказ\w*\s*[:№#]?|freekassa\s*:?)\s*\d{3,}', current))
     has_email = (any(v for k,v in known.items() if 'email' in k or 'mail' in k) or
                  re.search(r'(?i)\[email скрыт\]|[\w.+-]+@[\w.-]+\.\w+',current))
     if context.get('outage') and not ev.get('wait_owner') and (ORDER.search(burst) or re.search(r'(?i)активац|промокод|NAVSEX|2\s*[-–—]\s*5 мин', reply)):
         return fixed(OUTAGE, 'Сбой активации', owner_alert=bool(ev.get('owner_alert')))
-    orders = (context.get('client_orders') or {}).get('orders') or []
+    order = order_for_turn(context)
+    if not answer.get('handoff') and not any(ev.get(key) for key in (
+            'fixed_reply', 'order_action', 'verified_payment', 'owner_step_ack', 'paid_notice', 'urgent', 'course_sheet')):
+        choice = priority(context) or account_question(context)
+        if not choice and screen and re.search(r'(?i)крупн|больш\w+ сумм', burst):
+            choice = direct(context)
+        choice = choice or manual_step(context, order) or problem(context, order, reply) or continuation(context, reply)
+        if choice:
+            answer, ev, reply = choice, choice['evidence'], choice['reply']
+        else:
+            reply = focus_reply(burst, reply)
+    if screen and not ev.get('verified_payment'):
+        stripped = _screen_text(reply)
+        if stripped != reply.strip() and not re.sub(r'(?i)\b(?:здравствуйте|спасибо|понял|извините|пожалуйста|снимок получил)\b|\W|\d', '', stripped):
+            return fixed('Снимок получил. Александр посмотрит его и подскажет, как действовать дальше.',
+                         'Проверить уже полученное фото.', owner_alert=True)
+        reply = stripped
     if not ev.get('order_action'):
         # A model guess or a forwarded notice is not an order status.
-        numbers = set(re.findall(r'[#№]\s*(\d+)', reply+' '+burst))
-        owned = [o for o in orders if not numbers or str(o.get('order') or '').lstrip('#') in numbers]
-        state_code = owned[0].get('state_code') if len(owned)==1 and owned[0].get('paid') else ''
-        claims = re.search(r'(?i)активаци[яю] (?:по нему |уже |сейчас )*(?:начал|запущ|ид[её]т|в процессе)|заказ (?:уже )?в (?:работе|обработке)',reply)
+        owned = order_for_turn(context, reply)
+        state_code = owned.get('state_code') if owned.get('paid') else ''
+        claims = re.search(r'(?i)(?:активаци[яю]|заказ|проверка)\s*(?:[#№]\s*\d+)?\s+(?:по нему |уже |сейчас |находится )*'
+                           r'(?:начал|запущ|ид[её]т|в процессе|в работе|в обработке)', reply)
         if claims and (ev.get('activation_status') or state_code) != 'in_progress':
             return fixed('Александр проверит статус заказа и ответит здесь.', 'Проверить статус заказа', owner_alert=True)
-        if not ev.get('verified_payment') and not state_code and re.search(r'(?i)вижу оплату|оплату вижу|заказ\s*(?:[#№]\d+)?\s*(?:уже )?оплачен|оплата (?:уже )?(?:прошла|подтверждена)',reply):
+        if not ev.get('fixed_reply') and (
+                re.search(r'(?i)(?:запрос|код|уведомление|push|пуш)(?: на подтверждение)?(?: 2fa)? (?:уже )?(?:отправлен|обновл[её]н|выслан|создан)', reply)
+                or re.search(r'(?i)(?:проверка|активация).{0,40}(?:началась|запущена).{0,30}назад', reply)
+                or state_code != 'manual_pending' and re.search(r'(?i)в ручном оформлении|оформление сейчас выполняет', reply)
+                or state_code == 'manual_pending' and re.search(r'(?i)(?:проверка|активация|оформление).{0,65}минут', reply)
+                or state_code != 'code_consumed' and re.search(r'(?i)(?<!если )подписка (?:уже )?активирована\b', reply)):
+            return fixed('Передаю вопрос Александру. Он проверит, как продолжить.', 'Проверить этап оформления.', owner_alert=True)
+        if not ev.get('verified_payment') and not state_code and re.search(
+                r'(?i)(?<!не )вижу (?:вашу )?оплату|оплату вижу|заказ\s*(?:[#№]\s*\d+)?\s*(?:уже )?оплачен|'
+                r'(?<!если )\b(?:оплата|плат[её]ж) (?:уже )?(?:прош[её]л|прошла|подтвержд[её]н[ао]?|получен[ао]?|принят[ао]?)\b', reply):
             return fixed('Александр сверит оплату и ответит здесь.', 'Проверить оплату заказа', owner_alert=True)
     if not _promo(burst) or context.get('outage'):
         reply = re.sub(r'(?im)[^.!?\n]*(?:\bNAVSEX\b|\bCHATIK10\b|промокод\w*\s*[:—-]?\s*(?-i:[A-Z0-9]{4,}))[^.!?\n]*[.!?]?', '', reply)
@@ -211,13 +260,18 @@ def clean(answer, context):
         and not re.search(r'(?i)не\s+оплачен|оплат\w*\s+(?:не|пока не|ещё не|еще не)\s+(?:вижу|видно|прошла|поступила|подтвержд)|не\s+вижу\s+оплат', reply)
     stop = bool(re.search(r'(?i)(?:повтор|заново|ещ[её] раз)[^.\n]{0,35}не (?:нужно|надо)|не (?:нужно|надо) повтор', reply))
     lines = []
-    for line in re.split(r'((?<=[.!?])\s+|\n+)',reply):
+    from .course_sheets import bonus_requested
+    course = bonus_requested(context) or ev.get('course_sheet') or ev.get('course_start')
+    for line in sentences(reply):
+        if not course and re.search(r'(?i)бонусн\w+ (?:подписк|месяц)|бонус\w* (?:с |от |по )?курс|курс\w*.{0,45}бонус|'
+                                    r'почт\w*.{0,45}(?:на курсе|обучени)|провер\w*.{0,30}бонус', line):
+            continue
         if stop and re.search(r'(?i)(?:нажм|нажа|кнопк).{0,45}активир', line):
             continue
         if paid and re.search(r'(?i)'+ASK+r'.{0,60}чек', line):
             continue
         if has_order and re.search(r'(?i)'+ASK+r'.{0,65}(?:номер\s+(?:заказ|платеж|free)|№ заказа)', line):
-            line = re.sub(r'(?i)(?:и\s+)?номер\s+(?:заказа|платежа|freekassa)(?: из бота)?(?:\s+и\s+|,\s*)?', '', line)
+            line = re.sub(r'(?i)(?:\bи\s+)?номер\s+(?:заказа|платежа|freekassa)(?: из бота)?(?:\s*\([#№]\d+\))?(?:\s+(?:и|или)\s+|,\s*)?', '', line)
             if not re.search(r'(?i)скрин|причин|что именно|тариф|почт|чек|парол', line):
                 continue
         if has_email and re.search(r'(?i)'+ASK+r'.{0,60}(?:почт[уы]|e-?mail)', line):
@@ -226,6 +280,8 @@ def clean(answer, context):
                 continue
         lines.append(line)
     reply = ''.join(lines)
+    if not ev.get('wait_owner') and not ev.get('private_ack') and not answer.get('handoff'):
+        reply = without_repeated_steps(reply, context.get('history') or [])
     reply = re.sub(r'(?i)в переданном мне списке', 'в каталоге', reply)
     reply = re.sub(r'(?i)«?каталог»?\s*→\s*сервис\s*→\s*тариф','выберите нужную подписку в каталоге',reply)
     reply = re.sub(r'(?i)(?<![@/\w])[a-z][a-z0-9]*_[a-z0-9_]*\d[a-z0-9_]*\b', '', reply)
@@ -233,6 +289,7 @@ def clean(answer, context):
     for p in re.split(r'\n\s*\n', dedupe(reply)):
         if p.strip():
             paragraphs.setdefault(' '.join(p.casefold().split()).strip('.! '), p.strip())
-    if not paragraphs:
+    result = repair_lists('\n\n'.join(paragraphs.values()))
+    if not result:
         return fixed('Передам Александру, он проверит и ответит здесь.', 'Проверить вопрос клиента.', owner_alert=True)
-    return dict(answer, reply='\n\n'.join(paragraphs.values()))
+    return dict(answer, reply=result)

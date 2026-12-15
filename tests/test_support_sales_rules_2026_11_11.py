@@ -1353,7 +1353,11 @@ class OwnerButtons12hTests(unittest.TestCase):
 class Owner20NovTests(unittest.TestCase):
     def test_never_send_client_to_write_to_this_chat(self):
         from support_agent.playbook import tidy
-        out = tidy({'reply': 'Напишите ему, пожалуйста, в @Neirosetkaalex, как вам и подсказали.'}, {})
+        draft = {'reply': 'Напишите ему, пожалуйста, в @Neirosetkaalex, как вам и подсказали.'}
+        ordinary = tidy(draft, {'burst': 'Хочу оформить подписку'})
+        self.assertNotIn('@Neirosetkaalex', ordinary['reply'])
+        self.assertNotIn('курс', ordinary['reply'])
+        out = tidy(draft, {'burst': 'Меня направили за бонусной подпиской с курса'})
         self.assertNotIn('@Neirosetkaalex', out['reply'])
         self.assertIn('почту, с которой вы зарегистрированы на курсе', out['reply'])  # owner 21.11.2026
 

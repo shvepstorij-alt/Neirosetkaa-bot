@@ -147,7 +147,11 @@ def tidy(answer, context):
     if re.search(r'(?i)(?:напиш|обрат)\w*[^.\n]{0,80}@?neirosetkaalex', reply):
         # Owner 20.11.2026: this chat IS @Neirosetkaalex — never send the client to write here.
         from .turn_understanding import _faq_answer
-        reply = _faq_answer('course_bonus_start') or reply
+        from .course_sheets import bonus_requested
+        if bonus_requested(context or {}):
+            reply = _faq_answer('course_bonus_start') or reply
+        else:
+            reply = re.sub(r'(?i)(?:напиш|обрат)\w*[^.\n]{0,80}@?neirosetkaalex', 'напишите здесь', reply)
     reply = owner_actions(reply)
     reply = not_alexander(reply)
     burst = str((context or {}).get('burst') or '')

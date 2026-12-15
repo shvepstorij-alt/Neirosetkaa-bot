@@ -1860,11 +1860,11 @@ class Service:
         context['images']=len(images or [])
         context['previous_screens']=job.get('_screen_text',[])
         context['has_screenshot']=bool(images or job.get('_previous_photo'))
-        if not context['has_screenshot']:
-            choice=direct(context)
-            if choice:
-                await self.maybe_owner_alert(job,choice)
-                return choice
+        from .followup import priority
+        choice=None if context['has_screenshot'] else direct(context)
+        if choice:
+            await self.maybe_owner_alert(job,choice)
+            return choice
         if hidden_note:
             context['burst']=(str(context.get('burst') or '')+'\n'+hidden_note).strip()
         from .learning import active as active_lessons
@@ -1911,6 +1911,11 @@ class Service:
             checked=await check_photo(self,job,batch,understanding,context)
             if checked:
                 return checked
+        if context['has_screenshot']:
+            choice=priority(context)
+            if choice:
+                await self.maybe_owner_alert(job,choice)
+                return choice
         if understanding.get('owner_topic')=='off_catalog' and not _paid.parse(context['burst']):
             from .faq import usable_answer
             choice=fixed(usable_answer('off_catalog'),'Сервис вне каталога',owner_alert=True)
@@ -2117,6 +2122,9 @@ class Service:
             self.store.put(key,str(now))
         except Exception:
             logging.warning('Owner alert was not delivered')
+            if evidence.get('reminder'):
+                answer['reply']='Извините за ожидание. Отправить напоминание Александру пока не удалось.'
+                answer['handoff']=True
 
     async def maybe_followup_alert(self, job, answer):
         """The client got the owner's rule plus «остальное уточнит Александр».
@@ -3065,7 +3073,7 @@ class Service:
                         # Owner 25.11.2026: no repeats inside the reply or of what the assistant already said here.
                         from .repeat_guard import dedupe
                         earlier=[row['text'] for row in self.store.db.execute(
-                            "SELECT text FROM messages WHERE chat=? AND role='assistant' ORDER BY at DESC, mid DESC LIMIT 4",
+                            "SELECT text FROM messages WHERE chat=? AND role='assistant' ORDER BY at DESC, mid DESC LIMIT 3",
                             (job['chat'],)).fetchall()]
                         ev=answer.get('evidence') or {}
                         if ev.get('course_sheet') or ev.get('owner_approved_wording') or ev.get('hard_route_auto'):

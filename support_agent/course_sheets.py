@@ -208,11 +208,15 @@ def course_email_turn(burst, history):
     """The current message carries an e-mail and the chat is about the course bonus (recent turns)."""
     if not EMAIL.search(str(burst or '')) and '[email скрыт]' not in str(burst or ''):
         return False
+    if ordinary_purchase(burst):
+        return False
     if _COURSE.search(str(burst or '')) or _START_COURSE.search(str(burst or '')):
         return True
-    for message in list(history or [])[-8:]:
+    for message in reversed(list(history or [])[-8:]):
         text = str((message or {}).get('text') or '')
         role = (message or {}).get('role')
+        if role == 'client' and ordinary_purchase(text):
+            return False
         if role in ('assistant', 'owner') and _ASKED.search(text):
             return True
         if role == 'client' and (_COURSE.search(text) or _START_COURSE.search(text)):
@@ -235,12 +239,33 @@ _START_NOT = re.compile(r'(?i)не\s+(?:с|из|по)\s+(?:курса|обуче
 _CHECKED = re.compile(r'(?i)Проверил[ :—-]|Эту почту не нашёл|бонусная подписка на месяц положена')
 
 
+def ordinary_purchase(text):
+    return bool(re.search(r'(?i)\b(?:купить|покупк\w*|купил\w*|опла[тч]\w*|платить|заплат\w*|стоимость|цен[аыу])\b|сколько стоит', text)
+                and not re.search(r'(?i)бонус|положен|бесплатн|подарочн|в рамках обучения|по программе курса', text))
+
+
+def bonus_requested(context):
+    """An earlier suggestion by the assistant cannot establish a client's goal."""
+    text = context.get('burst') or ''
+    if ordinary_purchase(text):
+        return False
+    if context.get('course_bonus'):
+        return True
+    clients = [m.get('text') or '' for m in context.get('history', []) if m.get('role') == 'client']
+    for message in [text, *reversed(clients[-6:])]:
+        if ordinary_purchase(message):
+            return False
+        if not _START_NOT.search(message) and (_COURSE.search(message) or _START_COURSE.search(message)):
+            return True
+    return False
+
+
 def course_start_turn(burst, history):
     """First message about the course bonus without an e-mail: 'new' | 'repeat' | ''."""
     text = str(burst or '')
     if EMAIL.search(text) or '[email скрыт]' in text:
         return ''
-    if _START_NOT.search(text) or not _START_COURSE.search(text) or not _START_WANT.search(text):
+    if ordinary_purchase(text) or _START_NOT.search(text) or not _START_COURSE.search(text) or not _START_WANT.search(text):
         return ''
     asked = False
     for message in list(history or [])[-10:]:
