@@ -176,7 +176,9 @@ def clean(answer, context):
             reply = cards.sub(lambda match: match[0] if match.start() == first else match[1], reply)
         else:
             reply = '\n'.join(line for line in reply.splitlines() if not re.search(
-                r'(?i)\d\s*(?:₽|руб)|есть такие варианты|какой тариф (?:выбираете|оформить)|цены из каталога', line))
+                r'(?i)\d\s*(?:₽|руб)|есть такие варианты|какой тариф выбираете|цены из каталога', line))
+            if TROUBLE.search(burst):
+                reply = re.sub(r'(?im)^.*какой тариф оформить.*$', '', reply)
     paid = bool(re.search(r'(?i)вижу оплат|уч[её]л оплат|оплат[ау] (?:вижу|подтвержд|прошла)|заказ[^.\n]{0,32}оплачен', reply))
     stop = bool(re.search(r'(?i)(?:повтор|заново|ещ[её] раз)[^.\n]{0,35}не (?:нужно|надо)|не (?:нужно|надо) повтор', reply))
     lines = []
