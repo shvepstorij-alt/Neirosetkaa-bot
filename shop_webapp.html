@@ -522,7 +522,14 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.5}
 .grid .empty{grid-column:1/-1}
 .empty .art{width:200px;height:211px;margin-bottom:14px}
 .empty h2{color:var(--ink);margin-bottom:18px}
-#vpnTile{margin-top:16px}
+#vpnTile{margin-top:14px}
+#vpnTile .vpn-tile{position:relative;overflow:hidden;margin:0;min-height:76px;padding:14px 16px;color:var(--text);background:linear-gradient(120deg,color-mix(in srgb,var(--cta) 16%,var(--card)),var(--card) 70%)}
+#vpnTile .vt-ic{width:44px;height:44px;flex:0 0 44px;border-radius:14px;display:grid;place-items:center;background:var(--cta);color:#fff;font-size:0}
+#vpnTile .vt-tx{flex:1;min-width:0;padding-right:58px}
+#vpnTile .vt-t{color:var(--text)}
+#vpnTile .vt-s{color:var(--sub);opacity:1;line-height:1.3}
+#vpnTile .vt-fig{position:absolute;right:30px;bottom:-6px;width:70px;height:84px;background-size:contain;background-repeat:no-repeat;background-position:bottom center;pointer-events:none}
+#vpnTile .vt-ch{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--cta);opacity:1}
 :is(.product-info,.plan,.gm,.bal,.block,.as-region,.vpn-tile,.vpn-item,.vpn-card,.vpn-step,.pm-card){background:var(--card);box-shadow:var(--shadow);border:0;border-radius:var(--radius)}
 .product-info,.plan,.block{padding:16px}
 .product-info,.bal,.referral{background:linear-gradient(145deg,var(--soft),var(--card) 85%);margin-bottom:14px}
@@ -711,13 +718,13 @@ function bannerFigure(b){
     <div class="hero" id="shop-hero"></div>
     <div class="banners" id="banners" style="display:none"></div>
     <div id="banner-dots"></div>
+    <div id="vpnTile"></div>
     <div class="tools">
       <label class="find"><span data-glyph="search"></span><input type="search" id="catalog-query" placeholder="Поиск сервисов и тарифов" aria-label="Поиск сервисов и тарифов" oninput="renderGrid()"></label>
       <button class="circle" data-glyph="tune" id="filter-btn" aria-label="Фильтр по цене" onclick="priceFilter()"></button>
     </div>
     <div class="chips" id="chips"></div>
     <div class="grid" id="grid"></div>
-    <div id="vpnTile"></div>
   </div>
 </div>
 
@@ -966,8 +973,9 @@ function _vpnEv(ev,svc,plat){ try{ fetch('/api/vpn/ev',{method:'POST',headers:{'
 function renderVpnTile(){
   var el=document.getElementById('vpnTile'); if(!el) return;
   var V=_vpn(); if(!V.on||!(V.items||[]).length){ el.innerHTML=''; return; }
-  el.innerHTML='<div class="vpn-tile" onclick="openVpn()"><span class="vt-ic">🛡</span><div><div class="vt-t">VPN-подборка</div>'
-    +'<div class="vt-s">'+(V.items.length)+' проверенных VPN для нейросетей: условия и инструкции с фото</div></div><span class="vt-ch">›</span></div>';
+  el.innerHTML='<div class="vpn-tile" role="button" tabindex="0" onclick="openVpn()"><span class="vt-ic">'+studioIcon('shield',22)+'</span><div class="vt-tx"><div class="vt-t">VPN-подборка</div>'
+    +'<div class="vt-s">'+(V.items.length)+' проверенных VPN для нейросетей: условия и инструкции с фото</div></div>'
+    +'<i class="vt-fig art model-vpn" aria-hidden="true"></i><span class="vt-ch">'+studioIcon('right',18)+'</span></div>';
 }
 function _vpnShow(html){
   ['home','cabinet','card','gen'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('active');});

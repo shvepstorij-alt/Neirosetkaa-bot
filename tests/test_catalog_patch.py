@@ -82,6 +82,19 @@ class ApplyTest(unittest.TestCase):
             self.assertIsNone(asyncio.run(cp.apply_catalog_patch(conn, cat, path)))
 
 
+class ResolveTest(unittest.TestCase):
+    def test_live_key_found_by_name(self):
+        cat = {"svc_77": {"name": "Perplexity Pro", "desc": "a", "plans": []},
+               "x": {"name": "Other", "desc": "b", "plans": []}}
+        self.assertEqual(cp.resolve_keys(cat, "perplexity"), ["svc_77"])
+        apply, _ = cp.plan_patch(cat, [{"key": "perplexity", "plan": None, "old": "a", "new": "c"}])
+        self.assertEqual(apply[0][0]["key"], "svc_77")
+
+    def test_direct_key_wins(self):
+        cat = {"perplexity": {"name": "P", "desc": "a"}, "svc": {"name": "Perplexity Pro", "desc": "a"}}
+        self.assertEqual(cp.resolve_keys(cat, "perplexity"), ["perplexity"])
+
+
 class RealPatchFileTest(unittest.TestCase):
     def test_patch_files_are_valid(self):
         import glob

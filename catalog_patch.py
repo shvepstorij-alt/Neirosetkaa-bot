@@ -31,15 +31,38 @@ def load_patch(path):
     return str(data["version"]), list(data["items"])
 
 
+def _aliases(snapshot_key):
+    """Имена сервиса из справочника описаний (ключ + aliases)."""
+    try:
+        from catalog_descriptions import _DATA
+        row = _DATA["services"].get(snapshot_key) or {}
+        return {_ident(snapshot_key), *(_ident(a) for a in row.get("aliases", []))} - {""}
+    except Exception:
+        return {_ident(snapshot_key)} - {""}
+
+
+def resolve_keys(catalog, snapshot_key):
+    """Ключи живого каталога для сервиса из справочника: по ключу, имени и псевдонимам
+    (в боте ключи бывают другими, чем в справочнике — так же сопоставляет describe())."""
+    if snapshot_key in catalog:
+        return [snapshot_key]
+    names = _aliases(snapshot_key)
+    return [k for k, svc in catalog.items() if {_ident(k), _ident(svc.get("name"))} & names]
+
+
 def plan_patch(catalog, items):
     """Без БД: что применится, что пропустим и почему. Возвращает (apply, skipped)."""
     apply, skipped = [], []
+    expanded = []
     for it in items:
-        key, plan_name = it.get("key"), it.get("plan")
-        svc = catalog.get(key)
-        if not svc:
+        keys = resolve_keys(catalog, it.get("key"))
+        if not keys:
             skipped.append((it, "сервиса нет в каталоге"))
             continue
+        expanded += [dict(it, key=k) for k in keys]
+    for it in expanded:
+        key, plan_name = it.get("key"), it.get("plan")
+        svc = catalog[key]
         if not _norm(it.get("new")):
             skipped.append((it, "пустой новый текст"))
             continue
