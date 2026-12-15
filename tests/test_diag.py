@@ -1,7 +1,6 @@
 """Owner 23.11.2026: /diag shows why a client got no automatic reply."""
 import asyncio
 import logging
-import tempfile
 import time
 import unittest
 
@@ -14,8 +13,7 @@ from support_agent import diag
 class DiagTests(unittest.TestCase):
     def setUp(self):
         logging.disable(logging.CRITICAL)
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'draft')
         self.service = Service(self.store, ss._Telegram({}), ss.StressModel(), ss._Shop(ss.shop_catalog_from_config()),
                                owner=1, allowed={1, 50}, daily_limit=50, auto_for_all=True)
@@ -23,7 +21,6 @@ class DiagTests(unittest.TestCase):
     def tearDown(self):
         logging.disable(logging.NOTSET)
         self.store.db.close()
-        self.file.close()
 
     def test_report_names_the_problems(self):
         self.store.connection('c1', True, False)

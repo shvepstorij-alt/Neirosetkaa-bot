@@ -1,0 +1,3 @@
+-r requirements.txt
+tzdata
+PyMuPDF>=1.24

@@ -1,6 +1,5 @@
 """A payment problem asks for the order facts. It does not announce an operation result."""
 import asyncio
-import tempfile
 import time
 import unittest
 
@@ -39,7 +38,7 @@ class QuietModel:
 
 class PaidActivationTests(unittest.TestCase):
     def test_screenshot_sequence_sends_the_request_not_a_template(self):
-        store = Store(tempfile.NamedTemporaryFile(suffix='.sqlite').name, batch_seconds=0)
+        store = Store(':memory:', batch_seconds=0)
         store.put('mode', 'auto')
         store.connection('biz', True, True)
         now = time.time()

@@ -1,6 +1,5 @@
 """Conflict, the owner's own words, the daily limit and a fresh catalogue price."""
 import asyncio
-import tempfile
 import time
 import unittest
 
@@ -78,8 +77,7 @@ class Model:
 
 class Stage5Tests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'auto')
         self.store.connection('biz', True, True)
         self.shop = Shop()
@@ -89,7 +87,7 @@ class Stage5Tests(unittest.TestCase):
         self.mid = 0
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def ask(self, text, role='client'):
         self.mid += 1

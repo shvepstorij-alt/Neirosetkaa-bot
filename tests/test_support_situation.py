@@ -7,7 +7,6 @@ current message and forgot the other slot.
 """
 import asyncio
 import re
-import tempfile
 import time
 import unittest
 
@@ -90,8 +89,7 @@ class LatestOnlyModel:
 
 class PipelineTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'draft')
         self.store.db.execute("INSERT INTO connections VALUES ('biz',1,1)")
         self.model = LatestOnlyModel()
@@ -101,7 +99,7 @@ class PipelineTests(unittest.TestCase):
         self.cid = None
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def _check(self, reply):
         situation = analyze(window(self.store.db, self.cid), load(self.store.db, self.cid), shop_facts()['catalog'])

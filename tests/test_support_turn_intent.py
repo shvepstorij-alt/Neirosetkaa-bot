@@ -1,6 +1,5 @@
 """The current client burst chooses the reply. Older facts stay in the background."""
 import asyncio
-import tempfile
 import time
 import unittest
 
@@ -66,8 +65,7 @@ class IntentModel:
 
 class ScreenshotTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'draft')
         self.store.db.execute("INSERT INTO connections VALUES ('biz',1,1)")
         self.model = IntentModel()
@@ -77,7 +75,7 @@ class ScreenshotTests(unittest.TestCase):
         self.cid = None
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def say(self, text):
         self.mid += 1

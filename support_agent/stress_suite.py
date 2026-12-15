@@ -6,7 +6,6 @@ there is a hold, unless faq.yaml already contains the owner's answer.
 import asyncio
 import io
 import re
-import tempfile
 import time
 from pathlib import Path
 
@@ -778,8 +777,7 @@ def run_suite():
     glossary_ids = {row['id'] for row in load_glossary()['services']}
     picture = _jpeg()
     voice = b'OggS' + b'\x00' * 24
-    file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-    store = Store(file.name, batch_seconds=0)
+    store = Store(':memory:', batch_seconds=0)
     store.put('mode', 'auto')
     tg = _Telegram({'shot-1': picture, 'voice-1': voice})
     model = StressModel()
@@ -864,7 +862,7 @@ def run_suite():
                 spoken = last_reply if case['id'] == 'repeat-assistant' and not turn.get('fixed_by') else 'ок'
                 store.ingest(conn, 50, mid, 'assistant', spoken, {}, now)
     finally:
-        file.close()
+        store.db.close()
     return {'cases': len(cases), 'checked': checked, 'failed': failed,
             'passed': checked - len(failed), 'before_failed_turns': before_fail,
             'before_checked': before_total, 'shop_keys': sorted(shop_keys),

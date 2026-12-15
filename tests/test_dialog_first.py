@@ -1,6 +1,5 @@
 """Owner 21.11.2026: the assistant continues Alexander's conversation (dialog-first input, current step,
 continue-step mode, history-aware quick replies)."""
-import tempfile
 import time
 import unittest
 
@@ -24,13 +23,12 @@ def suno_facts():
 
 class StoreCase(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.db')
-        self.store = Store(self.file.name)
+        self.store = Store(':memory:')
         self.mid = 0
         self.cid = None
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def put(self, role, text, at):
         self.mid += 1

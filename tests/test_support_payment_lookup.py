@@ -2,7 +2,6 @@
 import asyncio
 import io
 import re
-import tempfile
 import time
 import unittest
 
@@ -96,8 +95,7 @@ class PayModel:
 
 class PaymentLookupTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'auto')
         self.store.connection('biz', True, True)
         self.shop = Shop()
@@ -108,7 +106,7 @@ class PaymentLookupTests(unittest.TestCase):
         self.mid = 0
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def say(self, text, media=None):
         self.mid += 1

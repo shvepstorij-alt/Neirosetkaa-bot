@@ -1,5 +1,4 @@
 """Owner 21.11.2026: in a chat Alexander is handling, the assistant waits 10 minutes for him."""
-import tempfile
 import time
 import unittest
 
@@ -8,8 +7,7 @@ from support_agent.storage import Store
 
 class OwnerGraceTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=60)
+        self.store = Store(':memory:', batch_seconds=60)
         self.store.connection('biz', True, True)
 
     def _chat(self, mode):

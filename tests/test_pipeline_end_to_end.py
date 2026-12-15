@@ -4,7 +4,6 @@ A rule tested alone passed while the real pipeline never let it act (bench 15: t
 the order number, and that silently disabled the paid-service step). These cases run the whole chain."""
 import asyncio
 import logging
-import tempfile
 import time
 import unittest
 
@@ -17,8 +16,7 @@ class PipelineEndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         logging.disable(logging.CRITICAL)
-        cls.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        cls.store = Store(cls.file.name, batch_seconds=0)
+        cls.store = Store(':memory:', batch_seconds=0)
         cls.store.put('mode', 'auto')
         cls.model = ss.StressModel()
         cls.service = Service(cls.store, ss._Telegram({}), cls.model, ss._Shop(ss.shop_catalog_from_config()),
@@ -29,7 +27,6 @@ class PipelineEndToEnd(unittest.TestCase):
     def tearDownClass(cls):
         logging.disable(logging.NOTSET)
         cls.store.db.close()
-        cls.file.close()
 
     def ask(self, text, **turn):
         type(self).n += 1

@@ -30,12 +30,13 @@ def apple_facts(region_name, denoms):
 
 class DialogFollowupTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile()
-        self.db = connect(self.file.name)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = self.tmp.name + '/state.db'
+        self.db = connect(self.path)
 
     def tearDown(self):
         self.db.close()
-        self.file.close()
+        self.tmp.cleanup()
 
     def test_short_option_uses_offered_plans_for_several_services(self):
         suno = catalog('Suno', 'suno', [('Premier', 2990), ('Pro', 990), ('Pro на 1 год', 9590), ('Premier на 1 год', 28790)])
@@ -140,7 +141,7 @@ class DialogFollowupTests(unittest.TestCase):
         suno = catalog('Suno', 'suno', [('Pro', 990)])
         record_outgoing(self.db, 7, 'Suno Pro: 990 ₽\n\nКакой тариф вас интересует?', suno)
         self.db.close()
-        again = connect(self.file.name)
+        again = connect(self.path)
         try:
             bound = bind_turn(again, 7, 'про', suno)
             self.assertIn('990 ₽', bound['grounded']['reply'])
@@ -148,7 +149,7 @@ class DialogFollowupTests(unittest.TestCase):
             self.assertIsNone(empty['grounded'])
         finally:
             again.close()
-            self.db = connect(self.file.name)
+            self.db = connect(self.path)
 
 
 class IsolatedResetTests(unittest.TestCase):

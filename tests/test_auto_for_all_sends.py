@@ -4,7 +4,6 @@ The last send check read the chat's own mode ('draft') instead of the effective 
 worker: client message → answer → sendMessage to the client."""
 import asyncio
 import logging
-import tempfile
 import time
 import unittest
 
@@ -25,8 +24,7 @@ class _TG(ss._Telegram):
 class AutoForAllSends(unittest.TestCase):
     def setUp(self):
         logging.disable(logging.CRITICAL)
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.tg = _TG({})
         self.model = ss.StressModel()
         self.service = Service(self.store, self.tg, self.model, ss._Shop(ss.shop_catalog_from_config()),
@@ -37,7 +35,6 @@ class AutoForAllSends(unittest.TestCase):
     def tearDown(self):
         logging.disable(logging.NOTSET)
         self.store.db.close()
-        self.file.close()
 
     def test_client_gets_answer_by_itself(self):
         cid = self.store.ingest('c1', 50, 5, 'client', 'сколько стоит суно?', {}, time.time())
@@ -85,8 +82,7 @@ class ScreenshotTests(unittest.TestCase):
 
     def setUp(self):
         logging.disable(logging.CRITICAL)
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.tg = _TG({})
         import io
         from PIL import Image
@@ -105,7 +101,6 @@ class ScreenshotTests(unittest.TestCase):
     def tearDown(self):
         logging.disable(logging.NOTSET)
         self.store.db.close()
-        self.file.close()
 
     def test_screenshot_is_read_and_remembered(self):
         cid = self.store.ingest('c1', 50, 5, 'client', '', {'kind': 'photo', 'file_id': 'f1', 'file_size': 500}, time.time())

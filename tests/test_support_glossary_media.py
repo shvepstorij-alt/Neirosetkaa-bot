@@ -2,7 +2,6 @@
 import asyncio
 import io
 import json
-import tempfile
 import time
 import unittest
 
@@ -114,8 +113,7 @@ class GlossaryModel:
 
 class GlossaryMediaTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'auto')
         self.store.connection('biz', True, True)
         self.model = GlossaryModel()
@@ -125,7 +123,7 @@ class GlossaryMediaTests(unittest.TestCase):
         self.mid = 0
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def ask(self, text, media=None):
         self.mid += 1

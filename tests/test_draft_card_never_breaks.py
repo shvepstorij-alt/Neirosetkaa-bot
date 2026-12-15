@@ -3,7 +3,6 @@
 A new answer type that lacks a service field must never cost the owner his draft and buttons.
 """
 import asyncio
-import tempfile
 import time
 import unittest
 
@@ -48,8 +47,7 @@ EVIDENCE_KINDS = {
 
 class DraftCardTests(unittest.TestCase):
     def _draft(self, evidence, text='Ответ клиенту <b>тест</b> & ещё'):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        store = Store(self.file.name, batch_seconds=0)
+        store = Store(':memory:', batch_seconds=0)
         store.put('mode', 'draft')
         store.connection('biz', True, True)
         tg = Recording()

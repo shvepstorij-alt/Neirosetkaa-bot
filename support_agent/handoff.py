@@ -1,8 +1,6 @@
 """Owner handoff wording. Owner 21.11.2026: he is online almost 24/7 — never promise times."""
 import datetime as dt
-from zoneinfo import ZoneInfo
-
-MOSCOW = ZoneInfo('Europe/Moscow')
+MOSCOW = dt.timezone(dt.timedelta(hours=3), 'MSK')
 HANDOFF = 'Александр ответит здесь при первой возможности'
 OFF_HOURS = ('Сейчас вне обычного времени 10:00–22:00 по Москве, '
              'Александр может ответить в рабочий день или с задержкой')

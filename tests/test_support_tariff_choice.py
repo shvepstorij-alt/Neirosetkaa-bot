@@ -1,6 +1,5 @@
 """Tariff choice follows the list just shown, for every catalogue service."""
 import asyncio
-import tempfile
 import time
 import unittest
 
@@ -109,8 +108,7 @@ class QuietModel:
 
 class DialogTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'draft')
         self.store.db.execute("INSERT INTO connections VALUES ('biz',1,1)")
         self.service = Service(self.store, NoTelegram(), QuietModel(), Shop(catalog()),
@@ -118,7 +116,7 @@ class DialogTests(unittest.TestCase):
         self.mid = 0
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def say(self, text):
         self.mid += 1

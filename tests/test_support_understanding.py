@@ -1,6 +1,5 @@
 """Owner dialogs through the one-call understanding path and the real send gate."""
 import asyncio
-import tempfile
 import time
 import unittest
 
@@ -130,8 +129,7 @@ class ScriptedModel:
 
 class ReplayTests(unittest.TestCase):
     def setUp(self):
-        self.file = tempfile.NamedTemporaryFile(suffix='.sqlite')
-        self.store = Store(self.file.name, batch_seconds=0)
+        self.store = Store(':memory:', batch_seconds=0)
         self.store.put('mode', 'auto')
         self.store.connection('biz', True, True)
         self.model = ScriptedModel()
@@ -140,7 +138,7 @@ class ReplayTests(unittest.TestCase):
         self.cid = None
 
     def tearDown(self):
-        self.file.close()
+        self.store.db.close()
 
     def say(self, text, model=True):
         self.mid += 1

@@ -9,7 +9,9 @@ from unittest import mock
 os.environ.setdefault("BOT_TOKEN", "123:test")
 os.environ.setdefault("WEBAPP_BASE_URL", "https://bot.example")
 
-import vpn_menu as vm  # noqa: E402
+# Both external clients are unused here. Import the shop offline even on a support-only installation.
+with mock.patch.dict('sys.modules', asyncpg=mock.Mock(), anthropic=mock.Mock()):
+    import vpn_menu as vm
 
 
 class _Conn:
