@@ -135,7 +135,7 @@ class PaymentLookupTests(unittest.TestCase):
         self.assertIn('555', str(self.shop.calls[-1][1]))
         self.assertIn('окно активации в боте', paid['reply'])
         self.assertIn('не в эту переписку', paid['reply'])
-        self.assertIn('чек', paid['reply'].casefold())
+        self.assertNotIn('чек', paid['reply'].casefold())
         self.assertNotIn('активирована', paid['reply'].casefold())
         self.assertFalse(paid['handoff'])
         self.assertIsNone(block_reason(paid, current_text='555'))

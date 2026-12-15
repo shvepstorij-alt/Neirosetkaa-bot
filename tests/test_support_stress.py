@@ -23,7 +23,7 @@ class StressTests(unittest.TestCase):
         self.assertIn('гарантии на Claude нет', usable_answer('account_ban'))
         self.assertIn('2–5 минут', usable_answer('delivery_time'))  # owner 21.11.2026: manual plans — «при первой возможности»
         self.assertIn('при первой возможности', usable_answer('delivery_time'))
-        self.assertEqual(usable_answer('refund_terms'), '')
+        self.assertIn('возврата нет', usable_answer('refund_terms'))
         self.assertEqual(collect_fields('refund_terms'), ['order_number', 'service', 'reason'])
         self.assertIn('регион у вашего аккаунта', usable_answer('off_catalog'))  # owner 20.11.2026
         self.assertEqual(usable_answer('region_policy'), '')

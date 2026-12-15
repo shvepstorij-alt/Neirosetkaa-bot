@@ -12,6 +12,7 @@ os.environ.setdefault("WEBAPP_BASE_URL", "https://bot.example")
 # Both external clients are unused here. Import the shop offline even on a support-only installation.
 with mock.patch.dict('sys.modules', asyncpg=mock.Mock(), anthropic=mock.Mock()):
     import vpn_menu as vm
+    import config
 
 
 class _Conn:
@@ -63,6 +64,9 @@ def run(coro):
 
 class VpnTests(unittest.TestCase):
     def setUp(self):
+        modules = mock.patch.dict("sys.modules", config=config)
+        modules.start()
+        self.addCleanup(modules.stop)
         self.settings = {}
         self.pool = _Pool()
 

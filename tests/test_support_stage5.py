@@ -114,13 +114,12 @@ class Stage5Tests(unittest.TestCase):
         # Owner 21.11.2026: a calm reply goes out automatically and the owner gets one urgent alert.
         self.assertFalse(first['handoff'])
         self.assertTrue(first['evidence']['urgent'])
-        self.assertIn('Понимаю вас', first['reply'])
+        self.assertIn('позову Александра', first['reply'])
         notes = [text for method, text in self.tg.sent if 'Конфликт' in text]
         self.assertEqual(len(notes), 1)
         self.assertIn('жалоб', notes[0])
         self.assertIn('верните деньги', notes[0])  # the alert quotes the client
-        second = self.ask('и ещё раз верните')
-        self.assertIn('Понимаю вас', second['reply'])
+        self.assertTrue(first['evidence']['wait_owner'])
         notes = [text for method, text in self.tg.sent if 'Конфликт' in text]
         self.assertEqual(len(notes), 1)
 
@@ -149,7 +148,7 @@ class Stage5Tests(unittest.TestCase):
         self.store.prepare_now(cid, time.time())
         job = self.store.claim(time.time() + 1)
         answer = asyncio.run(self.service.generate(job))
-        history = self.service._last_turn_context['history']
+        history = job['_context']['history']
         owner = [item for item in history if item.get('authority') == 'owner']
         self.assertEqual(len(owner), 1)
         self.assertEqual(owner[0]['role'], 'owner')

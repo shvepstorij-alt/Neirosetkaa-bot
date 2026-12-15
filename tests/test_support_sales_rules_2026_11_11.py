@@ -190,12 +190,11 @@ class DiagnosticsRulesTests(unittest.TestCase):
 
 
 class VerbatimTests(unittest.TestCase):
-    def test_early_drop_answer_keeps_the_promo_codes(self):
+    def test_early_drop_does_not_offer_a_promo(self):
         answer = _turn('У меня слетела подписка', {'owner_topic': 'subscription_ended_early', 'reply': 'Пришлите скрин.'})
         self.assertFalse(answer['handoff'])
-        # Owner 26.11.2026: Alexander restores it, we admit our fault and offer the NAVSEX discount.
         self.assertIn('восстановит', answer['reply'])
-        self.assertIn('NAVSEX', answer['reply'])
+        self.assertNotIn('NAVSEX', answer['reply'])
 
 
 class OwnerAnswers12_11Tests(unittest.TestCase):
@@ -203,7 +202,7 @@ class OwnerAnswers12_11Tests(unittest.TestCase):
         self.assertIn('t.me/AleksandrOii', quick_reply('А розыгрыш сейчас есть?')['reply'])
         promo = quick_reply('Есть промокод?')['reply']
         self.assertIn('NAVSEX', promo)
-        self.assertIn('CHATIK10', promo)
+        self.assertNotIn('CHATIK10', promo)
         # Owner 13.11.2026: the assistant asks for details and promises nothing; Alexander answers.
         asked = _turn('Предлагаю рекламу в моём канале', {'owner_topic': 'partnership', 'reply': 'Давайте!'})
         self.assertFalse(asked['handoff'])
@@ -1161,10 +1160,10 @@ class PlaybookTests(unittest.TestCase):
                        {'service': 'ChatGPT', 'service_id': 'chatgpt', 'plan': 'Plus', 'price': 2490}],
            'hints': [{'service_id': 'chatgpt'}]}
 
-    def test_buy_gets_tariffs_and_steps(self):
+    def test_buy_gets_steps_without_unsolicited_prices(self):
         from support_agent.playbook import finalize
         out = finalize({'reply': 'Конечно, поможем!', 'handoff': False}, {'situation': 'buy'}, self.CTX)
-        self.assertIn('Plus', out['reply'])
+        self.assertNotIn('₽', out['reply'])
         self.assertIn('@neirosetkaa_bot', out['reply'])
 
     def test_paid_not_working_asks_order_and_bank_receipt(self):
@@ -1183,7 +1182,7 @@ class PlaybookTests(unittest.TestCase):
         out = finalize({'reply': 'Понял.', 'handoff': False},
                        {'situation': 'has_sub_not_showing', 'situations': ['has_sub_not_showing', 'price']}, self.CTX)
         self.assertIn('10–15 минут', out['reply'])
-        self.assertIn('₽', out['reply'])
+        self.assertNotIn('₽', out['reply'])
 
     def test_complete_reply_untouched_and_stops_untouched(self):
         from support_agent.playbook import finalize

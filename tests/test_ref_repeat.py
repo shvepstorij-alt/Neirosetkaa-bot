@@ -7,7 +7,8 @@ from unittest import mock
 os.environ.setdefault("BOT_TOKEN", "123:test")
 os.environ.setdefault("WEBAPP_BASE_URL", "https://bot.example")
 
-import common  # noqa: E402
+with mock.patch.dict('sys.modules', asyncpg=mock.Mock(), anthropic=mock.Mock()):
+    import common
 
 
 class _Conn:

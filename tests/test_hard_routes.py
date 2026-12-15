@@ -497,10 +497,10 @@ class Completeness21Nov(unittest.TestCase):
         self.assertIn('Гифт-карты и игры', out)
         self.assertNotIn('в каталоге нет', out)
 
-    def test_buy_wish_gets_prices(self):
+    def test_buy_wish_alone_does_not_get_prices(self):
         out = self._tidy('мидджорни хочу купить', 'Уточните, пожалуйста: Midjourney Basic, Midjourney Standard или Midjourney Pro?')
-        self.assertIn('Midjourney Basic — 1000 ₽', out)
-        self.assertNotIn('Уточните', out)
+        self.assertNotIn('₽', out)
+        self.assertIn('Уточните', out)
 
     def test_every_named_service_gets_a_price(self):
         out = self._tidy('нужен клод про и перплексити, сколько за оба выйдет?', 'Claude Pro — 2090 ₽.')

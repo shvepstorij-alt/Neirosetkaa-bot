@@ -186,7 +186,7 @@ class ContinueStepTests(StoreCase):
         self.assertFalse(answer['evidence'].get('owner_text_used'))
 
     def test_fresh_chat_still_gets_the_tariff_list(self):
-        self.put('client', 'Хочу оплатить суно', NOW - 30)
+        self.put('client', 'Какие цены на суно?', NOW - 30)
         context = self.context()
         self.assertFalse(continue_step(context))
         answer = _pipeline(_understanding('Конечно!'), context)
