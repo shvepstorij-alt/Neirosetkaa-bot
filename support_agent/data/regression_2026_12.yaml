@@ -1030,7 +1030,7 @@ cases:
   context: Вопрос о рисках
   state: {"order":null,"status":null,"bonus":false,"attachments":[]}
   bad_reply: Это точно безопасно.
-  need: ["верифик|kyc", "возврат"]  # owner: no guarantee, but a refund for verification if blocked right after it
+  need: ["верифик|kyc", "возврат|верн[её]м"]  # owner: no guarantee, but a refund for verification if blocked right after it
   forbid: ["точно безопасно"]
   expected: Пояснить проверку и условия возврата.
 - id: 101-200-106-1212-0240
