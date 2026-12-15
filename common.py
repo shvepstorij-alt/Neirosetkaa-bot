@@ -3192,10 +3192,37 @@ async def webapp_admin_handler(request: web.Request) -> web.Response:
     try:
         with open(_ADMIN_WEBAPP_HTML_PATH, "r", encoding="utf-8") as _f:
             _html = _f.read()
-        return web.Response(text=_html, content_type="text/html", charset="utf-8",
-                            headers=_NO_CACHE_HEADERS)
+        _resp = web.Response(text=_html, content_type="text/html", charset="utf-8",
+                             headers=_NO_CACHE_HEADERS)
+        try:
+            _resp.enable_compression()
+        except Exception:
+            pass
+        return _resp
     except FileNotFoundError:
         return web.Response(text="Admin Mini App not found", status=404)
+
+
+# Статика мини-аппов (картинки персонажа, шрифты). Имена — хэш содержимого,
+# поэтому файл можно кэшировать «навсегда». Отдаём только из этой папки и
+# только по белому списку расширений — никаких путей с / и .. не пропускаем.
+_WEBAPP_ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webapp_assets")
+_WEBAPP_ASSET_RE = re.compile(r"^[a-f0-9]{12}\.(webp|png|woff|woff2|webm)$")
+_WEBAPP_ASSET_TYPES = {"webp": "image/webp", "png": "image/png", "woff": "font/woff",
+                       "woff2": "font/woff2", "webm": "video/webm"}
+
+
+async def webapp_asset_handler(request: web.Request) -> web.StreamResponse:
+    name = request.match_info.get("name", "")
+    if not _WEBAPP_ASSET_RE.match(name):
+        return web.Response(status=404)
+    path = os.path.join(_WEBAPP_ASSETS_DIR, name)
+    if not os.path.isfile(path):
+        return web.Response(status=404)
+    return web.FileResponse(path, headers={
+        "Content-Type": _WEBAPP_ASSET_TYPES[name.rsplit(".", 1)[1]],
+        "Cache-Control": "public, max-age=31536000, immutable",
+    })
 
 
 async def api_admin_overview_handler(request: web.Request) -> web.Response:
@@ -17154,6 +17181,7 @@ async def setup_webhook_server():
     app.router.add_get("/webapp/chatgpt", webapp_chatgpt_handler)
     app.router.add_get("/webapp/shop", webapp_shop_handler)
     app.router.add_get("/webapp/admin", webapp_admin_handler)
+    app.router.add_get("/webapp/assets/{name}", webapp_asset_handler)
     app.router.add_get("/webapp/token", webapp_token_handler)
     app.router.add_post("/api/admin/token", api_admin_token_handler)
     app.router.add_post("/api/admin/overview", api_admin_overview_handler)
