@@ -14136,12 +14136,19 @@ async def _activation_timer_job(user_id, message_id, base_text, kb_active,
 def _subscription_days(plan_name: str) -> int:
     """Срок подписки в днях по названию тарифа: годовой → 365, иначе 30."""
     _n = (plan_name or "").lower()
+    # Полгода — раньше года: в «полгода» есть «год». 16.12.2026
+    if any(k in _n for k in ("6 мес", "6мес", "полгод", "6 month", "6-month", "half year", "semiannual")):
+        return 182
     if any(k in _n for k in ("год", "year", "annual", "ежегод", "12 мес", "12мес")):
         return 365
     # Недельные тарифы (бывают в каталоге после правки описаний — «SuperGrok на
     # неделю»): раньше им писали «действует до» через 30 дней. 06.10.2026
     if any(k in _n for k in ("недел", "week", "7 дн")):
         return 7
+    # Квартал (и полгода выше): раньше считались месяцем — напоминание о продлении
+    # приходило через 27 дней после покупки на 3/6 месяцев. 16.12.2026
+    if any(k in _n for k in ("3 мес", "3мес", "квартал", "3 month", "3-month", "quarter")):
+        return 91
     return 30
 
 
@@ -16379,10 +16386,11 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             _svc_em = tg_emoji({**s, "_key": shop_key}) if s else ""
             service_name = f"{_svc_em} {s.get('name', '')} - {p.get('name', '')}".strip() if s else "Товар из магазина"
 
-            # Автоматически создаём подписку на 1 месяц
+            # Автоматически создаём подписку на срок тарифа (раньше всегда 30 дней:
+            # годовому/квартальному напоминание о продлении приходило через месяц).
             import datetime as _dt2
             try:
-                expires_at = _dt2.datetime.now() + _dt2.timedelta(days=30)
+                expires_at = _dt2.datetime.now() + _dt2.timedelta(days=_subscription_days(p.get("name", "")))
                 svc_display = f"{s.get('name', shop_key)}"
                 plan_display = p.get("name", "")
                 pool_sub = await get_pool()
@@ -17306,6 +17314,7 @@ async def setup_webhook_server():
     except Exception as _e_srr:
         logging.error(f"маршрут повторной активации не подключён: {_e_srr}")
     app.router.add_post("/api/cabinet", api_cabinet_handler)
+    app.router.add_post("/api/cabinet/order", api_cabinet_order_handler)
     app.router.add_post("/api/order/status", api_order_status_handler)
     app.router.add_post("/api/gen/image", api_gen_image_handler)
     app.router.add_get("/genimg", genimg_handler)
@@ -24871,6 +24880,113 @@ async def api_order_status_handler(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "server"}, status=500)
 
 
+_CAB_ORDER_SQL = (
+    "SELECT f.order_id, f.num, f.user_id, f.amount_rub, f.pack, f.credits, f.status, "
+    "       LOWER(COALESCE(f.payment_method,'')) AS pm, COALESCE(f.coins_spent,0) AS coins, "
+    "       f.paid_at, f.fulfilled_at, f.promo_code, n.status AS nst, n.delivered_at AS ndel, "
+    "       f.fk_intid, f.payment_method "
+    "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
+    "WHERE f.user_id=$1 AND f.status IN ('paid','refunded','cancelled') AND f.paid_at IS NOT NULL ")
+
+# Ключи состояний _adm_order_states, при которых выдача ещё НЕ начиналась —
+# для клиента это «Оплачен». Всё прочее незавершённое — «Выдаётся».
+_CAB_NOT_STARTED = ("work", "no_trace", "undelivered", "held")
+
+
+def _client_order_stage(state: dict) -> dict:
+    """Состояние заказа из админки → то, что видит клиент. Тексты клиентские:
+    без «проверь», «разберись» и прочих пометок для владельца."""
+    s = state or {}
+    level, key = s.get("level", ""), s.get("key", "")
+    if level == "done":
+        return {"stage": "done", "stageLabel": "Готово", "note": ""}
+    if level == "off":
+        if key in ("refunded", "refund_rub"):
+            return {"stage": "refunded", "stageLabel": "Возврат", "note": "Средства возвращены."}
+        return {"stage": "cancelled", "stageLabel": "Отменён", "note": ""}
+    if key == "work_client":
+        return {"stage": "delivering", "stageLabel": "Ждём вас",
+                "note": "Нужны ваши данные или ссылка — загляните в чат с ботом."}
+    if key in _CAB_NOT_STARTED and not s.get("lp"):
+        return {"stage": "paid", "stageLabel": "Оплачен",
+                "note": "Заказ в очереди на выдачу, скоро возьмём в работу."}
+    return {"stage": "delivering", "stageLabel": "Выдаётся", "note": "Выдаём заказ — это обычно недолго."}
+
+
+def _cab_dt(dt_raw, off) -> str:
+    """Время из БД → ISO-строка (UTC) для Mini App; пусто, если нет."""
+    if not dt_raw:
+        return ""
+    try:
+        return _fin_from_db(dt_raw, off).isoformat()
+    except Exception:
+        return ""
+
+
+async def _cab_order_states(conn, rows) -> tuple:
+    try:
+        off = await _fin_db_offset(conn)
+        cfg = await _fin_cfg(conn)
+        return await _adm_order_states(conn, rows, cfg["kv"], off), off
+    except Exception as _se:
+        logging.error(f"api_cabinet states: {_se}")
+        return {}, None
+
+
+async def api_cabinet_order_handler(request: web.Request) -> web.Response:
+    """Страница одного заказа в Кабинете. Только СВОЙ заказ (проверка user_id в SQL)
+    и без секретов: коды, пины, логины и пароли сюда не попадают — клиент получает
+    их в чате бота."""
+    try:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        uid = _verify_tg_init_data(body.get("initData") or "")
+        if not uid:
+            return web.json_response({"ok": False, "error": "auth"}, status=403)
+        oid = str(body.get("id") or "").strip()[:80]
+        if not oid:
+            return web.json_response({"ok": False, "error": "id"}, status=400)
+        pool = await get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(_CAB_ORDER_SQL + "AND f.order_id=$2", int(uid), oid)
+            if not row:
+                return web.json_response({"ok": False, "error": "not_found"}, status=404)
+            states, off = await _cab_order_states(conn, [row])
+            sub = None
+            k = _fin_pack(row["pack"])[0]
+            if str(row["pack"] or "").startswith("shop:"):
+                try:
+                    sub = await conn.fetchrow(
+                        "SELECT plan_name, expires_at, is_active FROM user_subscriptions "
+                        "WHERE user_id=$1 AND service_key=$2 AND started_at >= $3 - INTERVAL '1 day' "
+                        "ORDER BY started_at ASC LIMIT 1", int(uid), k, row["paid_at"])
+                except Exception:
+                    sub = None
+        st = _client_order_stage(states.get(oid))
+        _pm = (row["pm"] or "")
+        pay = "Stars" if _pm == "stars" else ("монетками" if (int(row["coins"] or 0) > 0 and int(row["amount_rub"] or 0) == 0)
+                                              else "картой / СБП")
+        _uname = await _get_bot_uname()
+        out = {"ok": True, "id": oid, "num": row["num"], "label": _pack_label(row["pack"]),
+               "svc": k, "amount": int(row["amount_rub"] or 0), "coins": int(row["coins"] or 0),
+               "pay": pay, "promo": row["promo_code"] or "",
+               "paidAt": _cab_dt(row["paid_at"], off),
+               "doneAt": (_cab_dt(row["fulfilled_at"] or row["ndel"], off) if st["stage"] == "done" else ""),
+               "chat": (f"https://t.me/{_uname}") if _uname else "",
+               **st}
+        if sub and sub["expires_at"]:
+            out["subUntil"] = sub["expires_at"].strftime("%d.%m.%Y")
+            out["subActive"] = bool(sub["is_active"])
+        return web.json_response(out)
+    except Exception as _e:
+        logging.error(f"api_cabinet_order: {_e}")
+        return web.json_response({"ok": False, "error": "server"}, status=500)
+
+
 async def api_cabinet_handler(request: web.Request) -> web.Response:
     """Личный кабинет клиента: баланс, рефералка, история заказов. Auth по initData."""
     try:
@@ -24899,17 +25015,23 @@ async def api_cabinet_handler(request: web.Request) -> web.Response:
                 _refcount = int(await conn.fetchval(
                     "SELECT COUNT(*) FROM users WHERE referred_by=$1", int(uid)) or 0)
                 _rows = await conn.fetch(
-                    "SELECT num, pack, amount_rub, paid_at FROM fk_orders "
-                    "WHERE user_id=$1 AND status='paid' ORDER BY paid_at DESC NULLS LAST LIMIT 12",
+                    _CAB_ORDER_SQL + "AND f.status='paid' ORDER BY f.paid_at DESC NULLS LAST LIMIT 12",
                     int(uid))
+                _states, _off = ({}, None)
+                if _rows:
+                    _states, _off = await _cab_order_states(conn, _rows)
             for _r in _rows:
                 _dt = ""
                 try:
                     _dt = _r["paid_at"].strftime("%d.%m.%Y") if _r["paid_at"] else ""
                 except Exception:
                     _dt = ""
-                _orders.append({"num": _r["num"], "label": _pack_label(_r["pack"]),
-                                "amount": int(_r["amount_rub"] or 0), "date": _dt})
+                _o = {"num": _r["num"], "label": _pack_label(_r["pack"]),
+                      "amount": int(_r["amount_rub"] or 0), "date": _dt,
+                      "id": _r["order_id"], "svc": _fin_pack(_r["pack"])[0]}
+                if _r["order_id"] in _states:
+                    _o.update(_client_order_stage(_states[_r["order_id"]]))
+                _orders.append(_o)
         except Exception as _oe:
             logging.error(f"api_cabinet orders: {_oe}")
         return web.json_response({"ok": True, "credits": credits, "coins": coins,

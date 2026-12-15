@@ -160,6 +160,33 @@
   .ord:last-child{border-bottom:none}
   .ord .o-l{color:var(--text)}.ord .o-s{color:var(--text2);font-size:11px}
   .ord .o-a{font-weight:700;white-space:nowrap}
+.ord.tap{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:12px}
+.ord.tap:active{transform:scale(.985)}
+.o-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.o-chip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--cta) 14%,transparent);color:var(--cta);white-space:nowrap}
+.o-chip.st-done{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.o-chip.st-cancelled,.o-chip.st-refunded{background:color-mix(in srgb,var(--sub) 14%,transparent);color:var(--sub)}
+.o-chip.st-delivering:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px;animation:oPulse 1.4s ease-in-out infinite}
+@keyframes oPulse{50%{opacity:.25}}
+.o-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0;position:relative}
+.o-step{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;position:relative}
+.o-step:not(:last-child):after{content:"";position:absolute;top:13px;left:calc(50% + 16px);right:calc(-50% + 16px);height:2px;border-radius:2px;background:var(--line)}
+.o-step.past:not(:last-child):after{background:var(--cta)}
+.o-step i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2px solid var(--line);color:#fff;font-style:normal}
+.o-step.past i,.o-step.now i{background:var(--cta);border-color:var(--cta)}
+.o-step.now i{box-shadow:0 0 0 5px color-mix(in srgb,var(--cta) 22%,transparent)}
+.o-step b{font-size:13px}.o-step small{font-size:11px;color:var(--sub)}
+.o-step:not(.past):not(.now) b{color:var(--sub);font-weight:600}
+.o-info{padding:6px 16px}
+.o-row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.o-row:last-child{border-bottom:0}.o-row span{color:var(--sub)}.o-row b{text-align:right}
+.o-safe{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--sub);margin:10px 4px 14px;line-height:1.4}
+.o-actions{display:grid;gap:10px;margin-bottom:24px}
+.o-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:15px;background:var(--card);color:var(--cta);box-shadow:0 1px 0 var(--line)}
+.o-btn.main{background:var(--cta);color:#fff}
+.o-btn.ghost{background:transparent;box-shadow:none}
+.o-toast{position:fixed;left:16px;right:16px;bottom:calc(20px + var(--bottom,0px));z-index:50;background:#201e39;color:#fff;padding:12px 14px;border-radius:14px;font-size:13px;box-shadow:0 8px 24px #0003}
+@media (prefers-reduced-motion:reduce){.o-chip.st-delivering:before{animation:none}}
   .gm-list{display:flex;flex-direction:column;gap:8px}
   .gm-group{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 2px;padding-left:2px}
   .gm-group:first-child{margin-top:0}
@@ -705,6 +732,10 @@ function bannerFigure(b){
   <div class="wrap"><div id="detail-head"></div><div id="card-body"></div></div>
 </div>
 
+<div id="order" class="screen">
+  <div class="wrap"><div id="order-head"></div><div id="order-body"></div></div>
+</div>
+
 <div id="vpn" class="screen">
   <div class="wrap"><div id="vpn-head"></div><div id="vpn-body"></div></div>
 </div>
@@ -1142,6 +1173,7 @@ function switchTab(which){
   var tb=document.getElementById('tabbar'); if(tb) tb.classList.remove('hidden');
   document.getElementById('card').classList.remove('active');
   var _vs=document.getElementById('vpn'); if(_vs) _vs.classList.remove('active');
+  var _os=document.getElementById('order'); if(_os) _os.classList.remove('active');
   ['home','gen','cabinet'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('active');});
   ['catalog','gen','saved','cabinet'].forEach(function(id){var e=document.getElementById('tab-'+id);if(e)e.classList.remove('on');});
   if(which==='cabinet'){ document.getElementById('cabinet').classList.add('active'); document.getElementById('tab-cabinet').classList.add('on'); loadCabinet(); }
@@ -1590,9 +1622,11 @@ function loadCabinet(){
   _api('/api/cabinet').then(function(d){
     if(!d||!d.ok){ b.innerHTML='<div class="pm-err">Не удалось загрузить кабинет</div>'; return; }
     var orders=(d.orders||[]).map(function(o){
-      return '<div class="ord"><div><div class="o-l">'+(o.label||'Заказ')+'</div>'
-        +'<div class="o-s">'+(o.num?('#'+o.num+' · '):'')+(o.date||'')+'</div></div>'
-        +'<div class="o-a">'+o.amount+'₽</div></div>';
+      var _chip=o.stage?'<span class="o-chip st-'+_h(o.stage)+'">'+_h(o.stageLabel||'')+'</span>':'';
+      var _tap=o.id?(' role="button" tabindex="0" onclick="openOrder(\''+_h(o.id).replace(/'/g,'')+'\')"'):'';
+      return '<div class="ord'+(o.id?' tap':'')+'"'+_tap+'><div><div class="o-l">'+_h(o.label||'Заказ')+'</div>'
+        +'<div class="o-s">'+(o.num?('#'+_h(o.num)+' · '):'')+_h(o.date||'')+'</div></div>'
+        +'<div class="o-r"><div class="o-a">'+o.amount+'₽</div>'+_chip+'</div></div>';
     }).join('') || '<div class="o-s">Заказов пока нет</div>';
     var _cur=_getAccent()||'';
     var _themes='<div class="block"><h3>🎨 Цвет темы</h3><div class="accents">'
@@ -1619,6 +1653,59 @@ function loadCabinet(){
     loadFavs();
   });
 }
+/* ─── Страница заказа (Кабинет → Мои заказы → заказ) ─── */
+var _ORD_STEPS=[['paid','Оплачен'],['delivering','Выдаётся'],['done','Готово']];
+function _ordTime(iso){
+  if(!iso) return '';
+  try{ var d=new Date(iso); return d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})+', '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
+}
+function closeOrder(){ switchTab('cabinet'); }
+function openOrder(id){
+  try{ if(tg&&tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }catch(e){}
+  var tb=document.getElementById('tabbar'); if(tb) tb.classList.add('hidden');
+  ['home','gen','cabinet','card','vpn'].forEach(function(x){var e=document.getElementById(x);if(e)e.classList.remove('active');});
+  document.getElementById('order').classList.add('active');
+  document.getElementById('order-head').innerHTML=studioHeader('Заказ','closeOrder()');
+  var b=document.getElementById('order-body');
+  b.innerHTML='<div class="pm-wait">Загружаю…</div>';
+  window.scrollTo(0,0);
+  _api('/api/cabinet/order',{id:id}).then(function(d){
+    if(!d||!d.ok){ b.innerHTML='<div class="pm-err">Не удалось открыть заказ. Попробуйте ещё раз.</div>'; return; }
+    renderOrder(d);
+  });
+}
+function renderOrder(d){
+  var b=document.getElementById('order-body'); if(!b) return;
+  var st=d.stage||'paid', off=(st==='cancelled'||st==='refunded');
+  var idx=off?-1:Math.max(0,_ORD_STEPS.map(function(x){return x[0];}).indexOf(st));
+  var fig=st==='done'?'success':(off?'error':(d.stageLabel==='Ждём вас'?'help':'cart'));
+  var steps=off?'':'<div class="o-steps">'+_ORD_STEPS.map(function(x,i){
+      var t=i===0?_ordTime(d.paidAt):(i===2?_ordTime(d.doneAt):'');
+      return '<div class="o-step'+(i<idx?' past':'')+(i===idx?' now':'')+'"><i>'+(i<idx||(i===idx&&st==='done')?studioIcon('check',14):'')+'</i>'
+        +'<b>'+(i===1&&d.stageLabel==='Ждём вас'?'Ждём вас':x[1])+'</b>'+(t?'<small>'+t+'</small>':'')+'</div>';
+    }).join('')+'</div>';
+  var rows=[['Номер заказа',d.num?('#'+_h(d.num)):'—'],['Оплачен',_ordTime(d.paidAt)||'—'],
+            ['Сумма',(d.amount||0)+' ₽'+(d.coins?(' + '+d.coins+' монеток'):'')],['Оплата',_h(d.pay||'')]];
+  if(d.promo) rows.push(['Промокод',_h(d.promo)]);
+  if(d.subUntil) rows.push([d.subActive===false?'Подписка была до':'Подписка действует до',_h(d.subUntil)]);
+  var chat=d.chat?'_openTg(\''+_h(d.chat)+'\')':'';
+  var sup='_ordAsk(\''+_h(String(d.num||'')).replace(/'/g,'')+'\')';
+  b.innerHTML=studioScene(fig,_h(d.stageLabel||''),_h(d.label||'Заказ'),_h(d.note||(st==='done'?'Всё готово — данные и инструкция в чате с ботом.':'')))
+    +steps
+    +'<div class="block o-info">'+rows.map(function(r){return '<div class="o-row"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>';}).join('')+'</div>'
+    +'<div class="o-safe">'+studioIcon('shield',16)+'Логины, коды и пароли не показываем здесь ради безопасности — они в чате с ботом.</div>'
+    +'<div class="o-actions">'
+    +(chat?'<button class="o-btn main" onclick="'+chat+'">'+studioIcon('chat',18)+'Открыть чат с ботом</button>':'')
+    +(d.svc&&CATALOG[d.svc]?'<button class="o-btn" onclick="_openKey=\''+_h(d.svc)+'\';openCard(\''+_h(d.svc)+'\')">'+studioIcon('bolt',18)+(d.subUntil?'Продлить':'Купить снова')+'</button>':'')
+    +'<button class="o-btn ghost" onclick="'+sup+'">'+studioIcon('chat',18)+'Вопрос по этому заказу</button>'
+    +'</div>';
+}
+function _ordAsk(num){
+  try{ if(num&&navigator.clipboard) navigator.clipboard.writeText('Заказ #'+num); }catch(e){}
+  showHelp();
+  if(num){ try{ var t=document.createElement('div'); t.className='o-toast'; t.textContent='Номер заказа #'+num+' скопирован — вставьте его в сообщение'; document.body.appendChild(t); setTimeout(function(){t.remove();},3200); }catch(e){} }
+}
+function _openTg(u){ try{ if(tg&&tg.openTelegramLink){ tg.openTelegramLink(u); return; } }catch(e){} _openUrl(u); }
 function loadFavs(){
   _api('/api/gen/favs').then(function(d){
     var host=document.getElementById('favs-block'); if(!host) return;
