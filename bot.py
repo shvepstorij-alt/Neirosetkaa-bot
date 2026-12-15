@@ -376,6 +376,16 @@ async def main():
             except Exception:
                 pass
             raise
+    # Отчёт о заплатке описаний каталога (db.init_db → catalog_patch) — один раз.
+    try:
+        _cpn = await get_setting("catalog_patch_notify")
+        if _cpn:
+            await bot.send_message(ADMIN_ID, _cpn)
+            from db import get_pool as _gp_cpn
+            async with (await _gp_cpn()).acquire() as _c_cpn:
+                await _c_cpn.execute("DELETE FROM settings WHERE key='catalog_patch_notify'")
+    except Exception as _e_cpn:
+        logging.warning(f"catalog patch notify: {_e_cpn}")
     _spawn_bg(cleanup_stale_generations_loop, "cleanup_stale_generations_loop")
     _spawn_bg(auto_recover_lost_videos_loop, "auto_recover_lost_videos_loop")
     _spawn_bg(fk_auto_check_loop, "fk_auto_check_loop")

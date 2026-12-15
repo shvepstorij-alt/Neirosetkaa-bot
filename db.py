@@ -1751,6 +1751,19 @@ async def load_prices_from_db():
         from catalog_maintenance import apply_reviewed_catalog, align_suno_method
         await apply_reviewed_catalog(conn, SHOP_CATALOG)
         await align_suno_method(conn, SHOP_CATALOG)
+        # Точечные заплатки описаний (catalog_patch_*.json): только изменённые
+        # позиции и только если владелец не правил их вручную. Отчёт — владельцу.
+        try:
+            import glob as _glob_cp, os as _os_cp
+            from catalog_patch import apply_catalog_patch, report_text
+            for _cp in sorted(_glob_cp.glob(_os_cp.path.join(_os_cp.path.dirname(_os_cp.path.abspath(__file__)), "catalog_patch_*.json"))):
+                _rep = await apply_catalog_patch(conn, SHOP_CATALOG, _cp)
+                if _rep:
+                    await conn.execute(
+                        "INSERT INTO settings(key,value) VALUES('catalog_patch_notify',$1) "
+                        "ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", report_text(_rep))
+        except Exception as _e_cp:
+            logging.error(f"catalog patch: {_e_cp}")
 
         # Часть 36: разовый перевод цен генераций на «закуп + ~40%». Цены в
         # bot_gen_prices перекрывают код, поэтому без этой миграции новые цены

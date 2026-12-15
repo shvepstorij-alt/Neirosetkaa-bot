@@ -1,0 +1,514 @@
+{
+ "version": "2026-12-16",
+ "items": [
+  {
+   "key": "chatgpt",
+   "plan": null,
+   "old": "ChatGPT от OpenAI: общение, документы, изображения и программирование. В платных тарифах — новейшие GPT-6.2 Sol и GPT-6.2 Astra (ноябрь 2026), а также GPT-6 и GPT-6.1, Codex для кода и ChatGPT Work для рабочих задач.",
+   "new": "ChatGPT от OpenAI: общение, документы, изображения и программирование. В платных тарифах — новейшая GPT-6.3 Astra (декабрь 2026) с улучшениями в коде, дизайне и анализе, а также GPT-6.2 Sol, Codex для кода и ChatGPT Work для рабочих задач.",
+   "why": "11.12.2026 вышла GPT-6.3 Astra (официальные release notes ChatGPT: Plus, Pro, Business, Enterprise, Edu).",
+   "sources": [
+    "https://openai.com",
+    "https://chatgpt.com/pricing"
+   ]
+  },
+  {
+   "key": "chatgpt",
+   "plan": "Go",
+   "old": "GPT-6 Luna и GPT-5 Thinking Mini с расширенными лимитами, больше генерации изображений, память с учётом прошлых чатов, голос с видео и запланированные задачи. Codex и ChatGPT Work — в ограниченном объёме. Возможен показ рекламы.",
+   "new": "GPT-6 Luna и базовые модели с расширенными лимитами, больше генерации изображений, память с учётом прошлых чатов, голос с видео и запланированные задачи. Codex и ChatGPT Work — ограниченно; без GPT-6.3 Astra. Возможен показ рекламы.",
+   "why": "11.12.2026 вышла GPT-6.3 Astra (официальные release notes ChatGPT: Plus, Pro, Business, Enterprise, Edu).",
+   "sources": [
+    "https://chatgpt.com/pricing",
+    "https://openai.com"
+   ]
+  },
+  {
+   "key": "chatgpt",
+   "plan": "Plus",
+   "old": "Всё из Go, плюс новейшая GPT-6.2 Sol в чате, GPT-6.2 Astra и Sol в ChatGPT Work и Codex, а также GPT-6 и GPT-6.1. Codex, ChatGPT Work на компьютере, в браузере и телефоне, расширенный Deep Research, генерация изображений с размышлением, проекты, свои GPT и ранний доступ к новым функциям.",
+   "new": "Всё из Go, плюс новейшая GPT-6.3 Astra (декабрь 2026), GPT-6.2 Sol, Codex и ChatGPT Work на компьютере, в браузере и телефоне. Расширенный Deep Research, генерация изображений, проекты, свои GPT и ранний доступ к новым функциям.",
+   "why": "11.12.2026 вышла GPT-6.3 Astra (официальные release notes ChatGPT: Plus, Pro, Business, Enterprise, Edu).",
+   "sources": [
+    "https://openai.com",
+    "https://chatgpt.com/pricing"
+   ]
+  },
+  {
+   "key": "chatgpt",
+   "plan": "Новый аккаунт с подпиской Plus",
+   "old": "Все возможности Plus на новом личном аккаунте: GPT-6.2 Sol и GPT-6.2 Astra, GPT-6 и GPT-6.1, Codex и ChatGPT Work. Помогаем зарегистрировать аккаунт и оформляем подписку.",
+   "new": "Все возможности Plus на новом личном аккаунте: GPT-6.3 Astra, GPT-6.2 Sol, Codex и ChatGPT Work. Помогаем зарегистрировать аккаунт и оформляем подписку.",
+   "why": "11.12.2026 вышла GPT-6.3 Astra (официальные release notes ChatGPT: Plus, Pro, Business, Enterprise, Edu).",
+   "sources": [
+    "https://openai.com",
+    "https://chatgpt.com/pricing"
+   ]
+  },
+  {
+   "key": "chatgpt",
+   "plan": "Pro",
+   "old": "Всё из Plus, плюс Pro-режим рассуждений на GPT-6 Astra и GPT-5.6 Sol Pro, безлимитная и ускоренная генерация изображений, максимум Deep Research, фоновый агент Dots, Codex и Work с длинными сессиями. Каждый уровень Pro включает ежемесячные API-кредиты OpenAI на сумму своей цены.",
+   "new": "Всё из Plus, плюс максимальные лимиты на GPT-6.3 Astra, безлимитная и ускоренная генерация изображений, максимум Deep Research, агент Dots, длинные сессии Codex и Work. Каждый уровень Pro включает ежемесячные API-кредиты OpenAI на сумму тарифа.",
+   "why": "11.12.2026 вышла GPT-6.3 Astra (официальные release notes ChatGPT: Plus, Pro, Business, Enterprise, Edu).",
+   "sources": [
+    "https://openai.com",
+    "https://chatgpt.com/pricing",
+    "https://community.openai.com"
+   ]
+  },
+  {
+   "key": "kling",
+   "plan": null,
+   "old": "Kling AI — сервис генерации видео и изображений по тексту и картинкам. Новейшая модель — Kling 4.0 (с октября 2026): видео до 30 секунд со стерео-звуком; также доступны Kling 4.0 Flash, VIDEO 3.0 и IMAGE 4.0.",
+   "new": "Kling AI — сервис генерации видео и изображений по тексту и картинкам. Доступны Kling 4.5 Preview (с декабря 2026: видео до 45 с и Draft Mode 480p→1080p), Kling 4.0 (до 30 с, 4K HDR и стерео-звук), Kling 4.0 Flash и IMAGE 4.0.",
+   "why": "14.12.2026 запущен ранний доступ Kling 4.5 Preview; у Kling 4.0 подтверждена поддержка 4K и 10-bit HDR.",
+   "sources": [
+    "https://kling.ai"
+   ]
+  },
+  {
+   "key": "kling",
+   "plan": "Standard",
+   "old": "660 кредитов в месяц (около 13 пятисекундных видео Kling 4.0 в 720p). Доступ к Kling 4.0, ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 50 элементов (Elements). Коммерческое использование результатов.",
+   "new": "660 кредитов в месяц. Доступ к Kling 4.5 Preview и Kling 4.0, ускоренная генерация, видео в 1080p/4K, продление видео, апскейл изображений, без водяного знака, до 50 элементов (Elements). Коммерческое использование результатов.",
+   "why": "Добавлены Kling 4.5 Preview и 4K.",
+   "sources": [
+    "https://kling.ai"
+   ]
+  },
+  {
+   "key": "kling",
+   "plan": "Pro",
+   "old": "3000 кредитов в месяц. Kling 4.0 и все модели Kling, ускоренная генерация, видео в 1080p, продление видео, апскейл изображений, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям. Коммерческое использование результатов.",
+   "new": "3 000 кредитов в месяц. Kling 4.5 Preview, Kling 4.0 и все модели Kling, ускоренная генерация, видео в 1080p/4K, продление видео, апскейл изображений, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям. Коммерческое использование результатов.",
+   "why": "Добавлены Kling 4.5 Preview и 4K.",
+   "sources": [
+    "https://kling.ai"
+   ]
+  },
+  {
+   "key": "kling",
+   "plan": "Premier",
+   "old": "8000 кредитов в месяц (есть уровни на 18 000, 28 000 и 38 000). Всё, что в Pro: Kling 4.0, ускоренная генерация, видео в 1080p, продление видео, апскейл, без водяного знака, до 150 элементов, приоритетный доступ к новым функциям, коммерческое использование.",
+   "new": "8 000 кредитов в месяц (есть уровни на 18 000, 28 000 и 38 000). Всё из Pro: Kling 4.5 Preview и Kling 4.0 (включая ранний доступ к 4K HDR / Dolby Vision), ускоренная генерация, продление видео, апскейл, без водяного знака, до 150 элементов, приоритетный доступ к новинкам и коммерческое использование.",
+   "why": "Добавлены Kling 4.5 Preview и ранний доступ к 4K HDR / Dolby Vision на Premier.",
+   "sources": [
+    "https://kling.ai"
+   ]
+  },
+  {
+   "key": "suno",
+   "plan": null,
+   "old": "Suno — ИИ-сервис для создания песен и музыки по текстовому описанию, с вокалом или инструменталом. Новейшее поколение — v6 (с 9 сентября 2026): в платных тарифах модели v6 и v6-wild, песни до 8 минут, правка отдельных частей песни и мэшапы; есть Suno Studio, Voices и Custom Models.",
+   "new": "Suno — ИИ-сервис для создания песен и музыки по текстовому описанию, с вокалом или инструменталом. В платных тарифах доступны новейшие модели v6.1 и v6.1-wild (декабрь 2026), а также v6, песни до 8 минут, правка фрагментов и мэшапы; есть Suno Studio, Voices и Custom Models.",
+   "why": "14.12.2026 вышли модели v6.1 и v6.1-wild.",
+   "sources": [
+    "https://suno.com",
+    "https://suno.com/pricing"
+   ]
+  },
+  {
+   "key": "suno",
+   "plan": "Pro",
+   "old": "2 500 кредитов на песни и 20 скачиваний песен в месяц, модели v6 и v6-wild, права на коммерческое использование песен, созданных по подписке, 2 типа разделения на стемы, приоритетная очередь (до 10 песен одновременно), песни своим голосом и собственные модели.",
+   "new": "2 500 кредитов на песни и 20 скачиваний в месяц, модели v6.1, v6.1-wild и v6, права на коммерческое использование песен, созданных по подписке, 2 типа разделения на стемы, приоритетная очередь (до 10 песен одновременно), Voices и собственные модели.",
+   "why": "Обновлены модели до v6.1 и v6.1-wild.",
+   "sources": [
+    "https://suno.com",
+    "https://suno.com/pricing"
+   ]
+  },
+  {
+   "key": "suno",
+   "plan": "Premier",
+   "old": "Всё из Pro, плюс 10 000 кредитов и 60 скачиваний в месяц, модели v6 и v6-wild, Suno Studio (MIDI, эффекты, автоматизация), 3 типа разделения на стемы, загрузка аудио до 30 минут, добавление вокала или инструментала к готовым песням и расширенное редактирование.",
+   "new": "Всё из Pro, плюс 10 000 кредитов и 60 стандартных скачиваний в месяц, модели v6.1 и v6.1-wild, Suno Studio (браузерная DAW: MIDI, эффекты, автоматизация; экспорт внутри Studio не расходует базовый лимит скачиваний), 3 типа разделения на стемы, загрузка аудио до 30 минут и расширенное редактирование.",
+   "why": "Добавлены v6.1 / v6.1-wild и уточнено правило экспорта в Suno Studio вне лимита 60 скачиваний.",
+   "sources": [
+    "https://suno.com",
+    "https://suno.com/pricing",
+    "https://suno.com/studio"
+   ]
+  },
+  {
+   "key": "perplexity",
+   "plan": null,
+   "old": "Perplexity — ИИ-поисковик, который отвечает со ссылками на источники. В подписке доступны продвинутые модели (GPT-6.2 Sol, Gemini 4 Neon, Claude Sonnet 5.5 и др.), Research, браузерный агент Comet Assistant и создание файлов и приложений.",
+   "new": "Perplexity — ИИ-поисковик со ссылками на источники и агентными инструментами. В подписке доступны продвинутые модели (GPT-6.2 Sol, Gemini 4 Neon, Claude Sonnet 5.5 и др.), Research, браузерный агент Comet, Perplexity Computer и создание файлов и приложений.",
+   "why": "Добавлен агент Perplexity Computer; GPT-6.3 Astra не включена, т.к. не подтверждена в официальной справке моделей подписки Pro/Max.",
+   "sources": [
+    "https://perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you",
+    "https://perplexity.ai/help-center/en/articles/10354919-what-advanced-ai-models-are-included-in-my-subscription"
+   ]
+  },
+  {
+   "key": "perplexity",
+   "plan": "Pro",
+   "old": "Расширенный доступ к Pro Search и продвинутым моделям: GPT-6.2 Sol, Gemini 4 Neon, Claude Sonnet 5.5, Grok 4.7, Kimi K3 и др. Генерация изображений и видео, повышенные лимиты на загрузку и анализ файлов, ограниченное число запросов Create files and apps в месяц.",
+   "new": "Расширенный доступ к Pro Search и продвинутым моделям (GPT-6.2 Sol, Gemini 4 Neon, Claude Sonnet 5.5, Grok и др.), генерация изображений и видео, повышенные лимиты на загрузку и анализ файлов, еженедельная квота Perplexity Computer и запросы Create files and apps.",
+   "why": "Добавлена подтверждённая еженедельная квота Perplexity Computer в Pro; неподтверждённая GPT-6.3 Astra не добавлена.",
+   "sources": [
+    "https://perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you",
+    "https://perplexity.ai/help-center/en/articles/10354919-what-advanced-ai-models-are-included-in-my-subscription"
+   ]
+  },
+  {
+   "key": "perplexity",
+   "plan": "Max",
+   "old": "Всё из Pro плюс максимальный доступ к моделям, включая GPT-6.2 Astra, Gemini 4 Carbon, Claude Opus 5.5 и Claude Fable 5.2. Самый высокий лимит запросов браузерного агента Comet, расширенные лимиты Create files and apps, ранний доступ к новым продуктам и приоритетная поддержка.",
+   "new": "Всё из Pro, плюс максимальный доступ к топовым моделям (GPT-6.2 Astra, Gemini 4 Carbon, Claude Opus 5.5 и Claude Fable 5.2), 10 000 кредитов в месяц для Perplexity Computer, самый высокий лимит запросов Comet и Create files and apps, ранний доступ и приоритетная поддержка.",
+   "why": "Добавлены подтверждённые 10 000 кредитов/мес на Perplexity Computer; неподтверждённая GPT-6.3 Astra не добавлена.",
+   "sources": [
+    "https://perplexity.ai/help-center/en/articles/11680686-perplexity-max",
+    "https://perplexity.ai/help-center/en/articles/10354919-what-advanced-ai-models-are-included-in-my-subscription"
+   ]
+  },
+  {
+   "key": "cursor",
+   "plan": null,
+   "old": "Cursor — редактор кода с ИИ-агентом, облачными агентами и автоматизациями. С 12 октября 2026 новые подписки оформляются через The X Subscription вместе с Grok и X Premium.",
+   "new": "Cursor — редактор кода с ИИ-агентом, облачными агентами и автоматизациями. С октября 2026 новые подписки оформляются через The X Subscription вместе с Grok и X Premium; лимиты пула обновляются еженедельно.",
+   "why": "Уточнено еженедельное обновление общего пула использования.",
+   "sources": [
+    "https://cursor.com/en/pricing",
+    "https://cursor.com/help/account-and-billing/pricing"
+   ]
+  },
+  {
+   "key": "cursor",
+   "plan": "Pro",
+   "old": "Прежний тариф Pro (у новых клиентов ему соответствует Premium): агент Cursor, облачные агенты и автоматизации, Bugbot для ревью кода, новейшие модели Grok и сторонние модели по цене API. Недельный запас в 4 раза больше Plus, общий с Grok.",
+   "new": "Прежний тариф Pro (у новых клиентов ему соответствует Premium): агент Cursor, облачные агенты и автоматизации, Bugbot для ревью кода, модели Grok/Composer в общем недельном пуле (4× от Plus). Сторонние модели (Claude, GPT и др.) оплачиваются отдельно по тарифам API через предоплаченные кредиты.",
+   "why": "Уточнено, что сторонние модели не входят в недельный пул подписки и оплачиваются отдельно по API.",
+   "sources": [
+    "https://cursor.com/en/pricing",
+    "https://cursor.com/help/account-and-billing/pricing"
+   ]
+  },
+  {
+   "key": "cursor",
+   "plan": "Pro+",
+   "old": "Прежний тариф Pro+ (у новых клиентов ему соответствует Super): всё из Premium, запас использования в 15 раз больше Plus и приоритетный доступ к моделям в часы пик.",
+   "new": "Прежний тариф Pro+ (у новых клиентов ему соответствует Super): всё из Premium, недельный запас использования в 15× больше Plus, приоритетный доступ к моделям в часы пик и подключение сторонних моделей отдельно по предоплате API.",
+   "why": "Уточнено еженедельное обновление и отдельная оплата сторонних моделей по API.",
+   "sources": [
+    "https://cursor.com/en/pricing",
+    "https://cursor.com/help/account-and-billing/pricing"
+   ]
+  },
+  {
+   "key": "gemini",
+   "plan": null,
+   "old": "Google AI Pro — подписка Google на ИИ-сервисы: приложение Gemini с моделью Gemini 4 Neon и Veo, Deep Research, Google Flow, Gemini в Gmail и Документах, Gemini Notebook, а также облачное хранилище.",
+   "new": "Google AI — подписка Google на ИИ-сервисы: приложение Gemini с моделями Gemini 4, генерация видео и медиа в Google Flow (Veo и Gemini Omni), Deep Research, Gemini в Gmail и Документах, Gemini Notebook и облачное хранилище Google One.",
+   "why": "Добавлена мультимодальная модель Gemini Omni в Google Flow и отражена общая линейка Google AI (Plus/Pro/Ultra).",
+   "sources": [
+    "https://one.google.com/about/google-ai-plans/",
+    "https://blog.google"
+   ]
+  },
+  {
+   "key": "gemini",
+   "plan": "Pro",
+   "old": "Gemini 4 Neon в приложении Gemini, расширенный Deep Research, генерация изображений, видео и музыки (Veo, Nano Banana Pro). 1000 кредитов Google Flow в месяц, Gemini в Gmail, Docs и Sheets, расширенный Gemini Notebook, Google Antigravity и AI Studio, 5 ТБ хранилища.",
+   "new": "Google AI Pro: Gemini 4 Neon в приложении Gemini, расширенный Deep Research, генерация изображений, видео и музыки (Veo, Gemini Omni, Nano Banana Pro). 1 000 кредитов Google Flow в месяц, Gemini в Gmail, Docs и Sheets, расширенный Gemini Notebook, Google Antigravity, AI Studio и 5 ТБ хранилища.",
+   "why": "Добавлена модель Gemini Omni в Google Flow.",
+   "sources": [
+    "https://one.google.com/about/google-ai-plans/",
+    "https://blog.google",
+    "https://gemini.google"
+   ]
+  },
+  {
+   "key": "github",
+   "plan": null,
+   "old": "GitHub Copilot — ИИ-помощник для программистов: автодополнение кода, Copilot Chat в IDE, Copilot CLI, облачный агент Copilot (cloud agent), Copilot Spaces и Spark.",
+   "new": "GitHub Copilot — ИИ-помощник для программистов: автодополнение кода, Copilot Chat в IDE, Copilot CLI, облачный агент (cloud agent), интеграция сторонних агентов (Claude Code, Codex), Copilot Spaces и Spark.",
+   "why": "Добавлена подтверждённая интеграция партнёрских агентов Claude Code и Codex.",
+   "sources": [
+    "https://docs.github.com/en/copilot/get-started/plans",
+    "https://github.com/features/copilot"
+   ]
+  },
+  {
+   "key": "github",
+   "plan": "Pro",
+   "old": "Безлимитное автодополнение кода и next edit suggestions, Copilot Chat в IDE, навыки (skills), облачный агент. Ежемесячно 1500 AI-кредитов (1000 базовых + 500 flex) на Chat, CLI, cloud agent, Spaces и Spark. Доступ к набору моделей. Кредиты обнуляются 1-го числа.",
+   "new": "Безлимитное автодополнение кода и next edit suggestions, Copilot Chat в IDE, облачный агент, ревью кода и поддержка сторонних агентов (Claude Code, Codex). Ежемесячно 1 500 AI-кредитов (1 000 базовых + 500 flex) на Chat, CLI, агентов, Spaces и Spark; обнуляются 1-го числа.",
+   "why": "Добавлена поддержка партнёрских агентов Claude Code и Codex.",
+   "sources": [
+    "https://docs.github.com/en/copilot/get-started/plans",
+    "https://github.com/features/copilot"
+   ]
+  },
+  {
+   "key": "github",
+   "plan": "Pro+",
+   "old": "Всё из Pro плюс доступ к премиальным моделям и увеличенный лимит: 7000 AI-кредитов в месяц (3900 базовых + 3100 flex). Автодополнение кода безлимитно. Кредиты расходуются на Chat, CLI, cloud agent, Spaces и Spark и обнуляются 1-го числа месяца.",
+   "new": "Всё из Pro, плюс доступ к премиальным моделям (включая Opus) и увеличенный лимит: 7 000 AI-кредитов в месяц (3 900 базовых + 3 100 flex). Автодополнение кода безлимитно; кредиты расходуются на Chat, CLI, агентов, Spaces и Spark и обнуляются 1-го числа.",
+   "why": "Уточнён доступ к премиальным моделям и агентам.",
+   "sources": [
+    "https://docs.github.com/en/copilot/get-started/plans",
+    "https://github.com/features/copilot"
+   ]
+  },
+  {
+   "key": "higgsfield",
+   "plan": "Ultra",
+   "old": "Ultra 3 000: 3 000 кредитов в месяц (есть уровни на 6 000 и 9 000), все модели Seedance, безлимитный набор моделей изображений (Nano Banana, Kling Image 4.0, Seedream, Flux.2 Pro) и окна на Nano Banana Pro, Seedream 5.0 Pro и GPT Image 2.6, безлимитные параллельные генерации.",
+   "new": "Ultra 3 000: 3 000 кредитов в месяц (есть уровни на 6 000 и 9 000), все модели платформы, акционные веб-окна безлимита на избранные модели изображений (только в веб-интерфейсе), приоритетная очередь и до 8 параллельных генераций видео и 8 изображений.",
+   "why": "Исправлена ошибка: в Ultra лимит параллельных генераций составляет до 8 видео и 8 изображений, а безлимитные окна действуют только в веб-интерфейсе.",
+   "sources": [
+    "https://higgsfield.ai/pricing"
+   ]
+  },
+  {
+   "key": "freepik",
+   "plan": "Pro",
+   "old": "112 500 ИИ-кредитов в месяц (есть вариант на 300 000), больше, чем в Plus. Расширенный режим Relax, ранний доступ к новым моделям, Merchandise License, апскейлеры Magnific, премиум-сток 250+ млн файлов и коммерческая лицензия.",
+   "new": "Уровень Pro Starter — 112 500 ИИ-кредитов в месяц (1,5 млн при годовой оплате; старший уровень Pro — 300 000/мес или 4 млн/год). Расширенный режим Relax, приоритетная обработка, Merchandise License, апскейлеры Magnific, премиум-сток 250+ млн файлов и коммерческая лицензия.",
+   "why": "Подтверждено официальное деление на два уровня Pro (112 500 и 300 000 кредитов/мес).",
+   "sources": [
+    "https://www.magnific.com/pricing",
+    "https://www.magnific.com/ai/docs/plans-and-pricing"
+   ]
+  },
+  {
+   "key": "canva",
+   "plan": null,
+   "old": "Canva — онлайн-редактор для дизайна, презентаций, видео и соцсетей с шаблонами и ИИ-инструментами (Magic Write, Magic Media, Generative Fill, удаление фона).",
+   "new": "Canva — онлайн-редактор для дизайна, презентаций, видео и соцсетей с шаблонами, интеграцией Affinity и ИИ-инструментами Magic Studio (Magic Write, Magic Media, Generative Fill, удаление фона).",
+   "why": "Добавлена подтверждённая интеграция с Affinity.",
+   "sources": [
+    "https://www.canva.com/help/upgrade-to-canva-pro/",
+    "https://www.canva.com"
+   ]
+  },
+  {
+   "key": "canva",
+   "plan": "Pro",
+   "old": "Более 141 млн премиум-фото, видео, графики и аудио, 3,6 млн+ шаблонов. ИИ-инструменты: изменение размера, перевод, удаление фона, Generative Fill, Magic Write, Magic Media; ИИ в 10 раз больше, чем в Free. 5 Brand Kit, 100 ГБ облака, планировщик публикаций.",
+   "new": "Более 141 млн премиум-фото, видео, графики и аудио, 3,6 млн+ шаблонов, доступ к интеграции с Affinity. ИИ-инструменты Magic Studio: изменение размера, перевод, удаление фона, Generative Fill, Magic Write, Magic Media (есть опциональный аддон AI Pass). 5 Brand Kit, 100 ГБ облака, планировщик публикаций.",
+   "why": "Добавлены подтверждённые интеграция с Affinity и опция AI Pass.",
+   "sources": [
+    "https://www.canva.com/help/upgrade-to-canva-pro/",
+    "https://www.canva.com"
+   ]
+  },
+  {
+   "key": "gamma",
+   "plan": "Plus",
+   "old": "1 500 ИИ-кредитов в месяц (неиспользованные переносятся, до 2× от объёма тарифа), базовые и продвинутые модели генерации изображений, до 100 слайдов за один запрос, без значка «Made with Gamma» в опубликованных и экспортированных материалах.",
+   "new": "1 500 ИИ-кредитов в месяц (остаток переносится до 2× объёма тарифа, возможна докупка), базовые и продвинутые модели генерации изображений, до 100 слайдов за запрос, без значка «Made with Gamma».",
+   "why": "Добавлена подтверждённая возможность докупки доп. кредитов.",
+   "sources": [
+    "https://help.gamma.app/en/articles/8077107-gamma-pricing",
+    "https://gamma.app/pricing"
+   ]
+  },
+  {
+   "key": "gamma",
+   "plan": "Pro",
+   "old": "4 000 ИИ-кредитов в месяц, базовые, продвинутые и премиальные модели изображений, до 100 слайдов за запрос, без значка «Made with Gamma». Доступ к API, колонтитулы, защита паролем, свои домены (до 10 сайтов), подробная аналитика просмотров.",
+   "new": "4 000 ИИ-кредитов в месяц (остаток переносится до 2× объёма, возможна докупка), базовые, продвинутые и премиальные модели изображений, до 100 слайдов за запрос, без значка «Made with Gamma». Доступ к API, колонтитулы, защита паролем, свои домены (до 10 сайтов), подробная аналитика просмотров.",
+   "why": "Добавлены подтверждённые перенос остатка до 2× и докупка кредитов.",
+   "sources": [
+    "https://help.gamma.app/en/articles/8077107-gamma-pricing",
+    "https://gamma.app/pricing"
+   ]
+  },
+  {
+   "key": "krea",
+   "plan": null,
+   "old": "Krea — набор ИИ-инструментов для генерации и редактирования изображений, видео и 3D. Модели: Krea 3, Nano Banana Pro, FLUX 3, Seedream 5.0 Pro, Seedance 2.5, Kling 4, Veo 3.1 и др.; апскейлер, Realtime Canvas, обучение LoRA.",
+   "new": "Krea — набор ИИ-инструментов для генерации и редактирования изображений, видео и 3D. Модели: Krea 3, Nano Banana Pro, FLUX 3, Seedream 5.0 Pro, Seedance 2.5, Kling 4, Veo 3.1 и др.; апскейлер до 22K, Realtime Canvas, обучение LoRA, Krea Nodes и App Builder.",
+   "why": "Добавлены подтверждённые апскейл до 22K, Krea Nodes и App Builder.",
+   "sources": [
+    "https://www.krea.ai/pricing",
+    "https://www.krea.ai/"
+   ]
+  },
+  {
+   "key": "krea",
+   "plan": "Basic",
+   "old": "5 000 вычислительных единиц в месяц, все модели изображений, все 3D- и lipsync-модели, избранные видеомодели, обучение LoRA (до 50 изображений), коммерческая лицензия.",
+   "new": "5 000 вычислительных единиц в месяц и безлимитные генерации в режиме Relax (на избранных моделях). Все модели изображений, 3D и lipsync, избранные видеомодели, апскейл до 22K, Krea Nodes, App Builder, обучение LoRA (до 50 изображений), коммерческая лицензия.",
+   "why": "На krea.ai/pricing режим Relax, апскейл до 22K, Krea Nodes и App Builder включены уже в Basic.",
+   "sources": [
+    "https://www.krea.ai/pricing"
+   ]
+  },
+  {
+   "key": "krea",
+   "plan": "Pro",
+   "old": "20 000 вычислительных единиц в месяц, все модели изображений и все видеомодели, все 3D- и lipsync-модели, обучение LoRA (до 50 изображений), коммерческая лицензия, больше одновременных генераций, чем в Basic.",
+   "new": "20 000 вычислительных единиц в месяц и безлимитные генерации в режиме Relax. Все модели изображений, видео, 3D и lipsync, апскейл до 22K, Krea Nodes, App Builder, обучение LoRA (до 50 изображений), коммерческая лицензия и расширенная очередь.",
+   "why": "Добавлены безлимитные генерации в режиме Relax, апскейл до 22K, Krea Nodes и App Builder.",
+   "sources": [
+    "https://www.krea.ai/pricing"
+   ]
+  },
+  {
+   "key": "make",
+   "plan": "Core",
+   "old": "Базовый платный тариф Make: до 300 000 кредитов в месяц. Можно подключить собственного ИИ-провайдера и использовать его в Make AI Toolkit и Make AI Agents, оплачивая токены провайдеру напрямую. Доступна автодокупка дополнительных кредитов.",
+   "new": "Базовый платный тариф Make: от 10 000 до 300 000 кредитов в месяц (объём зависит от выбранной ступени). Неограниченное число активных сценариев, минимальный интервал запуска 1 минута, Make AI Agents и Make AI Toolkit (с подключением своего ИИ-провайдера), автодокупка кредитов.",
+   "why": "Уточнена база «от 10 000» (без неё «до 300 000» вводит в заблуждение), добавлены безлимит активных сценариев и интервал 1 мин.",
+   "sources": [
+    "https://www.make.com/en/pricing"
+   ]
+  },
+  {
+   "key": "zoom",
+   "plan": "Business",
+   "old": "Встречи до 30 часов и до 300 участников, неограниченные доски Whiteboard и страницы бронирования Scheduler, SSO и управляемые домены, управление устройствами, хранение данных в разных регионах, API архивации и защиты от утечек.",
+   "new": "Всё из Pro (включая AI Companion и 10 ГБ облачного хранилища для записей на пользователя), плюс встречи до 30 часов и до 300 участников, неограниченные Whiteboard и Scheduler, SSO, управляемые домены, управление устройствами и региональное хранение данных.",
+   "why": "На zoom.us/pricing подтверждено, что Business включает AI Companion и 10 ГБ облака на пользователя из Pro.",
+   "sources": [
+    "https://zoom.us/pricing",
+    "https://www.zoom.com/en/pricing/"
+   ]
+  },
+  {
+   "key": "spotify",
+   "plan": null,
+   "old": "Spotify Premium — музыка без рекламы, прослушивание офлайн и воспроизведение треков в любом порядке.",
+   "new": "Spotify Premium — музыка без рекламы, прослушивание офлайн, воспроизведение треков в любом порядке и звук Lossless (FLAC до 24-бит/44,1 кГц в поддерживаемых регионах).",
+   "why": "На spotify.com подтверждено включение Lossless FLAC до 24-бит/44,1 кГц в Premium.",
+   "sources": [
+    "https://www.spotify.com/us/premium/"
+   ]
+  },
+  {
+   "key": "spotify",
+   "plan": "Individual",
+   "old": "Один аккаунт Premium: музыка без рекламы, скачивание для прослушивания офлайн, любые треки в любом порядке. Отменить можно в любой момент.",
+   "new": "Один аккаунт Premium: музыка без рекламы, скачивание офлайн, любые треки в любом порядке, звук Lossless (FLAC до 24-бит/44,1 кГц; отдельные функции и аудиокниги зависят от региона аккаунта). Отменить можно в любой момент.",
+   "why": "Добавлен подтверждённый Lossless FLAC с оговоркой по региональной доступности.",
+   "sources": [
+    "https://www.spotify.com/us/premium/"
+   ]
+  },
+  {
+   "key": "openrouter",
+   "plan": null,
+   "old": "OpenRouter — единый API и чат-интерфейс для 600+ моделей от 80+ провайдеров, включая Claude Opus 5.5, GPT-6.2 Sol, Gemini 4 Carbon и DeepSeek V4.1. Пополнение баланса кредитов, которые списываются за запросы к моделям.",
+   "new": "OpenRouter — единый API и чат-интерфейс для 600+ моделей от 80+ провайдеров, включая GPT-6.3 Astra, Claude Opus 5.5, Gemini 4 Carbon и DeepSeek V4.1. Списание с баланса по базовым ценам провайдеров без наценки на токены.",
+   "why": "Обновлён пример модели до GPT-6.3 Astra (openai/gpt-6.3-astra) и добавлено 0% наценки на токены.",
+   "sources": [
+    "https://openrouter.ai/",
+    "https://openrouter.ai/docs/faq"
+   ]
+  },
+  {
+   "key": "chatgpt_credits",
+   "plan": null,
+   "old": "Пополнение кредитов ChatGPT для дополнительных платных функций. Выберите нужный пакет; кредиты расходуются по правилам поддерживаемого инструмента и не заменяют подписку Go, Plus или Pro.",
+   "new": "Пополнение дополнительных кредитов ChatGPT (Extra usage) сверх лимитов активной подписки Plus, Pro или Business. Кредиты расходуются после исчерпания базовой квоты плана и действуют 12 месяцев. Не заменяют подписку Go, Plus или Pro.",
+   "why": "Уточнена официальная механика Extra usage credits и срок действия 12 месяцев.",
+   "sources": [
+    "https://openai.com",
+    "https://help.openai.com"
+   ]
+  },
+  {
+   "key": "zai",
+   "plan": "Pro",
+   "old": "GLM Coding Plan Pro: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 12 000 кредитов на 5 часов и 60 000 в неделю (в 6 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP.",
+   "new": "GLM Coding Plan Pro: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 12 000 кредитов на 5 часов и 60 000 в неделю (в 6 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP. Вне пиковых часов кредиты расходуются вдвое медленнее.",
+   "why": "Скидка 50% вне пиковых часов (пн–пт 14:00–18:00 UTC+8) действует на всех тарифах, но была пропущена в Pro.",
+   "sources": [
+    "https://docs.z.ai/devpack/overview",
+    "https://z.ai/subscribe"
+   ]
+  },
+  {
+   "key": "zai",
+   "plan": "Max",
+   "old": "GLM Coding Plan Max: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 28 000 кредитов на 5 часов и 140 000 в неделю (в 14 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP.",
+   "new": "GLM Coding Plan Max: GLM-5.4, GLM-5.3 и GLM-5.3-Flash, 28 000 кредитов на 5 часов и 140 000 в неделю (в 14 раз больше Lite). Понимание изображений, Web Search MCP, Web Reader MCP и Zread MCP. Вне пиковых часов кредиты расходуются вдвое медленнее.",
+   "why": "Скидка 50% вне пиковых часов действует на всех тарифах, но была пропущена в Max.",
+   "sources": [
+    "https://docs.z.ai/devpack/overview",
+    "https://z.ai/subscribe"
+   ]
+  },
+  {
+   "key": "youtube",
+   "plan": null,
+   "old": "YouTube Premium — YouTube без рекламы, фоновое воспроизведение, скачивание видео и YouTube Music Premium в одной подписке.",
+   "new": "YouTube Premium — полный тариф YouTube без рекламы (включая Shorts и музыку), фоновое воспроизведение, скачивание видео и YouTube Music Premium в одной подписке.",
+   "why": "Уточнено отличие полного Premium от расширенного YouTube Premium Lite (без YouTube Music и с рекламой в Shorts/музыке).",
+   "sources": [
+    "https://www.youtube.com/premium",
+    "https://support.google.com/youtube/answer/6308116"
+   ]
+  },
+  {
+   "key": "youtube",
+   "plan": "Premium",
+   "old": "Видео без рекламы, фоновое воспроизведение, скачивание для офлайн-просмотра, YouTube Music Premium, картинка в картинке для музыки, 1080p Premium с повышенным битрейтом, звук 256 кбит/с, продолжение просмотра на других устройствах.",
+   "new": "Полный YouTube Premium (не Lite): видео и Shorts без рекламы, фоновое воспроизведение, скачивание для офлайн-просмотра, YouTube Music Premium, картинка в картинке для музыки, 1080p Premium с повышенным битрейтом, звук 256 кбит/с, продолжение просмотра на других устройствах.",
+   "why": "Чёткое отличие полного YouTube Premium от Premium Lite.",
+   "sources": [
+    "https://www.youtube.com/premium",
+    "https://support.google.com/youtube/answer/6308116"
+   ]
+  },
+  {
+   "key": "telegram",
+   "plan": null,
+   "old": "Telegram Premium — подписка с удвоенными лимитами, загрузкой файлов до 4 ГБ, быстрым скачиванием, расшифровкой голосовых, отсутствием рекламы и переводом чатов в реальном времени.",
+   "new": "Telegram Premium — подписка с удвоенными лимитами, загрузкой файлов до 4 ГБ, быстрым скачиванием, расшифровкой голосовых, отсутствием рекламы, переводом чатов в реальном времени и инструментами Telegram Business.",
+   "why": "Подтверждено бесплатное включение инструментов Telegram Business в Telegram Premium.",
+   "sources": [
+    "https://telegram.org/faq_premium",
+    "https://telegram.org/blog/telegram-business"
+   ]
+  },
+  {
+   "key": "telegram",
+   "plan": "3 месяца",
+   "old": "Telegram Premium на 3 месяца: удвоенные лимиты, файлы до 4 ГБ, быстрое скачивание, расшифровка голосовых и видеосообщений, без рекламы, премиум-стикеры и реакции, свои эмодзи и эмодзи-статусы, значок в профиле, перевод чатов.",
+   "new": "Telegram Premium на 3 месяца: удвоенные лимиты, файлы до 4 ГБ, быстрое скачивание, расшифровка голосовых и видеосообщений, без рекламы, перевод чатов, инструменты Telegram Business, премиум-стикеры и реакции, свои эмодзи, эмодзи-статусы и значок в профиле.",
+   "why": "Добавлены инструменты Telegram Business.",
+   "sources": [
+    "https://telegram.org/faq_premium",
+    "https://telegram.org/blog/telegram-business"
+   ]
+  },
+  {
+   "key": "telegram",
+   "plan": "6 месяцев",
+   "old": "Telegram Premium на 6 месяцев: удвоенные лимиты, файлы до 4 ГБ, быстрое скачивание, расшифровка голосовых и видеосообщений, без рекламы, премиум-стикеры и реакции, свои эмодзи и эмодзи-статусы, значок в профиле, перевод чатов.",
+   "new": "Telegram Premium на 6 месяцев: удвоенные лимиты, файлы до 4 ГБ, быстрое скачивание, расшифровка голосовых и видеосообщений, без рекламы, перевод чатов, инструменты Telegram Business, премиум-стикеры и реакции, свои эмодзи, эмодзи-статусы и значок в профиле.",
+   "why": "Добавлены инструменты Telegram Business.",
+   "sources": [
+    "https://telegram.org/faq_premium",
+    "https://telegram.org/blog/telegram-business"
+   ]
+  },
+  {
+   "key": "telegram",
+   "plan": "12 месяцев",
+   "old": "Telegram Premium на 12 месяцев: удвоенные лимиты, файлы до 4 ГБ, быстрое скачивание, расшифровка голосовых и видеосообщений, без рекламы, премиум-стикеры и реакции, свои эмодзи и эмодзи-статусы, значок в профиле, перевод чатов.",
+   "new": "Telegram Premium на 12 месяцев: удвоенные лимиты, файлы до 4 ГБ, быстрое скачивание, расшифровка голосовых и видеосообщений, без рекламы, перевод чатов, инструменты Telegram Business, премиум-стикеры и реакции, свои эмодзи, эмодзи-статусы и значок в профиле.",
+   "why": "Добавлены инструменты Telegram Business.",
+   "sources": [
+    "https://telegram.org/faq_premium",
+    "https://telegram.org/blog/telegram-business"
+   ]
+  },
+  {
+   "key": "appstore",
+   "plan": null,
+   "old": "Пополнение баланса Apple ID подарочным кодом для оплаты приложений, игр, покупок внутри приложений, iCloud+ и Apple Music. Выберите страну своего аккаунта и номинал в соответствующей валюте.",
+   "new": "Пополнение баланса Apple Account (Apple ID) подарочным кодом для оплаты приложений, игр, покупок внутри приложений, iCloud+ и Apple Music. Выберите страну своего аккаунта и номинал в соответствующей валюте.",
+   "why": "Apple официально использует название Apple Account вместо Apple ID.",
+   "sources": [
+    "https://support.apple.com/en-us/118242"
+   ]
+  }
+ ]
+}
