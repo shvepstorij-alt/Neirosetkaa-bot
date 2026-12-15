@@ -23,7 +23,9 @@ def _norm(text):
 
 
 def _ident(value):
-    return re.sub(r"[^\w]+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
+    # «+» значим: Pro и Pro+ — разные тарифы (раньше оба становились «pro»).
+    value = unicodedata.normalize("NFKC", str(value or "")).casefold().replace("+", " plus ")
+    return re.sub(r"[^\w]+", " ", value).strip()
 
 
 def load_patch(path):
@@ -70,9 +72,16 @@ def plan_patch(catalog, items):
             cur = svc.get("desc", "")
             target = None
         else:
-            target = next((p for p in svc.get("plans", []) if _ident(p.get("name")) == _ident(plan_name)), None)
+            plans = svc.get("plans", [])
+            target = next((p for p in plans if _ident(p.get("name")) == _ident(plan_name)), None)
             if target is None:
-                skipped.append((it, "тарифа нет в каталоге"))
+                # Название в каталоге другое («Pro 200$», «Pro (1 мес)»): ищем тариф,
+                # у которого описание дословно равно старому тексту — только если он один.
+                same = [p for p in plans if _norm(p.get("desc")) in (_norm(it.get("old")), _norm(it.get("new")))]
+                target = same[0] if len(same) == 1 else None
+            if target is None:
+                names = ", ".join(str(p.get("name")) for p in plans[:8])
+                skipped.append((it, "тарифа нет в каталоге" + (f" (есть: {names})" if names else "")))
                 continue
             cur = target.get("desc", "")
         if _norm(cur) == _norm(it["new"]):

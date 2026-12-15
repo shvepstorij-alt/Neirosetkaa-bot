@@ -95,6 +95,25 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(cp.resolve_keys(cat, "perplexity"), ["perplexity"])
 
 
+class PlanMatchTest(unittest.TestCase):
+    def test_pro_and_pro_plus_differ(self):
+        cat = {"github": {"name": "GitHub", "desc": "", "plans": [
+            {"name": "Pro", "desc": "старый Pro"}, {"name": "Pro+", "desc": "старый Pro+"}]}}
+        apply, skipped = cp.plan_patch(cat, [{"key": "github", "plan": "Pro+", "old": "старый Pro+", "new": "новый Pro+"}])
+        self.assertEqual(apply[0][2]["name"], "Pro+")
+
+    def test_renamed_plan_found_by_old_text(self):
+        cat = {"chatgpt": {"name": "ChatGPT", "desc": "", "plans": [
+            {"name": "Plus", "desc": "текст Plus"}, {"name": "Pro 200$", "desc": "текст Pro"}]}}
+        apply, _ = cp.plan_patch(cat, [{"key": "chatgpt", "plan": "Pro", "old": "текст  Pro", "new": "новый Pro"}])
+        self.assertEqual(apply[0][2]["name"], "Pro 200$")
+
+    def test_unknown_plan_lists_names(self):
+        cat = {"chatgpt": {"name": "ChatGPT", "desc": "", "plans": [{"name": "Plus", "desc": "x"}]}}
+        _, skipped = cp.plan_patch(cat, [{"key": "chatgpt", "plan": "Pro", "old": "y", "new": "z"}])
+        self.assertIn("есть: Plus", skipped[0][1])
+
+
 class RealPatchFileTest(unittest.TestCase):
     def test_patch_files_are_valid(self):
         import glob
