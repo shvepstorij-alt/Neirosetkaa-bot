@@ -1165,7 +1165,7 @@ class ShopReader:
                 AND NOT EXISTS (SELECT 1 FROM {prefix}_codes c WHERE c.order_id=o.order_id
                     AND c.used_by=o.user_id AND c.used_at IS NOT NULL))""")
         query = """SELECT count(*) FROM fk_orders o WHERE o.status='paid'
-            AND o.paid_at < NOW() - INTERVAL '15 minutes' AND (""" + ' OR '.join(conditions) + ')'
+            AND o.paid_at < NOW() - INTERVAL '15 minutes' AND o.paid_at > NOW() - INTERVAL '3 hours' AND (""" + ' OR '.join(conditions) + ')'
         async with self.pool.acquire() as conn, conn.transaction(readonly=True):
             return await conn.fetchval(query)
 

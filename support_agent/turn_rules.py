@@ -162,7 +162,9 @@ def clean(answer, context):
         denial = r'не (?:вижу|отобража\w*|видно|прикреп\w*|приш\w*|получи\w*|загруз\w*|открыв\w*)'
         if re.search(rf'(?i)(?<!на ){picture}(?:\s+(?:у меня|здесь|в чате|пока|мне|так и|сейчас|всё ещё))*\s+{denial}|{denial}.{{0,35}}{picture}|'
                      rf'(?:пришлите|отправьте|продублируйте|скиньте).{{0,35}}{picture}|'
-                     rf'{picture}.{{0,30}}(?:заново|повторно|ещ[её] раз)', reply):
+                     rf'{picture}.{{0,30}}(?:заново|повторно|ещ[её] раз)',
+                     # «Если не поможет — пришлите скрин настроек» is a next step, not a denial.
+                     ' '.join(part for part in re.split(r'(?<=[.!?\n])\s*', reply) if not re.search(r'(?i)\bесли\b', part))):
             return fixed('Снимок получил. Александр посмотрит его и подскажет, как действовать дальше.',
                          'Проверить уже полученное фото.', owner_alert=True)
     state = context.get('dialog_state') or {}

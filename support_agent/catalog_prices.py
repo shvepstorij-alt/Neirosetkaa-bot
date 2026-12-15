@@ -8,7 +8,8 @@ _AMOUNT = re.compile(rf'(?i)(?<!\d)({_NUMBER})\s*{_CURRENCY}|(?:₽|\brub\b)\s*(
 _PRICE = re.compile(r'(?i)сколько (?:стоит|будет стоить|выйдет)|\bпоч[её]м\b|\bцен[ауые]\b|стоимост|how much|\bprice\b')
 _APPLE = re.compile(r'(?i)apple|app\s*store|icloud|эппл|аппл|айклауд|подарочн\w+ карт')
 _FOREIGN = re.compile(r'(?i)(?:[$€]\s*\d|\d\s*(?:[$€]|usd\b|доллар|евро))')
-_BARE = re.compile(rf'(?i)\b(?:стоит|цена|стоимость|к оплате)\s*[:—-]?\s*({_NUMBER})(?!\d|\s*(?:[$€]|usd|доллар|евро))')
+# «стоит 2FA», «стоит 10–15 минут подождать» are not prices: the number must stand alone.
+_BARE = re.compile(rf'(?i)\b(?:стоит|цена|стоимость|к оплате)\s*[:—-]?\s*({_NUMBER})(?![\d\w%]|\s*(?:[$€]|usd|доллар|евро|[–-]\s*\d|мин|час|дн|сек|раз|шт|устройств|аккаунт|%))')
 
 
 def amounts(text):
@@ -30,6 +31,9 @@ def guard(answer, context):
     apple = bool(_APPLE.search(burst + ' ' + text) or turn.get('service_id') == 'appstore'
                  or state.get('service_id') == 'appstore' and not turn.get('service_id'))
     allowed = _allowed_prices(tariffs, nominals if apple else [], '', '', packs)
+    # The client's own paid orders (with a promo code or coins) are facts, not sale prices.
+    orders = (context.get('client_orders') or {}).get('orders') or []
+    allowed |= {row.get('paid') for row in orders if type(row.get('paid')) is int}
     # A matched receipt confirms a past transaction, never a sale price.
     if evidence.get('verified_payment'):
         text = re.sub(r'^Вижу оплату [\d .,]+ ₽ по заказу #\d+\.', '', text)
@@ -44,15 +48,22 @@ def guard(answer, context):
             plan = str(row.get('plan') or '')
             if plan and _FOREIGN.search(plan):
                 foreign = foreign.replace(plan, '')
-        if _FOREIGN.search(foreign) and not re.search(r'(?i)официальн|official price', foreign):
-            missing = True
+        # Every foreign amount must be attributed to the official site in its own sentence.
+        for sentence in re.split(r'(?<=[.!?\n])\s*', foreign):
+            if _FOREIGN.search(sentence) and not re.search(r'(?i)официальн|official price', sentence):
+                missing = True
     if _PRICE.search(burst) and not TROUBLE.search(burst) and not evidence.get('wait_owner'):
         # A fixed Grok recommendation explicitly names the alternative product.
         suggested = evidence.get('fixed_reply') and turn.get('suggested_service') == 'cursor'
-        rows = _asked_rows('Cursor' if suggested else burst, context)
+        # «А на месяц сколько?» continues the service already under discussion.
+        topic = ' '.join(str(x or '') for x in (turn.get('service_id'), state.get('service_key'), state.get('service_id')))
+        rows = _asked_rows('Cursor' if suggested else burst, context) or (
+            _asked_rows(burst + ' ' + topic, context) if topic.strip() else [])
         if rows and stated:
             missing |= bool(stated - {r['price'] for r in rows})
-        if not rows and (stated or not evidence.get('owner_alert')):
+        # A clarifying question without any amount («Какой тариф выбираете?») is fine.
+        clarifying = not stated and text.rstrip().endswith('?')
+        if not rows and not clarifying and (stated or not evidence.get('owner_alert')):
             generation = packs and re.search(r'(?i)генерац|монет|кредит', burst)
             generic = stated and re.fullmatch(r'(?i)\s*(?:сколько стоит|какая цена|how much)[?.! ]*', burst)
             if not (apple and nominals) and not generation and not generic:

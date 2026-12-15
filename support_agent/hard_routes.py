@@ -526,7 +526,7 @@ def _asked_rows(burst, context):
     # Pro 5x, Pro 20x and Pro50 are separate products.
     size = re.search(r'(?i)\b(?:pro|про)\s*(5|20|50)\s*[xх×]?(?!\d)', burst)
     if size:
-        rows = [r for r in rows if re.search(r'(?i)\b(?:pro|про)\s*' + size[1] + r'(?!\d)', r['plan'])]
+        rows = [r for r in rows if re.search(r'(?i)\b(?:pro|про)\s*' + size[1] + r'(?!\d)', str(r.get('plan') or ''))]
     return rows
 
 

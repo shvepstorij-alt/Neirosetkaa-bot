@@ -233,7 +233,7 @@ class Outages(unittest.IsolatedAsyncioTestCase):
             (7, 'paid', 1, 'shop:capcut:0', None)])
         db.execute('INSERT INTO claude_pending_activations VALUES (4,1)')
         db.execute('INSERT INTO gpt_codes VALUES (6,1,10)')
-        sql = query.replace("NOW() - INTERVAL '15 minutes'", "900")
+        sql = query.replace("NOW() - INTERVAL '15 minutes'", "900").replace("NOW() - INTERVAL '3 hours'", "0")
         self.assertEqual(db.execute(sql).fetchone()[0], 2)
 
 
@@ -256,3 +256,19 @@ class Regression(unittest.TestCase):
             self.assertNotEqual(result['route'], 'error', result)
             if case.get('offline'):
                 self.assertTrue(result['pass'], result)
+
+
+class ReviewFixes(unittest.TestCase):
+    def test_bare_number_not_price(self):
+        from support_agent.catalog_prices import _BARE
+        for text in ('Если на аккаунте стоит 2FA, отключите её.', 'Стоит 10–15 минут подождать.', 'Стоит 5 минут подождать'):
+            self.assertEqual(_BARE.findall(text), [], text)
+        self.assertEqual(_BARE.findall('Тариф стоит 1990 ₽'), ['1990'])
+
+    def test_conditional_screenshot_request_kept(self):
+        from support_agent import turn_rules
+        reply = 'Откройте настройки и включите доступ. Если не поможет, пришлите скрин настроек.'
+        out = turn_rules.clean({'reply': reply}, {'burst': 'не работает', 'has_screenshot': True})
+        self.assertIn('настроек', out['reply'])
+        bad = turn_rules.clean({'reply': 'Пришлите, пожалуйста, скриншот ошибки.'}, {'burst': 'вот', 'has_screenshot': True})
+        self.assertIn('Снимок получил', bad['reply'])
