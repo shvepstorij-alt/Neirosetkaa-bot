@@ -189,6 +189,14 @@ class SupportPhaseOne(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('Вижу оплату',answer['reply'])
         self.assertTrue(any(m=='sendPhoto' for m,_ in self.tg.calls))
 
+    def test_unpaid_order_keeps_receipt_request(self):
+        ctx = {'burst': 'Не проходит оплата'}
+        for reply in ('Заказ #123 не оплачен. Если деньги списались, пришлите чек.',
+                      'Оплату пока не вижу. Пришлите, пожалуйста, чек.'):
+            self.assertIn('чек', turn_rules.clean({'reply': reply}, ctx)['reply'])
+        paid = turn_rules.clean({'reply': 'Вижу оплату по заказу #123. Пришлите чек.'}, ctx)['reply']
+        self.assertNotIn('чек', paid)
+
     def test_14_list_only_on_request(self):
         answer = {'reply':'Помогу.\n\n• Plus 1490 ₽\n• Go 990 ₽'}
         for text in ('Оплатил, где заказ?', 'Хочу бонус с курса', 'Нужен ChatGPT', 'WOW сколько стоит?'):
