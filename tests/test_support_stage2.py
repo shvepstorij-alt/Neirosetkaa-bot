@@ -4,7 +4,7 @@ import unittest
 
 from support_agent.activation_guidance import reply as activation_reply
 from support_agent.conversation_style import INTRO, address_mode, decorate_reply
-from support_agent.external_quote import estimate
+from support_agent.external_quote import intake_reply
 from support_agent.handoff import handoff_text, outside_working_hours
 from support_agent import owner_scenarios
 from support_agent.owner_scenarios import reply as scenario
@@ -65,12 +65,10 @@ class HandoffTests(unittest.TestCase):
 
 
 class PriceTests(unittest.TestCase):
-    def test_owner_formula(self):
-        self.assertEqual(estimate('25'), 2490)
-        self.assertEqual(estimate('40'), 3990)
-        self.assertEqual(estimate('100'), 9990)
-        self.assertEqual(estimate('22.50'), 2290)
-        self.assertEqual(estimate('22.90'), 2290)
+    def test_external_price_requires_owner(self):
+        out = intake_reply({}, 'Хочу оплатить другой сервис за 25 долларов')
+        self.assertTrue(out['handoff'])
+        self.assertNotIn('₽', out['reply'])
 
     def test_promo_only_on_request(self):
         asked = scenario('есть промокод или скидка?')

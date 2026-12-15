@@ -267,19 +267,11 @@ class ShopExportGenerationTests(unittest.TestCase):
         self.assertEqual(module._generation_snapshot(lambda: 1 / 0)['status'], 'read_error')
 
 
-class UsdConversionTests(unittest.TestCase):
-    def test_owner_formula_and_allowed_prices(self):
-        from support_agent.turn_understanding import (_allowed_prices, _usd_context, classify_draft, usd_to_rub)
-        self.assertEqual(usd_to_rub(19), 1890)
-        self.assertEqual(usd_to_rub(20), 1990)
-        self.assertEqual(usd_to_rub(50), 4990)
-        table = _usd_context('сколько у вас kimi pro?', '')['prices']
-        self.assertEqual(table['$39'], 3890)
-        self.assertEqual(_usd_context('нужно оплатить тариф за 35$ на сайте', '')['prices'], {'$35': 3490})
-        allowed = _allowed_prices([], [], '', '', tuple(table.values()))
-        self.assertTrue(classify_draft('Kimi Pro у нас — 3890 ₽.', allowed)['send'])
-        self.assertFalse(classify_draft('Kimi Pro у нас — 3990 ₽.', allowed)['send'])
-        self.assertIn('× 100 − 10', UNDERSTANDING())
+class CatalogPriceTests(unittest.TestCase):
+    def test_no_exchange_rate(self):
+        from support_agent.turn_understanding import _context_prices
+        self.assertEqual(_context_prices({'usd_to_rub': {'prices': {'$19': 1890}}}), ())
+        self.assertNotIn('× 100 − 10', UNDERSTANDING())
 
 
 def UNDERSTANDING():
@@ -289,15 +281,9 @@ def UNDERSTANDING():
 
 class FewerStopsTests(unittest.TestCase):
     def test_rounding_and_price_slips(self):
-        from support_agent.turn_understanding import classify_draft, snap_prices, usd_to_rub
-        self.assertEqual(usd_to_rub('24.99'), 2490)
-        self.assertEqual(usd_to_rub(19), 1890)
-        self.assertEqual(snap_prices('Цена 2489 ₽', {2490}), ('Цена 2490 ₽', True))
-        self.assertTrue(classify_draft('Цена 2489 ₽', {2490})['send'])
-        self.assertFalse(classify_draft('Цена 3990 ₽', {3890})['send'])
-        answer = _turn('сколько стоит?', {'service_id': 'suno', 'tariff_id': 'suno|Pro', 'reply': 'Suno Pro — 989 ₽.'})
-        self.assertIn('990 ₽', answer['reply'])
-        self.assertFalse(answer['handoff'], answer['evidence'].get('diagnostic'))
+        from support_agent.turn_understanding import classify_draft
+        self.assertFalse(classify_draft('Цена 2489 ₽', {2490})['send'])
+        self.assertTrue(classify_draft('Цена 2 490 ₽', {2490})['send'])
 
     def test_holds_summary(self):
         import json, sqlite3, time
@@ -1449,9 +1435,9 @@ class Bench20Nov3Tests(unittest.TestCase):
         for text in ('пароль qwerty', 'код 482913', 'почта ivan@mail.ru пароль Kj8#ss21'):
             self.assertTrue(sensitive(text), text)
 
-    def test_total_of_stated_prices_is_allowed(self):
+    def test_uncatalogued_total_is_not_allowed(self):
         from support_agent.turn_understanding import classify_draft
-        self.assertTrue(classify_draft('Plus — 1990 ₽, Basic — 990 ₽. Вместе 2980 ₽.', [990, 1990])['send'])
+        self.assertFalse(classify_draft('Plus — 1990 ₽, Basic — 990 ₽. Вместе 2980 ₽.', [990, 1990])['send'])
         self.assertFalse(classify_draft('Plus — 1990 ₽. Вместе 5000 ₽.', [990, 1990])['send'])
 
     def test_tariffs_grouped_by_service(self):
@@ -1518,14 +1504,14 @@ class Live2Fixes20NovTests(unittest.TestCase):
         self.assertEqual([r['service'] for r in _service_rows({'tariffs': self.rows}, 'grok')], ['Cursor'])
         self.assertEqual(_service_rows({'tariffs': self.rows}, 'other'), [])
 
-    def test_owner_profile_prices_are_known(self):
-        from support_agent.turn_understanding import _owner_profile_prices
+    def test_owner_profile_prices_are_ignored(self):
+        from support_agent.turn_understanding import _context_prices
         import support_agent.playbook as pb
         old = pb.business_profile
         pb.business_profile = lambda: 'ChatGPT Business: 2 аккаунта = 4990 ₽; Claude Pro + верификация — 6990 ₽'
         try:
-            self.assertIn(4990, _owner_profile_prices())
-            self.assertIn(6990, _owner_profile_prices())
+            self.assertNotIn(4990, _context_prices({}))
+            self.assertNotIn(6990, _context_prices({}))
         finally:
             pb.business_profile = old
 

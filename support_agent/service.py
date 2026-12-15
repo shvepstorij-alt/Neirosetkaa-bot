@@ -470,12 +470,13 @@ class Service:
             WHERE c.connection=? AND c.uid=? ORDER BY m.mid DESC LIMIT 1''',(ident,uid)).fetchone()
         if previous and role=='client' and re.fullmatch(r'[a-zA-Z0-9!@#$%^&*_.+-]{5,}',raw.strip()):
             secret=secret or bool(re.search(r'(?i)парол|токен|код для|\[email скрыт\]',previous['text'] or ''))
+        from .media_batch import image_document
         media={'kind':'none'}
         if m.get('photo'):
             media=dict(m['photo'][-1],kind='photo')
         elif m.get('voice'):
             media=dict(m['voice'],kind='voice')
-        elif m.get('document') and m['document'].get('mime_type') in ('image/jpeg','image/png','image/webp'):
+        elif m.get('document') and image_document(m['document']):
             media={k:v for k,v in m['document'].items() if k in ('file_id','file_size')}
             media['kind']='photo'
             media['delivery_kind']='document'
@@ -488,6 +489,8 @@ class Service:
             media={'kind':'manual_text_file'}
         elif any(m.get(key) for key in ('document','video','animation','audio','video_note','sticker','contact','location','venue','poll')) or not raw:
             media={'kind':'unsupported'}
+        if media['kind']=='photo' and m.get('media_group_id'):
+            media['album']=str(m['media_group_id'])[:64]
         if secret and media.get('kind')!='manual_text_file':
             media={'kind':'sensitive'}
         if not secret and not email:
@@ -1647,12 +1650,19 @@ class Service:
 
     async def generate(self,job):
         answer=await self._generate(job)
-        if not answer or not hasattr(self.ai,'understand_turn') or job.get('_legacy'):
+        if not answer:
             return answer
-        from .turn_rules import clean
-        context=job.get('_context') or {'burst':job.get('text') or ''}
-        context['outage']=self.store.get('activation_outage')=='1'
-        cleaned=clean(answer,context)
+        from .catalog_prices import guard
+        if not hasattr(self.ai,'understand_turn') or job.get('_legacy'):
+            from .turn_understanding import catalog_index, nominal_index
+            facts=job.get('_facts') or {}
+            cleaned=guard(answer, {'tariffs':catalog_index(facts), 'nominals':nominal_index(facts),
+                                   'bot_generation':facts.get('bot_generation')})
+        else:
+            from .turn_rules import clean
+            context=job.get('_context') or {'burst':job.get('text') or ''}
+            context['outage']=self.store.get('activation_outage')=='1'
+            cleaned=guard(clean(answer,context),context)
         if cleaned.get('evidence',{}).get('owner_alert') and not answer.get('evidence',{}).get('owner_alert'):
             await self.maybe_owner_alert(job,cleaned)
         return cleaned
@@ -1840,11 +1850,17 @@ class Service:
             return notice
         from .catalog_cache import load_catalog
         facts,freshness=await load_catalog(self.catalog_cache,self.shop,job['uid'])
+        if freshness['status'] in ('unavailable','refresh_failed'):
+            facts=dict(facts,catalog=[],appstore={},bot_generation={})
         context=build_context(self.store.db, job['chat'], facts)
         job['_context']=context
         job['_facts']=dict(facts)
         context['outage']=outage
-        if not images:
+        context['stale_catalog']=freshness['status']=='refresh_failed'
+        context['images']=len(images or [])
+        context['previous_screens']=job.get('_screen_text',[])
+        context['has_screenshot']=bool(images or job.get('_previous_photo'))
+        if not context['has_screenshot']:
             choice=direct(context)
             if choice:
                 await self.maybe_owner_alert(job,choice)
@@ -1856,7 +1872,7 @@ class Service:
         from .turn_understanding import owner_open_step
         from . import paid_notice as _paid
         from .playbook import tidy
-        if not images and owner_open_step(context) and not _paid.parse(context.get('burst')) and not self._step_question(context, images):
+        if not context['has_screenshot'] and owner_open_step(context) and not _paid.parse(context.get('burst')) and not self._step_question(context, images):
             # Owner 21.11.2026: Alexander is doing his own step — the client gets a short honest ack
             # (may be auto-sent), and the owner is alerted. Hard rules (anger, «вы бот?») still apply.
             ack=self._owner_step_ack(context, images)
@@ -1864,7 +1880,7 @@ class Service:
                 ack=tidy(ack, context)
                 await self.maybe_owner_alert(job, ack)
                 return ack
-        if not images:
+        if not context['has_screenshot']:
             # Owner 21.11.2026: quick answers see the chat — mid-step «спасибо, пошла искать» is not a closing.
             from .owner_scenarios import quick_reply
             quick=quick_reply(context.get('burst'), context=context)
@@ -1891,10 +1907,10 @@ class Service:
             return None
         if images:
             from .receipts import check_photo
+            self._remember_screenshot(job, images, understanding, context)
             checked=await check_photo(self,job,batch,understanding,context)
             if checked:
                 return checked
-            self._remember_screenshot(job, images, understanding, context)
         if understanding.get('owner_topic')=='off_catalog' and not _paid.parse(context['burst']):
             from .faq import usable_answer
             choice=fixed(usable_answer('off_catalog'),'Сервис вне каталога',owner_alert=True)
@@ -3320,7 +3336,8 @@ async def main():
                 await service.owner_message('Удалённый тестовый интерфейс не запущен. Этап: настройка HTTP-сервера; '
                     +diagnostic+' Основной помощник продолжает работу.')
             try:
-                await asyncio.gather(service.poll(),service.worker(),service.worker(),service.worker())
+                from .outage import monitor
+                await asyncio.gather(monitor(service),service.poll(),service.worker(),service.worker(),service.worker())
             finally:
                 if probe_server:await probe_server.cleanup()
                 tasks=list(service.approval_tasks.values())

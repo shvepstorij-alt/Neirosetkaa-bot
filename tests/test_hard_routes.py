@@ -37,14 +37,14 @@ class Business(unittest.TestCase):
     def test_gpt_business(self):
         out = run('спасибо большое !!! / Добрый день Саша а как установить жпт бизнес ? / через вас Можно ?',
                   'Здравствуйте!\n\nОплата в @neirosetkaa_bot.\n• ChatGPT Pro50 — 48990 ₽')
-        self.assertIn('4990', out['reply'])
-        self.assertIn('Другой сервис', out['reply'])
+        self.assertNotIn('₽', out['reply'])
+        self.assertTrue(out['evidence']['owner_alert'])
         self.assertNotIn('Pro50', out['reply'])
         self.assertTrue(out['reply'].startswith('Здравствуйте!'))
         self.assertTrue(out['evidence']['owner_text_used'])
 
     def test_bare_business(self):
-        self.assertIn('4990', run('А business тариф есть?', 'Есть Plus.')['reply'])
+        self.assertIn('Александр', run('А business тариф есть?', 'Есть Plus.')['reply'])
 
     def test_canva_business_untouched(self):
         out = run('У вас есть Canva Business?', 'Canva Pro можно оформить.')

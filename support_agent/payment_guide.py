@@ -46,6 +46,7 @@ def for_context(facts):
         'menu_button': webapp.get('menu_button') if nav.get('catalog_webapp') else chat.get('menu_button'),
         'pay_buttons': list(webapp.get('pay_buttons') or []) if nav.get('catalog_webapp') else list(chat.get('pay_buttons') or []),
         'timing': guide.get('timing') or {},
+        'troubleshooting': guide.get('troubleshooting') or {},
         'modes': {key: {'services': list((row or {}).get('services') or []),
                         'timing': (row or {}).get('timing') or ''}
                   for key, row in modes.items() if isinstance(row, dict)},

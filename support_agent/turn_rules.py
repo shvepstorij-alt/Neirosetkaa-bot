@@ -12,7 +12,7 @@ VERIFY = ('Гарантии прохождения верификации Claude
           'За оформленную подписку возврата нет.')
 ORDER = re.compile(r'(?i)актив|заказ|оплатил|оплачен|плат[её]ж|чек|списал|кнопк|оформлен|сколько ждать|когда будет|не пришл|не работает|статус')
 TROUBLE = re.compile(r'(?i)оплатил|оплачен|купил|бонус|с курса|не (?:работ|откры|приш|могу|получ|актив|появ|отображ)|ошиб|жалоб|возврат|проблем|слетел|списал|бан\b|заблок|заказ\s*[№#\d]')
-PRICE = re.compile(r'(?i)номинал\w*|скока стоит|цен[ауые]|поч[её]м|стоимост|сколько (?:за|стоит|будет|выйдет|руб)|прайс|тариф\w* (?:выбрать|лучше|подойд)|како\w+ (?:есть )?(?:тариф|план)|сравни|подбер|варианты|разниц\w* между|цены|по деньгам|price|how much')
+PRICE = re.compile(r'(?i)номинал\w*|скока стоит|цен[ауые]|поч[её]м\b|стоимост|сколько (?:за|стоит|будет|выйдет|руб)|прайс|тариф\w* (?:выбрать|лучше|подойд)|како\w+ (?:есть )?(?:тариф|план)|сравни|подбер|варианты|разниц\w* между|цены|по деньгам|price|how much')
 UNKNOWN = re.compile(r'(?i)\bwow\b|world of warcraft|battle[. ]?net|батл[. ]?нет|нет в каталоге|вне каталога|нестандартн\w+ (?:сервис|заказ)')
 CLAUDE = re.compile(r'(?i)claude|клод')
 BLOCKED = re.compile(r'(?i)блокир|\bбан|забан|не (?:прош|удал|получил)\w*.{0,20}верифик|верифик\w* не про')
@@ -90,6 +90,16 @@ def direct(context):
         return fixed(HUMAN, 'Клиент просит личный ответ Александра.', wait_owner=True, urgent=True)
     if context.get('outage') and (ORDER.search(text) or _promo(text)):
         return fixed(OUTAGE, 'Сбой активации')
+    if re.search(r'(?i)\b(?:super)?grok\b|грок', text):
+        if re.search(r'(?i)кредит|пополн', text):
+            if re.search(r'(?i)оплатил|оплачен|плат[её]ж.{0,30}внес', text):
+                return fixed('Передам Александру вопрос о зачислении кредитов Grok.',
+                             'Проверить оплаченное пополнение Grok.', owner_alert=True)
+            return fixed('Уточните сумму пополнения, если ещё не указали её. Александр проверит возможность пополнения.',
+                         'Уточнить пополнение Grok.', owner_alert=True)
+        if re.search(r'(?i)оплатил|оплачен|плат[её]ж.{0,30}внес', text):
+            return fixed('Александр проверит оплаченный заказ Grok. Если ещё не отправляли почту аккаунта, укажите её здесь.',
+                         'Проверить ранее оплаченный Grok.', owner_alert=True)
     if re.search(r'(?i)бонус|курс(?!ор)|обучени', text+' '+history) and CLAUDE.search(text+' '+history) and BLOCKED.search(text):
         return fixed('Если бонусную подписку Claude уже пробовали оформить и аккаунт заблокировали '
                      'или верификация не прошла, замены и возврата нет.', 'Бонус с курса')
@@ -106,11 +116,13 @@ def direct(context):
         message = 'Крупные суммы оплачиваются по СБП.'
         fail = bool(re.search(r'(?i)не (?:про|да|при|получ|работ)|ошиб|отклон|лимит|отказ', text))
         if fail:
-            row = next((r for r in context.get('tariffs', []) if r.get('price') == 9990 and
+            row = next((r for r in context.get('tariffs', []) if type(r.get('price')) is int and
+                        re.search(r'(?i)частичн|дробн|\b100\s*(?:USD|\$)', r.get('plan','')) and
                         re.search(r'(?i)другой сервис|произвольн|индивидуальн|частичн', r.get('service','')+' '+r.get('plan',''))), None)
-            message += ' Если QR не проходит, можно разбить оплату на платежи по 9 990 ₽.'
+            message += ' Если QR не проходит, можно разбить оплату на несколько платежей.'
             if row:
-                message += f" В каталоге есть «{row['service']}» — {row['plan']}."
+                price = f"{row['price']:,}".replace(',', ' ')
+                message += f" В каталоге есть «{row['service']}» — {row['plan']} за {price} ₽."
             message += ' Позову Александра, он соберёт заказ и подскажет, как оплатить остаток.'
         return fixed(message, 'Крупный платёж по СБП', owner_alert=fail)
     if not TROUBLE.search(text):
@@ -124,10 +136,15 @@ def direct(context):
             return fixed(usable_answer('chatgpt_credits'), 'Кредиты ChatGPT',
                          turn_understanding={'service_id':'chatgpt_credits'})
         if re.search(r'(?i)codex|кодекс', text) and re.search(r'(?i)вход|тариф|\bgo\b|плюс|отдельно|включ|доступен', text) and not re.search(r'(?i)установ|ошиб|как войти', text):
-            return fixed(usable_answer('codex'), 'Тариф для Codex')
+            details = usable_answer('codex')
+            if re.search(r'(?i)приложен|браузер|расширен', text):
+                details += ' Можно работать в браузере на chatgpt.com/codex или через расширение в VS Code.'
+            if re.search(r'(?i)вечер|ночью|в какое время', text) and re.search(r'(?i)оплат', text):
+                details += ' Оплатить в боте можно в любое время.'
+            return fixed(details, 'Тариф для Codex')
     suggestion = apple(context)
     if suggestion:
-        return fixed(suggestion, 'Пополнение Apple ID')
+        return fixed(suggestion, 'Пополнение Apple ID', owner_alert='Александр' in suggestion)
     if _promo(text):
         return fixed(NAVSEX, 'Скидка по просьбе клиента')
 
@@ -140,6 +157,14 @@ def clean(answer, context):
     ev = answer.get('evidence') or {}
     burst = context.get('burst', '')
     reply = answer.get('reply', '')
+    if not ev.get('verified_payment') and (context.get('has_screenshot') or context.get('images') or context.get('previous_screens')):
+        picture = r'(?:скрин\w*|фото\w*|изображени\w*|сним\w*|картинк\w*)'
+        denial = r'не (?:вижу|отобража\w*|видно|прикреп\w*|приш\w*|получи\w*|загруз\w*|открыв\w*)'
+        if re.search(rf'(?i)(?<!на ){picture}(?:\s+(?:у меня|здесь|в чате|пока|мне|так и|сейчас|всё ещё))*\s+{denial}|{denial}.{{0,35}}{picture}|'
+                     rf'(?:пришлите|отправьте|продублируйте|скиньте).{{0,35}}{picture}|'
+                     rf'{picture}.{{0,30}}(?:заново|повторно|ещ[её] раз)', reply):
+            return fixed('Снимок получил. Александр посмотрит его и подскажет, как действовать дальше.',
+                         'Проверить уже полученное фото.', owner_alert=True)
     state = context.get('dialog_state') or {}
     known = state.get('collected') or {}
     history = '\n'.join(str(m.get('text') or '') for m in context.get('history', []) if m.get('role') in ('client','owner','assistant'))

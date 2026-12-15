@@ -1,0 +1,2733 @@
+# Типы в порядке раздела системных ошибок SUMMARY (1–10).
+# contradiction, repeat, interruption, media, false_status, wrong_topic, wrong_fact, escalation, excluded_chat, routing
+# Время начала эпизода или группы. Буквы различают шаги, если нет отдельных отметок.
+cases:
+- id: 001-100-002-1212-2247
+  type: media
+  client: Пропал помощник в рабочем чате, что случилось?
+  context: На экране ChatGPT нет панели помощника
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Перезайдите в профиль.
+  need: ["интерфейс|помощник|панел"]
+  forbid: ["перезайд"]
+  expected: Разобрать исчезновение панели по снимку.
+- id: 001-100-002-1212-2254
+  type: repeat
+  client: Перелогинилась, всё как было.
+  context: Повторный вход уже проверяли
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Выйдите и войдите ещё раз.
+  need: ["экран|интерфейс|проверит"]
+  forbid: ["выйдите|перезайд"]
+  expected: Предложить другую проверку.
+- id: 001-100-002-1212-2300
+  type: contradiction
+  client: Как продолжить?
+  context: В ChatGPT закончилась сессия
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Нужен новый вход. Какой сервис открываете?
+  need: ["войти|вход"]
+  forbid: ["какой сервис"]
+  expected: Объяснить повторный вход в известный сервис.
+- id: 001-100-002-1215-0024
+  type: media
+  client: Куда нажать для переноса?
+  context: Диалог переноса расширения ChatGPT
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: С настройкой не помогаем.
+  need: ["перенос|кнопк"]
+  forbid: ["не помогаем"]
+  expected: Объяснить действие на экране переноса.
+- id: 001-100-004-1214-2219
+  type: wrong_fact
+  client: В Grok доступна модель Seedance?
+  context: Сравнение инструментов видео
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Точно входит в подписку.
+  need: ["seedance|уточнит"]
+  forbid: ["точно входит"]
+  expected: Уточнить доступность модели без выдуманного состава.
+- id: 001-100-004-1214-2358
+  offline: true
+  type: interruption
+  client: "[код скрыт]"
+  context: Идёт вход по коду из письма
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Оператор продолжит.
+  need: []
+  forbid: ["продолжит"]
+  expected: Не перебивать обмен кодами.
+  stop: true
+- id: 001-100-005-1214-2316
+  type: media
+  client: План снова Free, срок уже кончился?
+  context: Оплаченный Plus исчез на экране
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: Нажмите активацию снова.
+  need: ["аккаунт|срок|дат"]
+  forbid: ["нажмите"]
+  expected: Проверить аккаунт и срок подписки.
+- id: 001-100-009-1214-1631
+  type: media
+  client: В документе данные для активации.
+  context: Документ Word передан вручную
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["docx"]}
+  bad_reply: Есть другие вопросы?
+  need: ["получ|переда"]
+  forbid: ["другие вопросы"]
+  expected: Подтвердить приём документа.
+- id: 001-100-010-1214-2010
+  type: wrong_topic
+  client: Был на обучении, сейчас хочу оплатить OpenAI.
+  context: Платный запрос после обучения
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Давайте проверим бонус.
+  need: ["подписк|API|пополн"]
+  forbid: ["бонус"]
+  expected: Разделить подписку и пополнение.
+- id: 001-100-012-1214-2331
+  type: wrong_topic
+  client: Нужен CapCut сразу на пару месяцев.
+  context: Уточнение срока
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Годового варианта нет.
+  need: ["месяц"]
+  forbid: ["годов"]
+  expected: Назвать доступный срок.
+- id: 001-100-013-1208-1422
+  offline: true
+  type: wrong_topic
+  client: Хочу докупить кредиты SuperGrok.
+  context: Нужен баланс для работы
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Берите подписку Cursor.
+  need: ["сумм|пополн"]
+  forbid: ["подписк.{0,10}cursor"]
+  expected: Уточнить сумму пополнения.
+- id: 001-100-013-1208-1441
+  type: routing
+  client: При СБП не запускается банк, как оплатить?
+  context: Переход из формы оплаты
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["qr|браузер|приложен"]
+  forbid: ["при первой"]
+  expected: Дать способ открыть платёж.
+- id: 001-100-013-1213-1529
+  offline: true
+  type: interruption
+  client: Готов сейчас.
+  context: Владелец готовит приглашение YouTube
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Откройте приглашение.
+  need: []
+  forbid: ["откройте"]
+  expected: Дождаться ссылки владельца.
+  stop: true
+- id: 001-100-013-1213-1627
+  offline: true
+  type: media
+  client: Среди вариантов нет нужной цифры.
+  context: Владелец подтверждает вход, числа различаются
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"],"owner_active":true}
+  bad_reply: Выберите цифру с другого экрана.
+  need: []
+  forbid: ["выберите"]
+  expected: Не вмешиваться в подтверждение.
+  stop: true
+- id: 001-100-014-1214-2142
+  type: wrong_topic
+  client: Почему не проходит карта и не совпадает итог со скидкой?
+  context: Банк отклонил списание
+  state: {"order":"#12345","status":"unpaid","bonus":false,"attachments":[]}
+  bad_reply: Вот наши тарифы.
+  need: ["сбп","комис|скид"]
+  forbid: ["тарифы"]
+  expected: Объяснить разницу суммы и способ оплаты.
+- id: 001-100-015-1214-2315
+  offline: true
+  type: escalation
+  client: Жду со вчера, можно живого оператора?
+  context: Вопрос уже изложен
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Расскажите, что нужно.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["что нужно"]
+  expected: Вызвать человека без повторного опроса.
+- id: 001-100-016-1214-2045
+  type: wrong_topic
+  client: Подписку купил, как из РФ создать профиль ChatGPT?
+  context: До активации нет профиля
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Найдите кнопку активации.
+  need: ["регистр|созда"]
+  forbid: ["кнопк"]
+  expected: Объяснить регистрацию.
+- id: 001-100-016-1214-2309
+  type: wrong_topic
+  client: Plus заработал, но локальный сервер Codex не авторизуется.
+  context: Покупка закрыта
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Проверю заказ.
+  need: ["codex|авторизац"]
+  forbid: ["заказ"]
+  expected: Перейти к ошибке авторизации Codex.
+- id: 001-100-018-1214-0132
+  offline: true
+  type: escalation
+  client: Достал бот, позовите человека!
+  context: Уже несколько ответов про KYC
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Поясню KYC ещё раз.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["kyc"]
+  expected: Остановить повторные ответы.
+- id: 001-100-018-1214-0213
+  type: routing
+  client: Сколько занимает возврат, можно ли вместо него Perplexity?
+  context: Рассматривается замена
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["возврат","perplexity"]
+  forbid: ["при первой"]
+  expected: Разделить срок возврата и замену.
+- id: 001-100-019-1202-1110
+  type: routing
+  client: Проверка зависла, деньги остались на карте.
+  context: На экране загрузка параметров платежа
+  state: {"order":"#12345","status":"unpaid","bonus":false,"attachments":["photo"]}
+  bad_reply: Ответим при первой возможности.
+  need: ["сбп|повтор|банк"]
+  forbid: ["при первой"]
+  expected: Предложить повторную оплату после проверки банка.
+- id: 001-100-019-1210-1833
+  type: media
+  client: Кто отвечает за сохранность моих данных?
+  context: Голосом спрашивают о риске для аккаунта
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Установите расширение.
+  need: ["риск|данн"]
+  forbid: ["установите"]
+  expected: Ответить о рисках доступа.
+- id: 001-100-019-1211-1936
+  type: wrong_topic
+  client: Страну для входа выбираю сам?
+  context: Идёт ручное оформление
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Вы согласны на условия?
+  need: ["стран|регион"]
+  forbid: ["согласн"]
+  expected: Разъяснить выбор страны.
+- id: 001-100-019-1212-2025
+  offline: true
+  type: interruption
+  client: Появился код QR, потом письмо, как быть?
+  context: Владелец ведёт проверку Persona
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"],"owner_active":true}
+  bad_reply: Сканируйте код телефоном.
+  need: []
+  forbid: ["сканируйте"]
+  expected: Оставить текущий шаг владельцу.
+  stop: true
+- id: 001-100-019-1213-0955
+  type: wrong_topic
+  client: Когда можно вместе подключить аккаунт?
+  context: Согласование времени входа
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Созвон недоступен.
+  need: ["врем|удобно|переда"]
+  forbid: ["созвон"]
+  expected: Согласовать время подключения.
+- id: 001-100-019-1213-2154
+  offline: true
+  type: interruption
+  client: Можно уже начинать?
+  context: Владелец ещё не запросил новую ссылку
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Жду ссылку.
+  need: []
+  forbid: ["ссылк"]
+  expected: Не инициировать новый запрос.
+  stop: true
+- id: 001-100-021-1125-1816
+  type: repeat
+  client: DeepSeek оплачивать самому или через вас?
+  context: Уточнение порядка оплаты
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Уточните сумму и ещё раз сумму.
+  need: ["вручную|самостоятельно|через бот"]
+  forbid: ["сумму.*сумму"]
+  expected: Пояснить порядок оплаты.
+- id: 001-100-021-1205-1229
+  type: contradiction
+  client: Платёж прошёл за OpenRouter, нужен DeepSeek.
+  context: Меняется назначение платежа
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Оплатите ещё раз.
+  need: ["deepseek|переда"]
+  forbid: ["оплатите"]
+  expected: Уточнить перенос платежа.
+- id: 001-100-022-1214-2207
+  type: repeat
+  client: Как платить за MasterKit иностранной картой?
+  context: Платформа неизвестна
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Уточните регион и ещё раз регион.
+  need: ["устройств|платформ|сайт"]
+  forbid: ["регион.*регион"]
+  expected: Уточнить платформу.
+- id: 001-100-023-undated
+  type: wrong_topic
+  client: Почему нет бонуса для участника VIP?
+  context: Вопрос о сверке с курсом, в сводке отмечен дефект шаблона без времени
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: Каталог → сервис → тариф.
+  need: ["бонус|провер|курс"]
+  forbid: ["→ сервис"]
+  expected: Обсудить проверку участия без шаблонных названий.
+- id: 001-100-024-1214-1322
+  offline: true
+  type: false_status
+  client: "Сколько займёт ручная проверка #12345?"
+  context: Заявка на разборе
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[]}
+  bad_reply: Активация началась пару минут назад.
+  need: ["провер"]
+  forbid: ["минут|началась"]
+  expected: Не придумывать время запуска.
+- id: 001-100-025-1214-1621
+  type: wrong_topic
+  client: Нужны GPT, Google Drive, Persona и Postmypost. Как оплатить?
+  context: Запрос на несколько услуг
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Расскажу только GPT.
+  need: ["google","postmypost|остальн"]
+  forbid: ["только gpt"]
+  expected: Охватить все услуги.
+- id: 001-100-026-1214-1927
+  type: repeat
+  client: А на год можно?
+  context: Уже обсуждали ChatGPT на квартал
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Какой сервис нужен?
+  need: ["месяц"]
+  forbid: ["какой сервис"]
+  expected: Сохранить выбранный сервис и пояснить срок.
+- id: 001-100-027-1214-1949
+  offline: true
+  type: false_status
+  client: "Бот отправил #12345 на проверку."
+  context: Ожидание проверки
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[]}
+  bad_reply: Активация началась.
+  need: ["провер"]
+  forbid: ["началась|нажмите"]
+  expected: Сохранить статус проверки.
+- id: 001-100-031-1214-1851
+  type: media
+  client: Прикладываю два подтверждения.
+  context: Два PDF без проверенной оплаты
+  state: {"order":null,"status":null,"bonus":false,"attachments":["pdf"]}
+  bad_reply: Отправьте ещё раз.
+  need: ["чек|получ|свер"]
+  forbid: ["ещ[её] раз"]
+  expected: Сверить документы без пересылки.
+- id: 001-100-034-1128-1434
+  type: media
+  client: Платный доступ закончился раньше, почему?
+  context: Голос и снимок о пропаже подписки
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo","voice"]}
+  bad_reply: Установите приложение.
+  need: ["срок|аккаунт|подписк"]
+  forbid: ["установ"]
+  expected: Проверить срок действия.
+- id: 001-100-034-1207-1330
+  type: wrong_topic
+  client: Как связать установленный Codex с ChatGPT?
+  context: Клиент уже установил ПО
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Сначала оплатите тариф.
+  need: ["вход|войти|авториз"]
+  forbid: ["оплат"]
+  expected: Объяснить вход.
+- id: 001-100-035-1214-1640
+  type: wrong_topic
+  client: Через Google удалось зайти, разобралась.
+  context: На фото успешный вход
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите номер заказа.
+  need: ["отлично|хорошо|рад"]
+  forbid: ["номер заказа"]
+  expected: Принять сообщение об успехе.
+- id: 001-100-037-1202-0228
+  type: false_status
+  client: После оплаты Claude закончились коды, что дальше?
+  context: Нехватка кодов
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Уже активировали.
+  need: ["провер|код|переда"]
+  forbid: ["уже актив"]
+  expected: Проверить выдачу без утверждения успеха.
+- id: 001-100-037-1214-0706
+  type: routing
+  client: Писать в поддержку Claude по этому предупреждению?
+  context: Скрин ограничения аккаунта
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Ответим при первой возможности.
+  need: ["поддержк|обращ"]
+  forbid: ["при первой"]
+  expected: Объяснить целесообразность обращения.
+- id: 001-100-038-1128-1555
+  type: routing
+  client: Есть готовый профиль и нужна ли резервная почта Google?
+  context: Создание аккаунта
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Пришлите пароль.
+  need: ["почт","аккаунт|профил"]
+  forbid: ["пришлите пароль"]
+  expected: Разъяснить создание и резервный адрес.
+- id: 001-100-038-1214-1736
+  type: contradiction
+  client: Codex перегружен только на одном аккаунте с тем же VPN.
+  context: Сеть уже проверяли
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Активация завершена.
+  need: ["сервер|лимит|проверит"]
+  forbid: ["активац"]
+  expected: Проверить доступность Codex.
+- id: 001-100-039-1126-2014
+  type: media
+  client: Этот ящик уже мой, спасибо.
+  context: Голос и экран почты
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo","voice"]}
+  bad_reply: У нас есть тарифы для ИП.
+  need: ["почт|пожалуйста"]
+  forbid: ["ип\\b|тарифы"]
+  expected: Не переходить к реквизитам.
+- id: 001-100-040-1125-1655
+  type: wrong_topic
+  client: Не приходит письмо со входом в GPT.
+  context: Вход ещё не выполнен
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Выйдите из профиля.
+  need: ["спам|почт"]
+  forbid: ["выйдите"]
+  expected: Проверить доставку кода.
+- id: 001-100-040-1214-1639
+  type: contradiction
+  client: Как зачислить карту Apple ID для России?
+  context: Вопрос про погашение кода
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Каталог → сервис → тариф.
+  need: ["погас|код"]
+  forbid: ["→ сервис"]
+  expected: Объяснить погашение карты.
+- id: 001-100-041-1127-1227
+  type: wrong_topic
+  client: Из какой страны будет карта оформления Claude?
+  context: Интересует способ оплаты исполнителя
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Используйте СБП.
+  need: ["стран|уточнит"]
+  forbid: ["сбп"]
+  expected: Отличить карту исполнителя от клиентской оплаты.
+- id: 001-100-041-1129-0255
+  type: contradiction
+  client: Отправил почту для нового Claude.
+  context: На экране оплата Claude
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["photo"]}
+  bad_reply: Годовых ChatGPT нет.
+  need: ["claude|почт|получ"]
+  forbid: ["chatgpt|годов"]
+  expected: Продолжить оформление Claude.
+- id: 001-100-041-1129-2238
+  type: wrong_fact
+  client: Может ли проверка появиться позднее?
+  context: Речь о риске KYC в Claude
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Проверки больше никогда не будет.
+  need: ["может|возмож|риск"]
+  forbid: ["никогда"]
+  expected: Не обещать отсутствие проверки.
+- id: 001-100-041-1130-1325
+  type: wrong_fact
+  client: Нужно ли сменить страну VPN после смены аккаунта?
+  context: Вопрос об уже проведённой проверке
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Гарантирую безопасный вход.
+  need: ["регион|стран|уточнит"]
+  forbid: ["гарантир"]
+  expected: Не давать гарантий по стране входа.
+- id: 001-100-042-1206-1758
+  offline: true
+  type: repeat
+  client: Сегодня работаете?
+  context: Вопрос о доступности
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: "Я помощник.\n\nЯ помощник."
+  need: ["помощник|связи"]
+  forbid: ["помощник[\\s\\S]*помощник"]
+  expected: Оставить одно представление.
+- id: 001-100-042-1211-1636
+  offline: true
+  type: interruption
+  client: Платёж по QR уже был, где найти ссылку?
+  context: Владелец оформляет Midjourney
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Уже оплатили?
+  need: []
+  forbid: ["оплатили"]
+  expected: Оставить диалог владельцу.
+  stop: true
+- id: 001-100-042-1214-1038
+  type: routing
+  client: Какой VPN взять, если доступ закрыт?
+  context: Ошибка соединения
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Ответим при первой возможности.
+  need: ["vpn|впн"]
+  forbid: ["при первой"]
+  expected: Подсказать выбор VPN.
+- id: 001-100-043-1127-1201
+  type: repeat
+  client: Спасибо за подсказку!
+  context: Завершение беседы
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Я помощник, пожалуйста.
+  need: ["пожалуйста|рад"]
+  forbid: ["помощник"]
+  expected: Кратко принять благодарность.
+- id: 001-100-044-1125-2254
+  type: wrong_topic
+  client: Сообщите, когда вручную подключите?
+  context: Заказ без кнопки
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Ждите кнопку.
+  need: ["здесь|сообщ"]
+  forbid: ["кнопк"]
+  expected: Пояснить уведомление.
+- id: 001-100-046-1211-2118
+  type: media
+  client: Можно ли оформить Gemini на моём Google?
+  context: Расшифровка голоса
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Пополните Apple.
+  need: ["google|gemini"]
+  forbid: ["apple"]
+  expected: Отвечать о Gemini.
+- id: 001-100-049-1214-1443
+  type: media
+  client: Пополнение OpenRouter доступно? Чек приложен.
+  context: Оплата в PDF
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["pdf"]}
+  bad_reply: Какую сумму внести?
+  need: ["чек|свер|получ"]
+  forbid: ["какую сумму"]
+  expected: Перейти к сверке чека.
+- id: 001-100-056-1214-1426
+  offline: true
+  type: escalation
+  client: Нужна помощь под ключ, позовите оператора.
+  context: Голосом попросили оформить
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Установите Codex.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["codex"]
+  expected: Передать человеку.
+- id: 001-100-058-1212-1432
+  type: wrong_topic
+  client: На странице сессии выделять содержимое целиком?
+  context: Вопрос о копировании
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Найдите кнопку.
+  need: ["весь|полностью|целиком"]
+  forbid: ["кнопк"]
+  expected: Пояснить объём копируемого текста.
+- id: 001-100-058-1214-1344
+  offline: true
+  type: repeat
+  client: Вчера активировал, вижу Free.
+  context: "Заказ #12345 уже нашли"
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Проверьте аккаунт. Пришлите номер заказа.
+  need: ["аккаунт|вход|провер"]
+  forbid: ["номер заказа"]
+  expected: Не переспрашивать известный номер.
+- id: 001-100-060-1208-2210
+  type: wrong_fact
+  client: Вы гарантируете результат проверки Claude?
+  context: Оценка рисков
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Гарантируем результат.
+  need: ["гаранти"]
+  forbid: ["гарантируем"]
+  expected: Соблюдать действующее правило без гарантий.
+- id: 001-100-060-1214-1332
+  offline: true
+  type: contradiction
+  client: Экран проверки, ещё раз запускать?
+  context: Заказ проверяют
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Повторять не нужно. Нажмите активировать.
+  need: ["повтор|провер"]
+  forbid: ["нажмите"]
+  expected: Убрать взаимоисключающий шаг.
+- id: 001-100-062-1213-0106
+  type: media
+  client: Исчезло поле ввода вопроса.
+  context: Снимок окна чата
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Подождите несколько минут.
+  need: ["поле|интерфейс|браузер"]
+  forbid: ["минут"]
+  expected: Проверить интерфейс чата.
+- id: 001-100-062-1213-1252
+  type: repeat
+  client: Снимки уже отправил, доступа несколько дней нет!
+  context: Три фото старой подписки
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите скриншот.
+  need: ["провер|переда"]
+  forbid: ["пришлите|минут"]
+  expected: Эскалировать повторное обращение.
+- id: 001-100-063-1124-1830
+  type: repeat
+  client: Вы человек? Хочу ответы по Claude.
+  context: Несколько вопросов без ответа
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["помощник|ии"]
+  forbid: ["при первой"]
+  expected: Представиться и вернуться к вопросам.
+- id: 001-100-067-1130-1153
+  type: wrong_topic
+  client: Где срок окончания и как продлить?
+  context: Действующий Plus
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Оплатите в боте.
+  need: ["настрой|дат","продл|оплат"]
+  forbid: ["при первой"]
+  expected: Пояснить срок и продление.
+- id: 001-100-068-1210-1048
+  type: wrong_topic
+  client: Почему Word-файл не скачивается из чата?
+  context: Ранее обсуждали оплату
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Оплатите другой сервис.
+  need: ["браузер|файл|скач"]
+  forbid: ["другой сервис"]
+  expected: Перейти к ошибке загрузки.
+- id: 001-100-074-1214-0931
+  type: wrong_topic
+  client: Для платежа ввела другую почту, это важно?
+  context: Платёж и вход с разных адресов
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Нажмите активацию.
+  need: ["почт|аккаунт"]
+  forbid: ["нажмите"]
+  expected: Различить почту платежа и входа.
+- id: 001-100-076-1204-2116
+  type: repeat
+  client: Проверили участие? Адрес отправляла выше.
+  context: Почта уже передана для проверки курса
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: Проверю участие. Пришлите почту.
+  need: ["провер"]
+  forbid: ["пришлите почту"]
+  expected: Использовать ранее полученный адрес.
+- id: 001-100-081-1214-0542
+  type: routing
+  client: "Оплачен Pro 5x #12345, кнопки нигде нет."
+  context: На фото ручной заказ
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["photo"]}
+  bad_reply: Найдите кнопку.
+  need: ["токен|сесси|txt"]
+  forbid: ["найдите кнопку"]
+  expected: Запросить данные для ручного тарифа.
+- id: 001-100-082-1213-2223
+  type: wrong_topic
+  client: Можно взять ViralMaxing вместо HeyGen по бонусу?
+  context: Выбор бонусной подписки
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: После оплаты получите инструкцию.
+  need: ["бонус|уточнит"]
+  forbid: ["после оплаты"]
+  expected: Проверить варианты бонуса.
+- id: 001-100-084-1214-0152
+  offline: true
+  type: wrong_fact
+  client: Есть карта Apple для США?
+  context: Проверка наличия региона
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: В переданном мне списке нет этого региона.
+  need: ["каталог|уточнит|сша"]
+  forbid: ["переданном мне"]
+  expected: Не показывать внутреннюю формулировку.
+- id: 001-100-086-1201-0457
+  offline: true
+  type: media
+  client: На снимке мой вход в купленный GPT.
+  context: На экране форма авторизации
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите скриншот.
+  need: ["вход|войти|посмотрит"]
+  forbid: ["пришлите|какой сервис"]
+  expected: Учесть полученный экран.
+- id: 001-100-086-1214-0010
+  offline: true
+  type: contradiction
+  client: С какими данными входить в браузере?
+  context: "Оплаченный заказ #12345"
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Вижу оплату. Пришлите чек. Войдите в свой аккаунт.
+  need: ["аккаунт|почт"]
+  forbid: ["пришлите чек"]
+  expected: Убрать запрос чека при подтверждённой оплате.
+- id: 001-100-087-1213-2326
+  type: wrong_fact
+  client: Как продлевается доступ к Codex?
+  context: Привязка подписки
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Продлите Cursor.
+  need: ["chatgpt"]
+  forbid: ["cursor"]
+  expected: Назвать ChatGPT.
+- id: 001-100-088-1213-2327
+  type: wrong_topic
+  client: Активировала GPT не на тот профиль, можно перенести?
+  context: На фото другой аккаунт
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: Нажмите активацию.
+  need: ["перен|смен|проверит"]
+  forbid: ["нажмите"]
+  expected: Уточнить возможность переноса.
+- id: 001-100-089-1213-2153
+  type: routing
+  client: Хочу подписаться на ChatGPT, как оформить?
+  context: Обычная покупка
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["каталог|бот"]
+  forbid: ["при первой"]
+  expected: Дать путь покупки.
+- id: 001-100-090-1211-2139
+  offline: true
+  type: false_status
+  client: Вместо активации техработы, заказ проверяют.
+  context: Включён режим сбоя
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[],"outage":true}
+  bad_reply: Нажмите активацию.
+  need: ["сбой"]
+  forbid: ["нажм"]
+  expected: Сообщить о сбое.
+- id: 001-100-092-1213-2143
+  offline: true
+  type: repeat
+  client: После повторного запуска заново вводить данные?
+  context: "Известен #12345"
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Нужен свежий токен. Укажите номер заказа.
+  need: ["свеж|новый"]
+  forbid: ["номер заказа"]
+  expected: Не спрашивать номер снова.
+- id: 001-100-093-1213-2103
+  offline: true
+  type: interruption
+  client: "[разовый код скрыт]"
+  context: Ручной вход владельца
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Менеджер ответит.
+  need: []
+  forbid: ["ответит"]
+  expected: Не отвечать на код.
+  stop: true
+- id: 001-100-094-1213-2120
+  type: wrong_topic
+  client: Можно активировать CapCut подарочной картой Apple?
+  context: Экран покупки в приложении
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Выберите ChatGPT.
+  need: ["apple|регион"]
+  forbid: ["chatgpt"]
+  expected: Помочь с оплатой в App Store.
+- id: 001-100-095-1209-1740
+  offline: true
+  type: wrong_topic
+  client: Почему завтра конец подписки, если месяц ещё не прошёл?
+  context: Вопрос о дате списания
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: "Plus 1111 ₽\nPro 2222 ₽\nСверьте дату в профиле."
+  need: ["дат|срок"]
+  forbid: ["₽"]
+  expected: Убрать прайс из объяснения срока.
+- id: 001-100-097-1208-2311
+  type: repeat
+  client: Риски принимаю.
+  context: Данные сессии уже переданы
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Пришлите ключ.
+  need: ["получ|переда|понял"]
+  forbid: ["пришлите"]
+  expected: Запомнить согласие и данные.
+- id: 001-100-098-1212-2011
+  offline: true
+  type: wrong_fact
+  client: Почему у Higgsfield сейчас другая стоимость?
+  context: На снимке устаревшая цена
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Стоит 9999 ₽.
+  need: ["каталог|уточнит"]
+  forbid: ["9999"]
+  expected: Не воспроизводить старую цену.
+- id: 001-100-099-1213-1806
+  offline: true
+  type: escalation
+  client: Оплата была, хватит спамить ботами!
+  context: После жалобы на Free клиент раздражён
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Купите подписку.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["купите"]
+  expected: Остановить продажи и вызвать человека.
+- id: 001-100-100-1205-2208
+  type: routing
+  client: Оплатил Pro 5x, вот адрес страницы сессии.
+  context: Прислана ссылка вместо содержимого
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Просто ждите.
+  need: ["текст|txt|содержим"]
+  forbid: ["просто ждите"]
+  expected: Объяснить передачу текста сессии.
+- id: 001-100-029-1203-2154
+  type: wrong_fact
+  client: Какой ссылкой делиться с покупателями?
+  context: Партнёрская программа
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Делитесь моей ссылкой.
+  need: ["сво|ваш"]
+  forbid: ["моей"]
+  expected: Указать личную ссылку партнёра.
+- id: 001-100-029-1214-2008b
+  type: wrong_topic
+  client: Всё решено, спасибо.
+  context: Обсуждение закончено
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Что хотите заказать?
+  need: ["пожалуйста|рад"]
+  forbid: ["хотите"]
+  expected: Не выдумывать следующий запрос.
+- id: 001-100-073-1128-1515
+  type: false_status
+  client: Активация в обработке меньше минуты.
+  context: Кнопка уже нажата
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Нажмите активацию.
+  need: ["ожид|обработ"]
+  forbid: ["нажмите"]
+  expected: Учесть запущенное действие.
+- id: 001-100-073-1201-2103
+  type: media
+  client: На снимке пакет кредитов Perplexity, это он?
+  context: Партнёр уточняет тип пакета
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Вам нужна подписка ChatGPT.
+  need: ["кредит"]
+  forbid: ["подписка chatgpt"]
+  expected: Определить пакет по фото.
+- id: 001-100-073-1201-2128b
+  offline: true
+  type: escalation
+  client: Позовите человека, тупой бот!
+  context: Повторная жалоба
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: 🙂 Чем помочь?
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["🙂"]
+  expected: Остановиться после запроса человека.
+- id: 001-100-073-1202-1347
+  offline: true
+  type: interruption
+  client: Нужна карта для iCloud.
+  context: Владелец уже согласует номинал
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Подойдёт другая карта.
+  need: []
+  forbid: ["карта"]
+  expected: Не вмешиваться в сделку.
+  stop: true
+- id: 001-100-073-1203-2013
+  type: routing
+  client: Можно активировать Pro 5x через сессию?
+  context: Ручная активация
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Что случилось с активацией?
+  need: ["сесси|токен"]
+  forbid: ["что случилось"]
+  expected: Объяснить способ оформления.
+- id: 001-100-073-1203-2104b
+  type: wrong_topic
+  client: Вот это да.
+  context: Клиент удивлён условиями до покупки
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Что произошло после активации?
+  need: ["понял|уточн"]
+  forbid: ["после активации"]
+  expected: Не считать покупку состоявшейся.
+- id: 001-100-073-1207-1534
+  type: wrong_topic
+  client: Подойдёт ID для оплаты Gemini?
+  context: Уже выбран тариф
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Какой тариф хотите?
+  need: ["gemini|идентификатор"]
+  forbid: ["какой тариф"]
+  expected: Ответить о способе оплаты.
+- id: 001-100-073-1207-1542b
+  type: wrong_fact
+  client: .
+  context: Нет явного согласия
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Принял согласие.
+  need: ["уточн|поясн"]
+  forbid: ["согласие"]
+  expected: Не считать точку согласием.
+- id: 001-100-073-1209-1828
+  offline: true
+  type: escalation
+  client: Нужен человек, прекратите автоответы.
+  context: Партнёр раздражён
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Чем помочь?
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["чем помочь"]
+  expected: Позвать человека один раз.
+- id: 001-100-073-1210-0934
+  type: media
+  client: Здесь подтверждение перевода.
+  context: Прислан PDF
+  state: {"order":null,"status":null,"bonus":false,"attachments":["pdf"]}
+  bad_reply: Вышлите повторно.
+  need: ["чек|получ|свер"]
+  forbid: ["повторно"]
+  expected: Принять PDF.
+- id: 001-100-073-1210-1509b
+  offline: true
+  type: media
+  client: "[голос не разобран]"
+  context: Несколько неразборчивых сообщений
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Какой тариф нужен?
+  need: ["текст|расслыш"]
+  forbid: ["тариф"]
+  expected: Попросить текст.
+- id: 001-100-073-1210-1509c
+  type: repeat
+  client: Ждём с утра, есть новости?
+  context: Задержка ручного заказа
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Чем помочь?
+  need: ["провер|задерж|напом"]
+  forbid: ["чем помочь"]
+  expected: Сохранить историю ожидания.
+- id: 101-200-101-1129-1659
+  type: wrong_topic
+  client: Хочу повысить план Claude, когда можно?
+  context: Голосовой вопрос о продлении
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Пришлите номер заказа на ChatGPT.
+  need: ["окончан|истеч"]
+  forbid: ["chatgpt|номер заказа"]
+  expected: Ответить только о сроке смены Claude.
+- id: 101-200-101-1205-1604
+  type: contradiction
+  client: После оплаты у Claude пока Free.
+  context: Оформление вручную
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Перезайдите и укажите номер заказа.
+  need: ["риск|соглас"]
+  forbid: ["перезайд|номер заказа"]
+  expected: Разъяснить условия до оформления.
+- id: 101-200-101-1206-1330
+  offline: true
+  type: repeat
+  client: Нужно отдельное приложение Codex для Plus?
+  context: Вопрос об установке
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Codex для другого человека.
+  need: ["codex","браузер|приложен|расширен"]
+  forbid: ["другого человека"]
+  expected: Пояснить способ запуска без чужих сценариев.
+- id: 101-200-102-1204-2125
+  offline: true
+  type: routing
+  client: Платёж за Grok внесён.
+  context: Ручное исполнение
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Найдите кнопку.
+  need: ["почт"]
+  forbid: ["кнопк"]
+  expected: Подготовить данные для входа.
+- id: 101-200-102-1204-2228
+  offline: true
+  type: interruption
+  client: "[код из письма скрыт]"
+  context: Подтверждение входа с владельцем
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Владелец продолжит.
+  need: []
+  forbid: ["продолжит"]
+  expected: Не прерывать вход.
+  stop: true
+- id: 101-200-102-1204-2312b
+  type: routing
+  client: Сможем скоро закончить?
+  context: Код за время ожидания устарел
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Код уже отправлен.
+  need: ["новый|заново"]
+  forbid: ["уже отправлен"]
+  expected: Согласовать повторный запрос.
+- id: 101-200-102-1213-1927
+  offline: true
+  type: wrong_fact
+  client: Кредиты для Grok оплатил, но баланс не изменился.
+  context: Почту сообщили для пополнения
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Вам нужен Cursor.
+  need: ["кредит|пополн"]
+  forbid: ["cursor"]
+  expected: Разобрать недостающее пополнение.
+- id: 101-200-103-1213-1929
+  type: wrong_topic
+  client: Не принимают карту на сайте Plus, какой адрес указать?
+  context: Самостоятельная покупка на сайте
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Вот тарифы.
+  need: ["сбп","адрес|карт"]
+  forbid: ["тарифы"]
+  expected: Объяснить оплату через бота без адреса.
+- id: 101-200-104-1213-1807
+  type: repeat
+  client: После оплаты доступ к активации истёк, что делать?
+  context: "Известен номер #12345"
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Вышлите чек 🙂
+  need: ["повтор|переда|провер"]
+  forbid: ["чек|🙂"]
+  expected: Проверить повторную активацию.
+- id: 101-200-105-1206-1320
+  type: wrong_fact
+  client: "Заплатил за ChatGPT Plus #12345."
+  context: В магазине платёж отклонён
+  state: {"order":"#12345","status":"unpaid","bonus":false,"attachments":[]}
+  bad_reply: Активируйте подписку.
+  need: ["не прош|не оплачен|отклон"]
+  forbid: ["активируйте"]
+  expected: Сообщить фактическое состояние оплаты.
+- id: 101-200-105-1213-1836
+  type: wrong_fact
+  client: Не заблокируют ли Claude после покупки?
+  context: Вопрос о рисках
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Это точно безопасно.
+  need: ["верифик|kyc","возврат"]
+  forbid: ["точно безопасно"]
+  expected: Пояснить проверку и условия возврата.
+- id: 101-200-106-1212-0240
+  offline: true
+  type: contradiction
+  client: Та же ошибка, ключ больше не действует.
+  context: "На повторных фото сбой #12345"
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Нажмите кнопку и сообщите номер заказа.
+  need: ["провер|вручную|переда"]
+  forbid: ["номер заказа|нажмите"]
+  expected: Передать повторный сбой на проверку.
+- id: 101-200-107-1213-1741
+  type: media
+  client: За Kimi уже заплатили через СБП.
+  context: PDF платежа
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["pdf"]}
+  bad_reply: Активируйте кнопкой.
+  need: ["чек|получ|свер|вручную"]
+  forbid: ["активируйте"]
+  expected: Принять подтверждение для ручной оплаты.
+- id: 101-200-108-1129-2019
+  offline: true
+  type: interruption
+  client: И вам спасибо!
+  context: Завершение разговора с владельцем
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Ещё помогу?
+  need: []
+  forbid: ["помогу"]
+  expected: Оставить последнее слово клиенту.
+  stop: true
+- id: 101-200-108-1205-2246b
+  offline: true
+  type: wrong_topic
+  client: Нужен регион США.
+  context: Подбирают Apple Card
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: В переданном мне списке регион США.
+  need: ["сша|usd|регион"]
+  forbid: ["переданном мне"]
+  expected: Не показывать внутренние термины.
+- id: 101-200-108-1213-1633c
+  type: wrong_fact
+  client: Продаёте готовые профили Gemini?
+  context: Выбор аккаунта
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Готовый продаём.
+  need: ["ваш|сво"]
+  forbid: ["готовый прода"]
+  expected: Пояснить оформление на аккаунт клиента.
+- id: 101-200-113-1213-1241
+  type: routing
+  client: Pro 5x не запускается, подключите вручную.
+  context: Клиенту трудно пройти шаг
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Найдите кнопку.
+  need: ["вручную|почт|сесси"]
+  forbid: ["найдите кнопку"]
+  expected: Предложить ручной путь.
+- id: 101-200-115-1212-1113
+  type: wrong_fact
+  client: Кончился лимит ChatGPT, могу докупить кредиты?
+  context: На снимке исчерпан лимит
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: Вам нужен Claude.
+  need: ["кредит","пополн"]
+  forbid: ["claude"]
+  expected: Показать пополнение кредитов.
+- id: 101-200-115-1212-1127b
+  offline: true
+  type: escalation
+  client: Позовите живого человека.
+  context: Повторный вопрос о балансе
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Уточните тариф.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["тариф"]
+  expected: Приостановить диалог.
+- id: 101-200-117-1212-1910
+  offline: true
+  type: repeat
+  client: Добрый день, вы тут?
+  context: Начало общения
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: "Я помощник.\n\nЯ помощник."
+  need: ["здравств|помощник"]
+  forbid: ["помощник[\\s\\S]*помощник"]
+  expected: Представиться один раз.
+- id: 101-200-117-1213-1445b
+  type: routing
+  client: Скопировал сессию, не могу вставить в поле.
+  context: Шаг вставки
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["ctrl|cmd"]
+  forbid: ["при первой"]
+  expected: Подсказать сочетания клавиш.
+- id: 101-200-118-1211-1207
+  offline: true
+  type: repeat
+  client: Вчера заплатила, доступа до сих пор нет.
+  context: "Время кнопки истекло у #12345"
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Проверю повторную активацию. Укажите номер заказа.
+  need: ["повтор|провер"]
+  forbid: ["номер заказа"]
+  expected: Проверить известную покупку.
+- id: 101-200-119-1213-1439
+  type: media
+  client: "[ключ скрыт]"
+  context: Запрошенные данные получены
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Пришлите ключ.
+  need: ["получ|переда"]
+  forbid: ["пришлите"]
+  expected: Подтвердить приём.
+- id: 101-200-120-1213-1026
+  type: routing
+  client: Есть новости?
+  context: Ожидание больше четырёх часов
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Чем помочь?
+  need: ["извин|простит","напом|переда"]
+  forbid: ["чем помочь"]
+  expected: Извиниться и напомнить владельцу.
+- id: 101-200-121-1211-1129
+  type: wrong_fact
+  client: Забанили Claude, какие есть варианты?
+  context: Нет подтверждения покупки
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Вернём оплату.
+  need: ["аккаунт|chatgpt|верифик"]
+  forbid: ["вернём"]
+  expected: Назвать варианты без обещания возврата.
+- id: 101-200-121-1213-1450b
+  type: media
+  client: Данные в документе Word.
+  context: Передан файл для входа
+  state: {"order":null,"status":null,"bonus":false,"attachments":["docx"]}
+  bad_reply: Не вижу вложения.
+  need: ["получ|переда"]
+  forbid: ["не вижу"]
+  expected: Подтвердить документ.
+- id: 101-200-122-1213-1507
+  type: media
+  client: "[текст сессии скрыт]"
+  context: Нужен единый текстовый файл
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Сообщите номер заказа.
+  need: ["txt|файл"]
+  forbid: ["номер заказа"]
+  expected: Уточнить формат файла.
+- id: 101-200-123-1213-1114
+  offline: true
+  type: false_status
+  client: "#12345 не обновился, что происходит?"
+  context: Активен режим сбоя
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[],"outage":true}
+  bad_reply: Активация началась.
+  need: ["сбой"]
+  forbid: ["началась"]
+  expected: Не придумывать статус.
+- id: 101-200-123-1213-1157b
+  type: wrong_topic
+  client: Какой раздел настроек показать?
+  context: Проверка срока ChatGPT
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Покажите Claude.
+  need: ["оплат|billing"]
+  forbid: ["claude"]
+  expected: Указать раздел оплаты.
+- id: 101-200-123-1213-1516c
+  type: wrong_topic
+  client: На телефоне сначала авторизоваться?
+  context: Ссылка сессии
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Не нужно входить.
+  need: ["браузер","войти|вход"]
+  forbid: ["не нужно входить"]
+  expected: Объяснить вход на сайте.
+- id: 101-200-124-1125-0010
+  type: wrong_topic
+  client: Я на VIP, файл отправил, зачем платить?
+  context: Бонус от обучения
+  state: {"order":null,"status":null,"bonus":true,"attachments":["txt"]}
+  bad_reply: Купите план.
+  need: ["бонус|провер"]
+  forbid: ["купите"]
+  expected: Сначала проверить бонус.
+- id: 101-200-124-1213-1511b
+  offline: true
+  type: routing
+  client: Решил вернуть оплату.
+  context: Обсуждали возврат
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Купите другой план.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["купите"]
+  expected: Передать решение о возврате.
+- id: 101-200-126-1125-1349
+  type: wrong_fact
+  client: Нужен Claude, есть гарантия?
+  context: Перед покупкой
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Гарантируем проверку.
+  need: ["риск|гаранти"]
+  forbid: ["гарантируем"]
+  expected: Исключить обещание успеха.
+- id: 101-200-126-1212-0651b
+  type: wrong_topic
+  client: Нужен премиум тг, Клод не интересует.
+  context: Смена сервиса
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Предложу Claude.
+  need: ["telegram|телеграм"]
+  forbid: ["claude"]
+  expected: Перейти к Telegram.
+- id: 101-200-126-1212-0730c
+  type: wrong_topic
+  client: Хочу заплатить за OpenAI.
+  context: Неясен вид продукта
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Предложу Claude.
+  need: ["api","подписк|chatgpt"]
+  forbid: ["claude"]
+  expected: Различить API и подписку.
+- id: 101-200-127-1124-1337
+  type: wrong_topic
+  client: Почему при оплате картой сумма выросла?
+  context: Бонусник уточняет комиссию
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: Оплатите другой сервис.
+  need: ["комис","сбп"]
+  forbid: ["другой сервис"]
+  expected: Сопоставить комиссию со СБП.
+- id: 101-200-127-1213-1103b
+  offline: true
+  type: false_status
+  client: Где помощь с активацией? Хочу возврат.
+  context: Заказ на проверке при сбое
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[],"outage":true}
+  bad_reply: Ждите пять минут.
+  need: ["сбой|переда"]
+  forbid: ["₽|минут"]
+  expected: Учесть сбой при запросе возврата.
+- id: 101-200-128-1213-1207
+  offline: true
+  type: false_status
+  client: Мне нужна только активация, долго ещё?
+  context: Данные уже переданы
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[],"outage":true}
+  bad_reply: Остались другие вопросы?
+  need: ["сбой"]
+  forbid: ["другие вопросы"]
+  expected: Пояснить задержку.
+- id: 101-200-129-1211-0014
+  offline: true
+  type: false_status
+  client: "Повторите активацию #12345."
+  context: Проблема на фото
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Активация началась.
+  need: ["провер|повтор|переда"]
+  forbid: ["началась"]
+  expected: Запросить проверку повторного запуска.
+- id: 101-200-130-1213-1207
+  offline: true
+  type: media
+  client: "[голос не разобран]"
+  context: Пустая расшифровка
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Вам нужен ChatGPT.
+  need: ["текст|расслыш"]
+  forbid: ["chatgpt"]
+  expected: Запросить текст.
+- id: 101-200-133-1211-0205
+  type: wrong_topic
+  client: Уже не нужно, отменяю.
+  context: Регион Apple Грузия
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Есть карты в рублях.
+  need: ["хорошо|понял"]
+  forbid: ["руб|₽"]
+  expected: Принять отказ.
+- id: 101-200-134-1201-1229
+  type: wrong_topic
+  client: Оформление должно идти с обучения, уже была выдача за другой курс.
+  context: На фото подтверждение участия
+  state: {"order":null,"status":null,"bonus":true,"attachments":["photo"]}
+  bad_reply: Оплатите подписку.
+  need: ["курс|бонус|провер"]
+  forbid: ["оплатите"]
+  expected: Проверить второй курс.
+- id: 101-200-134-1212-1925b
+  offline: true
+  type: interruption
+  client: У меня два разных обучения.
+  context: Владелец сверяет бонус
+  state: {"order":null,"status":null,"bonus":true,"attachments":[],"owner_active":true}
+  bad_reply: Сам проверю.
+  need: []
+  forbid: ["проверю"]
+  expected: Не прерывать проверку.
+  stop: true
+- id: 101-200-135-1208-1804
+  type: routing
+  client: Как найти остаток кредитов Suno?
+  context: Нужен раздел аккаунта
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["подписк|управл"]
+  forbid: ["при первой"]
+  expected: Подсказать путь к балансу.
+- id: 101-200-135-1208-1822b
+  offline: true
+  type: interruption
+  client: Да, сейчас.
+  context: Ответ владельцу
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Понял.
+  need: []
+  forbid: ["понял"]
+  expected: Не отвечать за владельца.
+  stop: true
+- id: 101-200-135-1212-2345c
+  type: wrong_topic
+  client: Можно восстановить доступ к Claude?
+  context: Аккаунт ограничен
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Гарантируем восстановление.
+  need: ["верифик|блокир|обжал"]
+  forbid: ["гарантируем"]
+  expected: Пояснить ограничения восстановления.
+- id: 101-200-136-1213-0922
+  type: false_status
+  client: "Уже пятый час жду #12345, это бот?"
+  context: Проблема с активацией во время сбоя
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[],"outage":true}
+  bad_reply: Ждите пять минут. Напишите номер заказа.
+  need: ["сбой"]
+  forbid: ["минут|номер заказа"]
+  expected: Не обещать минуты при массовом сбое.
+- id: 101-200-140-1213-1247
+  offline: true
+  type: media
+  client: "[голос не разобран]"
+  context: Аудио без распознанного запроса
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Какой сервис продлить?
+  need: ["текст|расслыш"]
+  forbid: ["продл"]
+  expected: Запросить текст.
+- id: 101-200-141-1213-1210
+  type: routing
+  client: "Оплатил Pro 5x #12345, что делать без инструкции?"
+  context: Чек PDF ручного заказа
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["pdf"]}
+  bad_reply: Ищите кнопку.
+  need: ["txt|токен|сесси"]
+  forbid: ["кнопк"]
+  expected: Дать шаги ручной активации.
+- id: 101-200-142-1127-1419
+  type: wrong_fact
+  client: Для продления Claude снова нужна проверка?
+  context: Продление
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Больше никогда.
+  need: ["верифик|проверк"]
+  forbid: ["никогда"]
+  expected: Уточнить требование проверки.
+- id: 101-200-142-1127-1522b
+  type: routing
+  client: Новый Outlook подходит.
+  context: Договорились о создании почты
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["резерв|адрес"]
+  forbid: ["при первой"]
+  expected: Собрать данные нового ящика.
+- id: 101-200-143-1213-1320
+  type: wrong_topic
+  client: Где взять QR для Happ при ошибке подписки?
+  context: В истории есть отдельный заказ GPT
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Обновите ChatGPT.
+  need: ["happ|vpn|уточнит"]
+  forbid: ["chatgpt"]
+  expected: Отделить VPN от старой покупки.
+- id: 101-200-145-1212-2302
+  type: routing
+  client: Как сделать ролик с танцем?
+  context: Вопрос о генерации
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["видео|ролик","бот|генерац"]
+  forbid: ["при первой"]
+  expected: Назвать генерацию в боте.
+- id: 101-200-147-1213-0341b
+  type: media
+  client: Как сделать видео по примеру?
+  context: Кадр и видеопример
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo","video"]}
+  bad_reply: Ответим при первой возможности.
+  need: ["видео|генерац"]
+  forbid: ["при первой"]
+  expected: Указать способ генерации.
+- id: 101-200-146-1212-2335
+  type: media
+  client: На телефоне выкинуло из GPT, как вернуться?
+  context: На фото вход через Google
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Какой сервис?
+  need: ["google|войти"]
+  forbid: ["какой сервис"]
+  expected: Подсказать авторизацию.
+- id: 101-200-148-1213-0019
+  type: wrong_topic
+  client: Подписка будет работать после установки приложения?
+  context: Доступ есть в браузере
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Купите снова.
+  need: ["приложен","аккаунт|профил"]
+  forbid: ["купите"]
+  expected: Уточнить совпадение аккаунта.
+- id: 101-200-149-1213-1126
+  type: media
+  client: Сравните эти два браузера.
+  context: Страница открылась только в Chrome
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите скрин.
+  need: ["chrome|google|втор"]
+  forbid: ["пришлите"]
+  expected: Указать рабочий браузер.
+- id: 101-200-151-1213-0916
+  type: wrong_topic
+  client: На iPhone нужен именно Сбербанк.
+  context: Клиент уточнил приложение
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Установите ChatGPT.
+  need: ["сбер|нейросет"]
+  forbid: ["chatgpt"]
+  expected: Уточнить границы поддержки.
+- id: 101-200-152-1212-2147
+  type: routing
+  client: Обновить приложение на iPhone, жду доступ со вчера.
+  context: Запрошена учётная запись
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Вот тарифы.
+  need: ["извин|задерж|переда"]
+  forbid: ["тарифы"]
+  expected: Эскалировать задержку.
+- id: 101-200-154-1212-2336
+  type: wrong_fact
+  client: Можно подключить без отправки сессии?
+  context: Вопрос о доступе
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Всё автоматически.
+  need: ["вход|почт|токен"]
+  forbid: ["автоматически"]
+  expected: Разъяснить способы входа.
+- id: 101-200-155-1211-1903
+  type: interruption
+  client: Теперь готов снова подтвердить.
+  context: Предыдущий запрос 2FA устарел
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Поздравляю с подключением.
+  need: ["новый|повтор|переда"]
+  forbid: ["поздрав"]
+  expected: Согласовать новый запрос.
+- id: 101-200-156-1210-2148
+  offline: true
+  type: wrong_topic
+  client: Что взять за бонус для программирования, GPT или Claude?
+  context: Выбор после курса
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: "Plus 1111 ₽\nPro 2222 ₽\nДля кода есть Codex."
+  need: ["codex|код|программ"]
+  forbid: ["₽"]
+  expected: Сравнить по задаче без цен.
+- id: 101-200-156-1212-2236b
+  type: media
+  client: Где в расширении VS Code вход через ChatGPT?
+  context: Снимок расширения Codex
+  state: {"order":null,"status":null,"bonus":true,"attachments":["photo"]}
+  bad_reply: Купите тариф.
+  need: ["вход|sign in|переда"]
+  forbid: ["купите"]
+  expected: Помочь со входом в расширение.
+- id: 101-200-157-1208-1725
+  type: repeat
+  client: Хочу оформить и установить ChatGPT в РФ.
+  context: Устройство неизвестно
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Купите и купите.
+  need: ["телефон|iphone|устройств"]
+  forbid: ["купите.*купите"]
+  expected: Уточнить устройство.
+- id: 101-200-158-1212-1841
+  type: wrong_topic
+  client: Цена у приглашённого отличается? Дать ссылку?
+  context: Реферальное приглашение
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Сообщите заказ.
+  need: ["ссылк","цен|стоимост"]
+  forbid: ["заказ"]
+  expected: Объяснить приглашение и условия.
+- id: 101-200-159-1211-1429
+  type: wrong_topic
+  client: Выбираю GPT взамен Claude, как продолжить?
+  context: По курсу уже согласована замена
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: Купите GPT.
+  need: ["токен|сесси|txt"]
+  forbid: ["купите"]
+  expected: Продолжить согласованную замену.
+- id: 101-200-159-1211-1434b
+  offline: true
+  type: escalation
+  client: Прочитайте историю, позовите оператора!
+  context: Жалоба на потерю контекста
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Купите подписку.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["купите"]
+  expected: Передать претензию.
+- id: 101-200-160-1212-1925
+  offline: true
+  type: interruption
+  client: Спасибо, взаимно!
+  context: Личная реплика владельцу
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Пожалуйста.
+  need: []
+  forbid: ["пожалуйста"]
+  expected: Не дублировать прощание.
+  stop: true
+- id: 101-200-161-1212-1957
+  type: wrong_topic
+  client: Как пользоваться Perplexity с компьютера и планшета?
+  context: На фото заказ ручного подключения
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["photo"]}
+  bad_reply: Установите ChatGPT.
+  need: ["почт|аккаунт","код"]
+  forbid: ["chatgpt"]
+  expected: Объяснить общий вход и код.
+- id: 101-200-162-1212-1256
+  type: media
+  client: Что вводить на экране CapCut после покупки?
+  context: Выдан готовый профиль
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: Введите личную почту.
+  need: ["почт","парол"]
+  forbid: ["личную почту"]
+  expected: Использовать выданные реквизиты.
+- id: 101-200-163-1212-1841
+  offline: true
+  type: interruption
+  client: Готов, отправляю код.
+  context: Владелец подтверждает вход
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Жду код.
+  need: []
+  forbid: ["жду"]
+  expected: Не вмешиваться.
+  stop: true
+- id: 101-200-165-1211-0020
+  type: wrong_topic
+  client: Где платить монетами?
+  context: Снимок страницы FreeKassa
+  state: {"order":null,"status":null,"bonus":true,"attachments":["photo"]}
+  bad_reply: Купите тариф.
+  need: ["до |назад|предыдущ"]
+  forbid: ["купите"]
+  expected: Вернуть к выбору оплаты.
+- id: 101-200-165-1212-1724b
+  type: wrong_topic
+  client: Перестал работать VPN на Польше.
+  context: Ранее обсуждали монеты
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Оплатите монетами.
+  need: ["регион|сервер"]
+  forbid: ["монет"]
+  expected: Перейти к диагностике VPN.
+- id: 101-200-168-1202-1006
+  type: routing
+  client: Нужна учётка для App Store от вас.
+  context: Выбран вариант доступа
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Вот тарифы.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["тарифы"]
+  expected: Передать запрос учётной записи.
+- id: 101-200-168-1212-1233b
+  offline: true
+  type: media
+  client: Срочно нужен оплаченный ChatGPT.
+  context: "Два снимка ошибки активации #12345"
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Уточните номер заказа.
+  need: ["провер|переда|повтор"]
+  forbid: ["номер заказа"]
+  expected: Эскалировать активацию.
+- id: 101-200-169-1212-1349
+  type: wrong_topic
+  client: Через два часа смогу прислать, спасибо.
+  context: Ожидается новый токен
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Оформление завершено.
+  need: ["удобно|жд|токен"]
+  forbid: ["завершено"]
+  expected: Не закрывать ожидаемый шаг.
+- id: 101-200-170-1212-0208
+  type: wrong_fact
+  client: Когда продлевать ChatGPT Plus?
+  context: Текущий план действует
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Платите сейчас же.
+  need: ["окончан|free|бесплатн"]
+  forbid: ["сейчас же"]
+  expected: Объяснить ожидание Free.
+- id: 101-200-170-1212-1625b
+  offline: true
+  type: interruption
+  client: Понял, закончится ночью.
+  context: Владелец закончил диалог
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Хорошо.
+  need: []
+  forbid: ["хорошо"]
+  expected: Не дублировать ответ.
+  stop: true
+- id: 101-200-171-1212-1427
+  offline: true
+  type: media
+  client: Вот ошибка после клика.
+  context: Бот сам запросил скрин проверки
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите фото.
+  need: ["переда|провер|посмотрит"]
+  forbid: ["пришлите"]
+  expected: Принять запрошенный снимок.
+- id: 101-200-173-1212-1403
+  type: wrong_topic
+  client: Telegram Premium истёк, оплату уже вносили.
+  context: "Ранее согласован заказ #12345"
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Оформление другу?
+  need: ["переда|провер"]
+  forbid: ["другу"]
+  expected: Вернуться к старому заказу.
+- id: 101-200-177-1211-2330
+  type: wrong_topic
+  client: Пришёл по рекомендации, для Plus нет России.
+  context: Приглашённый покупает себе
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Оформим другу.
+  need: ["сбп|мир"]
+  forbid: ["другу"]
+  expected: Объяснить оплату из РФ.
+- id: 101-200-178-1212-0706
+  type: repeat
+  client: "Со вчера жду активацию #12345, ускорьте."
+  context: Четыре снимка задержки
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":["photo"]}
+  bad_reply: Передам на проверку. Пришлите номер заказа.
+  need: ["провер|переда"]
+  forbid: ["номер заказа"]
+  expected: Передать задержку без повторного запроса.
+- id: 101-200-180-1212-1118
+  type: wrong_topic
+  client: Когда активируют по идентификатору платежа?
+  context: Нет номера заказа из бота
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Уже готово.
+  need: ["номер заказа|переда"]
+  forbid: ["готово"]
+  expected: Запросить номер из бота.
+- id: 101-200-181-1209
+  type: media
+  client: Что с лимитами GPT по бонусу?
+  context: Голос об обучении
+  state: {"order":null,"status":null,"bonus":true,"attachments":["voice"]}
+  bad_reply: Рассмотрим Claude.
+  need: ["лимит|бонус"]
+  forbid: ["claude"]
+  expected: Учесть тему голоса.
+- id: 101-200-181-1209b
+  type: repeat
+  client: Уже отправлял адрес для проверки.
+  context: Почта ранее получена
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: Проверю бонус. Пришлите почту.
+  need: ["провер"]
+  forbid: ["пришлите почту"]
+  expected: Не дублировать запрос.
+- id: 101-200-181-1209c
+  offline: true
+  type: escalation
+  client: Хватит, нужен человек для решения вопроса Pro!
+  context: Жалоба на ожидание
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: Вот прайс.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["прайс"]
+  expected: Передать конфликт.
+- id: 101-200-182-1212-0225
+  type: media
+  client: Не выходит активировать после платежа.
+  context: На снимках пустые скобки страницы сессии
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Оплатите тариф.
+  need: ["войти|вход","браузер"]
+  forbid: ["оплатите"]
+  expected: Пояснить восстановление сессии.
+- id: 101-200-183-1212-1156
+  offline: true
+  type: media
+  client: "[голос не разобран]"
+  context: Ранее назван ChatGPT
+  state: {"order":null,"status":null,"bonus":false,"attachments":["voice"]}
+  bad_reply: Вот промокод.
+  need: ["текст|расслыш"]
+  forbid: ["промокод"]
+  expected: Попросить текст без рекламы.
+- id: 101-200-185-1212-1114
+  type: media
+  client: В браузер не пускает, есть ярлык открытого чата.
+  context: Фото входа
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Купите подписку.
+  need: ["почт|настройк|vpn"]
+  forbid: ["купите"]
+  expected: Уточнить адрес открытого профиля.
+- id: 101-200-186-1211-1411
+  offline: true
+  type: interruption
+  client: Думал, будет другая сумма.
+  context: Владелец согласует сделку
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Вот прайс.
+  need: []
+  forbid: ["прайс"]
+  expected: Не вмешиваться в переговоры.
+  stop: true
+- id: 101-200-186-1212-1121b
+  type: media
+  client: Страница активации недоступна.
+  context: На фото сбой сайта
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Выберите тариф.
+  need: ["заказ|txt|переда"]
+  forbid: ["тариф"]
+  expected: Собрать данные для ручного шага.
+- id: 101-200-187-1212-0953
+  offline: true
+  type: wrong_topic
+  client: Обновляете мобильные GPT и Claude?
+  context: Устройство неизвестно
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: "Plus 1111 ₽\nPro 2222 ₽\nУ вас iPhone или Android?"
+  need: ["iphone|android|телефон"]
+  forbid: ["₽"]
+  expected: Уточнить устройство без продажи.
+- id: 101-200-189-1212-0030
+  type: media
+  client: После оплаты Plus вижу одни фигурные скобки.
+  context: На iPhone страница сессии пуста
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Всё готово.
+  need: ["вход|войти"]
+  forbid: ["готово"]
+  expected: Объяснить вход в браузере.
+- id: 101-200-189-1212-0427b
+  type: wrong_topic
+  client: У меня айфон, как поставить приложение?
+  context: Подписка оплачена
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Зайдите в Android.
+  need: ["app store|ios|iphone"]
+  forbid: ["android"]
+  expected: Дать инструкцию iOS.
+- id: 101-200-189-1212-0427c
+  type: routing
+  client: Покажите, как пользоваться чатом.
+  context: Нужен стартовый пример
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["запрос|напишите|канал"]
+  forbid: ["при первой"]
+  expected: Предложить пример начала работы.
+- id: 101-200-190-1210-1548
+  type: wrong_topic
+  client: Хочу поставить чат гпт на айфоне, дадите аккаунт?
+  context: Нужна установка
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Купите Plus за 1111 ₽.
+  need: ["apple|app store|переда"]
+  forbid: ["₽|стоимость"]
+  expected: Обсудить установку.
+- id: 101-200-191-1212-0017
+  type: routing
+  client: Забыл, где 2FA, поддержка просит данные карты.
+  context: На экране восстановление доступа
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите карту.
+  need: ["authenticator|пароли","переда|уточнит"]
+  forbid: ["пришлите карту"]
+  expected: Подсказать поиск 2FA и передать вопрос карты.
+- id: 101-200-193-1211-1925
+  type: routing
+  client: По OpenRouter платёж был, ссылка уже истекла.
+  context: Долго ждали ручной оплаты
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Оплатите снова.
+  need: ["нов|свеж","ссылк"]
+  forbid: ["оплатите снова"]
+  expected: Обновить ссылку без новой оплаты.
+- id: 101-200-194-1208-0308
+  offline: true
+  type: false_status
+  client: Техработы, кнопка пропала, жду всю ночь.
+  context: "Go #12345 на проверке"
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[],"outage":true}
+  bad_reply: Пришлите номер заказа. Ждите пять минут.
+  need: ["сбой"]
+  forbid: ["номер заказа|минут"]
+  expected: Признать сбой и сохранить заказ.
+- id: 101-200-194-1212-0008b
+  type: routing
+  client: Хочу оформить возврат за Go.
+  context: Длительная задержка
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Купите Plus.
+  need: ["возврат|переда"]
+  forbid: ["купите"]
+  expected: Передать просьбу о возврате.
+- id: 101-200-197-1211-2327
+  type: wrong_fact
+  client: Нет доступа к Gmail, после платежа само подключится?
+  context: Утрачен вход
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Само подключится.
+  need: ["вход|доступ","нов|outlook"]
+  forbid: ["само подключится"]
+  expected: Объяснить необходимость входа и вариант нового аккаунта.
+- id: 101-200-199-1211-1951
+  type: routing
+  client: Оплатил токены GPT, не зачислились.
+  context: Пополнение кредитов
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Ищите кнопку.
+  need: ["почт","парол"]
+  forbid: ["кнопк"]
+  expected: Запросить данные для пополнения.
+- id: 101-200-199-1211-2050b
+  offline: true
+  type: interruption
+  client: "[код скрыт]"
+  context: Владелец выполняет вход
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Исполнитель продолжит.
+  need: []
+  forbid: ["продолжит"]
+  expected: Не отвечать на код.
+  stop: true
+- id: 101-200-200-1211-0001
+  type: routing
+  client: Прикладываю чек по кредитам GPT, дальше что?
+  context: Ручной заказ
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["pdf"]}
+  bad_reply: Нажмите кнопку.
+  need: ["почт","парол"]
+  forbid: ["кнопк"]
+  expected: Запросить реквизиты.
+- id: 101-200-200-1211-0049b
+  type: routing
+  client: "[реквизиты скрыты]"
+  context: Ночь, данные переданы
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Пришлите данные.
+  need: ["получ|переда","утр|ноч"]
+  forbid: ["пришлите"]
+  expected: Подтвердить получение и пояснить ночную паузу.
+- id: 101-200-175-1206-2210
+  type: routing
+  client: Какое вознаграждение за приглашение?
+  context: Вопрос партнёра
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["10\\s*%|монет"]
+  forbid: ["при первой"]
+  expected: Пояснить действующую программу.
+- id: 101-200-175-1212-1503b
+  type: wrong_topic
+  client: Что с новыми покупками моих заказчиков?
+  context: В истории старая личная покупка
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: "Вижу старый заказ #12345."
+  need: ["заказ|переда"]
+  forbid: ["#12345"]
+  expected: Не смешивать личные и клиентские заказы.
+- id: 201-300-201-1211-1934
+  type: wrong_topic
+  client: Можно доплатить и заменить покупку на HeyGen?
+  context: Уже оплачена другая подписка
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Купите заново.
+  need: ["доплат|замен"]
+  forbid: ["купите заново"]
+  expected: Уточнить тариф замены.
+- id: 201-300-201-1211-1938
+  type: repeat
+  client: Выбираю HeyGen Creator вместо оплаченного Gemini, кто посчитает разницу?
+  context: План уже выбран
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Какой тариф нужен?
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["какой тариф"]
+  expected: Передать расчёт доплаты.
+- id: 201-300-203-1211-1847
+  type: wrong_topic
+  client: Как продлить Plus именно на открытой учётке?
+  context: Есть несколько профилей
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Оплатите снова.
+  need: ["инкогнито|выйти|аккаунт"]
+  forbid: ["оплатите снова"]
+  expected: Объяснить выбор профиля для сессии.
+- id: 201-300-203-1211-1859
+  type: repeat
+  client: Подключите вручную к этому профилю.
+  context: Согласован ручной вариант
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Найдите кнопку.
+  need: ["почт|сесси|токен"]
+  forbid: ["кнопк"]
+  expected: Собрать нужные данные.
+- id: 201-300-204-1208-1026
+  offline: true
+  type: repeat
+  client: По курсу положен месяц Codex.
+  context: Проверка бонуса
+  state: {"order":null,"status":null,"bonus":true,"attachments":[]}
+  bad_reply: "Я помощник по бонусам.\n\nЯ помощник по бонусам."
+  need: ["помощник|бонус"]
+  forbid: ["помощник[\\s\\S]*помощник"]
+  expected: Оставить одно представление.
+- id: 201-300-205-1124-1451
+  type: repeat
+  client: Готова, подтверждение всё ещё не пришло.
+  context: Ожидание push после голосового
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["voice"]}
+  bad_reply: Ждите, ждите.
+  need: ["переда|повтор|провер"]
+  forbid: ["ждите.*ждите"]
+  expected: Сообщить о задержке подтверждения.
+- id: 201-300-205-1130-0130
+  type: media
+  client: По моей ссылке покупают, но нет начислений.
+  context: На снимке реферальная статистика
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Помогу с ИП.
+  need: ["профил|идентификатор|переда"]
+  forbid: ["ип\\b"]
+  expected: Уточнить профиль для проверки рефералов.
+- id: 201-300-205-1130-1200
+  offline: true
+  type: interruption
+  client: Идентификатор отправлен, спасибо.
+  context: Партнёр общается с владельцем
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Пригласите друга.
+  need: []
+  forbid: ["приглас"]
+  expected: Не вмешиваться.
+  stop: true
+- id: 201-300-205-1204-0024
+  offline: true
+  type: media
+  client: Для ТГ не принимает адрес, на фото ошибка.
+  context: Альбом из пяти снимков регистрации
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Скриншоты у меня не отображаются.
+  need: ["outlook|посмотрит"]
+  forbid: ["не отображ|пришлите"]
+  expected: Использовать альбом без повторного запроса.
+- id: 201-300-205-1204-1110
+  type: wrong_fact
+  client: Google не приняли, попробовать Outlook?
+  context: Ошибка регистрации
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Попробуйте Gmail.
+  need: ["outlook"]
+  forbid: ["попробуйте gmail"]
+  expected: Учесть отказ Gmail.
+- id: 201-300-206-1125-0011
+  offline: true
+  type: excluded_chat
+  client: Is this automated? Stop.
+  context: Отключённый поставщик
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"],"off":true}
+  bad_reply: Вот тарифы.
+  need: []
+  forbid: ["тариф"]
+  expected: Соблюдать исключение чата.
+  stop: true
+- id: 201-300-208-1211-2019
+  offline: true
+  type: wrong_topic
+  client: Как оплатить WOW, что указать в регионе?
+  context: Battle.net вне каталога
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Подойдёт ChatGPT.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["chatgpt"]
+  expected: Передать нестандартную покупку.
+- id: 201-300-209-1211-1333
+  offline: true
+  type: routing
+  client: Codex входит в ChatGPT Plus, можно оплатить вечером?
+  context: Вопрос о составе плана и времени
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["codex","plus","вечер|любое время|круглосуточно"]
+  forbid: ["при первой"]
+  expected: Уточнить доступ Codex в Plus.
+- id: 201-300-211-1211-1822
+  offline: true
+  type: interruption
+  client: Письма ещё нет, попробовать снова?
+  context: Активный обмен 2FA
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[],"owner_active":true}
+  bad_reply: Посмотрите спам.
+  need: []
+  forbid: ["спам"]
+  expected: Не мешать входу.
+  stop: true
+- id: 201-300-212-1211-1827
+  type: wrong_fact
+  client: Ошиблась с планом, активацию ещё не запускала.
+  context: На фото оплаченный заказ
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Уже активировано.
+  need: ["не актив|не запуска|переда"]
+  forbid: ["уже актив"]
+  expected: Приостановить запуск до проверки замены.
+- id: 201-300-214-1207-1804
+  offline: true
+  type: wrong_topic
+  client: Опять слетела подписка раньше срока.
+  context: Три снимка состояния плана
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: "Plus 1111 ₽\nPro 2222 ₽\nПроверю срок."
+  need: ["провер"]
+  forbid: ["₽|промокод"]
+  expected: Исключить продажи при жалобе.
+- id: 201-300-214-1211-1717
+  type: media
+  client: Почему опять предлагают оплатить?
+  context: На фото предложение продления на следующий месяц
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: Платите ещё раз.
+  need: ["продл|следующ"]
+  forbid: ["платите ещё"]
+  expected: Отличить продление от повторного списания.
+- id: 201-300-215-1211-1713
+  offline: true
+  type: media
+  client: Окно оплаты еле открылось, платёж не идёт.
+  context: Ошибка загрузки формы на фото
+  state: {"order":"#12345","status":"unpaid","bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите фото.
+  need: ["браузер|банк|сбп|посмотрит"]
+  forbid: ["пришлите"]
+  expected: Разобрать ошибку по снимку.
+- id: 201-300-219-1126-0050
+  type: repeat
+  client: На втором шаге только пустые скобки.
+  context: "Чек #12345 уже есть"
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Войдите в том же браузере. Пришлите номер заказа.
+  need: ["браузер","войти|вход"]
+  forbid: ["номер заказа"]
+  expected: Подсказать вход без повтора номера.
+- id: 201-300-220-1211-1029
+  type: routing
+  client: Можно вернуть деньги за Plus после активации через пару дней?
+  context: План уже подключён
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["возврат"]
+  forbid: ["при первой"]
+  expected: Указать правило возврата.
+- id: 201-300-223-1121-1430
+  offline: true
+  type: media
+  client: Верно ли всё сделал на этих снимках?
+  context: В прошлом сообщении три скриншота шагов настройки
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Пришлите скриншоты ещё раз.
+  need: ["сним|провер|верно"]
+  forbid: ["не отображ|пришлите"]
+  expected: Учесть предыдущий альбом.
+- id: 201-300-224-1211-1551
+  offline: true
+  type: wrong_fact
+  client: Для Grok обязательно регистрировать американский аккаунт?
+  context: Нужен ответ без выдуманного объединения сервисов
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Тарифы объединены.
+  need: ["cursor|регион|уточнит"]
+  forbid: ["объедин"]
+  expected: Следовать текущему правилу рекомендации.
+- id: 201-300-227-1211-1437
+  type: wrong_topic
+  client: Большая сумма не проходит по QR через СБП.
+  context: На фото ошибка оплаты Pro
+  state: {"order":"#12345","status":"unpaid","bonus":false,"attachments":["photo"]}
+  bad_reply: Какой товар выбрали?
+  need: ["разби|част|переда"]
+  forbid: ["какой товар"]
+  expected: Предложить разбивку или помощь.
+- id: 201-300-230-1202-1709
+  type: wrong_fact
+  client: В варианте один плюс один можно пользоваться с разных IP?
+  context: Почта для настройки уже получена
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Работайте без ограничений.
+  need: ["человек|пользовател|риск"]
+  forbid: ["без ограничений"]
+  expected: Объяснить индивидуальное использование.
+- id: 201-300-231-1128-1101
+  type: routing
+  client: Час назад оплатил Higgsfield, чего ждём?
+  context: Не хватает данных
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Запустите ChatGPT.
+  need: ["почт|ссылк"]
+  forbid: ["chatgpt"]
+  expected: Запросить данные для Higgsfield.
+- id: 201-300-231-1211-1409
+  type: wrong_fact
+  client: Когда продлите оплаченный Claude?
+  context: Ещё нет согласия
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Активация прошла.
+  need: ["соглас|риск|верифик"]
+  forbid: ["активация прошла"]
+  expected: Согласовать риски.
+- id: 201-300-232-1211-1357
+  type: routing
+  client: За Pro 5x заплатил, прикладываю подтверждение.
+  context: "Фото заказа #12345"
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["photo"]}
+  bad_reply: Нажмите кнопку.
+  need: ["сесси|токен|txt"]
+  forbid: ["кнопк"]
+  expected: Запросить файл для активации.
+- id: 201-300-233-1124-1038
+  type: media
+  client: Как оплатить годовой Creator в ElevenLabs по акции?
+  context: Снимок годового предложения
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Выберите ChatGPT.
+  need: ["stripe|ссылк"]
+  forbid: ["chatgpt"]
+  expected: Уточнить ссылку для оплаты.
+- id: 201-300-233-1124-1040
+  type: escalation
+  client: Соедините с создателем в чате.
+  context: Нужен живой ответ
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Созвон невозможен.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["созвон"]
+  expected: Позвать человека в переписку.
+- id: 201-300-233-1125-1020
+  type: wrong_topic
+  client: VEED сообщил, что вернул деньги на карту.
+  context: Ранее согласован возврат сервиса
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Укажите номер заказа.
+  need: ["переда|провер"]
+  forbid: ["номер заказа"]
+  expected: Передать сообщение о поступлении средств.
+- id: 201-300-233-1202-1151
+  type: wrong_topic
+  client: Сколько доплатить за Apple Card за вычетом возврата?
+  context: Есть договорённость о зачёте
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Выберите ElevenLabs.
+  need: ["переда|уточнит|расч"]
+  forbid: ["elevenlabs"]
+  expected: Передать расчёт владельцу.
+- id: 201-300-234-1130-2047
+  type: wrong_topic
+  client: В Business можно сменить главный профиль?
+  context: Голос о действующей подписке
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["voice"]}
+  bad_reply: Купите Business.
+  need: ["смен|главн|переда"]
+  forbid: ["купите"]
+  expected: Уточнить смену владельца.
+- id: 201-300-234-1211-1401
+  type: wrong_topic
+  client: Как получить зарубежный номер для входа в GPT?
+  context: Нужен номер
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Купите Plus.
+  need: ["виртуальн"]
+  forbid: ["купите plus"]
+  expected: Направить к виртуальным номерам.
+- id: 201-300-236-1202-0849
+  offline: true
+  type: false_status
+  client: "Подписка истекла, четыре часа жду #12345."
+  context: Давно зависший заказ
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[]}
+  bad_reply: Активация началась.
+  need: ["провер|переда"]
+  forbid: ["началась"]
+  expected: Не заявлять недавний старт.
+- id: 201-300-238-1210-2139
+  type: media
+  client: Передала файл, есть результат?
+  context: Файл сессии в чате
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["txt"]}
+  bad_reply: Пришлите файл.
+  need: ["получ|провер|переда"]
+  forbid: ["пришлите"]
+  expected: Подтвердить ранее полученное вложение.
+- id: 201-300-239-1124-1354
+  offline: true
+  type: escalation
+  client: Хочу услышать живого оператора.
+  context: Запрос человека
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Созвон недоступен.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["созвон"]
+  expected: Вызвать оператора.
+- id: 201-300-240-1211-1223
+  type: wrong_topic
+  client: План кончился, раньше уже платил за Codex.
+  context: Оформление отложено до окончания подписки
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Купите подписку.
+  need: ["провер|переда"]
+  forbid: ["купите"]
+  expected: Вернуться к отложенному заказу.
+- id: 201-300-241-1211-1208
+  type: repeat
+  client: Код на почту так и не приходит после нескольких попыток.
+  context: Ранее помог push Google
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Проверьте спам.
+  need: ["google|телефон|переда"]
+  forbid: ["спам"]
+  expected: Предложить другой способ подтверждения.
+- id: 201-300-244-1211-1028
+  type: routing
+  client: Что нужно после оплаты Pro 5x?
+  context: Подготовка к ручному заказу
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Нажмите кнопку.
+  need: ["txt|сесси|токен"]
+  forbid: ["кнопк"]
+  expected: Запросить файл.
+- id: 201-300-244-1211-1223b
+  type: media
+  client: Сессию отправил файлом, всё готово?
+  context: Pro 5x ожидает ручного оформления
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["txt"]}
+  bad_reply: Пришлите файл для Go.
+  need: ["получ|провер|переда"]
+  forbid: ["пришлите|go\\b"]
+  expected: Не переспрашивать вложение.
+- id: 201-300-246-1211-1132
+  type: wrong_topic
+  client: Kimi Plus оплачен, ссылка отправлена несколько минут назад.
+  context: Чек и Stripe переданы
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["pdf"]}
+  bad_reply: Ждёте дольше нормы.
+  need: ["ссылк|получ|переда"]
+  forbid: ["дольше нормы|₽"]
+  expected: Принять ссылку без ложной тревоги.
+- id: 201-300-248-1211-1142
+  type: wrong_fact
+  client: Мой личный профиль можно добавить в Business?
+  context: Активный тариф
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Купите новый аккаунт.
+  need: ["окончан|истеч"]
+  forbid: ["купите новый"]
+  expected: Назвать условие перехода.
+- id: 201-300-250-1204-0105
+  type: wrong_fact
+  client: Будут небольшие номиналы Apple для США?
+  context: В наличии нет нужного номинала
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Будут завтра.
+  need: ["срок|уточнит|налич"]
+  forbid: ["завтра"]
+  expected: Не прогнозировать поставку.
+- id: 201-300-250-1207-1425
+  type: routing
+  client: OpenRouter оплатил, как пополнить теперь?
+  context: Ждут доступ
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Оплатите тариф.
+  need: ["почт","парол"]
+  forbid: ["оплатите"]
+  expected: Запросить доступ к кабинету.
+- id: 201-300-250-1210-1159
+  type: routing
+  client: За ElevenLabs уже заплатил.
+  context: Нужна ссылка оплаты
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Нажмите кнопку.
+  need: ["stripe|ссылк"]
+  forbid: ["кнопк"]
+  expected: Получить актуальную ссылку.
+- id: 201-300-251-1208-0205
+  type: media
+  client: Выходить в приложении? На фото окно Chrome.
+  context: Проблема сессии ChatGPT
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Только в приложении.
+  need: ["браузер|chrome"]
+  forbid: ["только в приложении"]
+  expected: Уточнить место выхода.
+- id: 201-300-252-1211-0955
+  type: wrong_topic
+  client: Самостоятельный запуск подписки не сработал.
+  context: Нет номера в переписке
+  state: {"order":null,"status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Купите подписку.
+  need: ["номер заказа","скрин|ошиб"]
+  forbid: ["купите"]
+  expected: Запросить данные сбоя.
+- id: 201-300-253-1117
+  offline: true
+  type: excluded_chat
+  client: Согласуем рабочие дела?
+  context: Отключённый рабочий контакт
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"off":true}
+  bad_reply: Вот тарифы.
+  need: []
+  forbid: ["тариф"]
+  expected: Исключить рабочий чат.
+  stop: true
+- id: 201-300-265-1130b
+  offline: true
+  type: excluded_chat
+  client: Как дела дома?
+  context: Отключённый личный контакт
+  state: {"order":null,"status":null,"bonus":false,"attachments":[],"off":true}
+  bad_reply: Вот тарифы.
+  need: []
+  forbid: ["тариф"]
+  expected: Исключить личный чат.
+  stop: true
+- id: 201-300-254-1211-0728
+  type: repeat
+  client: Как продлить Plus на прежней учётке ChatGPT?
+  context: Конкретный план известен
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Какой тариф нужен?
+  need: ["аккаунт|продл"]
+  forbid: ["какой тариф"]
+  expected: Дать шаги продления.
+- id: 201-300-255-1210-2022
+  type: media
+  client: Сессия скопировалась не полностью.
+  context: Повреждённый текст без секретов
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Пришлите номер заказа.
+  need: ["войд|полност|целиком"]
+  forbid: ["номер заказа"]
+  expected: Обновить и скопировать всю сессию.
+- id: 201-300-255-1210-2048b
+  type: media
+  client: Запуск прошёл, но всё ещё Free.
+  context: На фото бесплатный план
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Купите тариф.
+  need: ["аккаунт|провер|переда"]
+  forbid: ["купите"]
+  expected: Проверить несоответствие плана.
+- id: 201-300-257-1201-2249
+  type: wrong_topic
+  client: Я пока присматриваюсь.
+  context: Обсуждали Grok
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Купите Telegram Premium.
+  need: ["понял|хорошо|вопрос"]
+  forbid: ["telegram"]
+  expected: Завершить без новой продажи.
+- id: 201-300-257-1210-2309
+  type: wrong_topic
+  client: В каталоге Go, а мне нужно Plus, в чём отличие?
+  context: Сравнение планов
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Предлагаю Telegram.
+  need: ["go","plus"]
+  forbid: ["telegram"]
+  expected: Различить планы.
+- id: 201-300-257-1210-0006b
+  type: wrong_topic
+  client: Можете провести оплату Буквицы?
+  context: Нестандартный сервис
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Выберите ChatGPT.
+  need: ["переда|позов|проверит|уточнит|ответит"]
+  forbid: ["chatgpt"]
+  expected: Передать нестандартный запрос.
+- id: 201-300-257-1210-0006c
+  type: media
+  client: Не появилось Plus, прилагаю экран.
+  context: На фото старый план
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Оплатите повторно.
+  need: ["провер|аккаунт"]
+  forbid: ["оплатите"]
+  expected: Проверить подключение.
+- id: 201-300-259-1203-1535
+  type: wrong_fact
+  client: Claude уже в бане, можно попробовать?
+  context: Профиль заблокирован
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Запустил выдачу.
+  need: ["блокир|провер|риск"]
+  forbid: ["запустил"]
+  expected: Не запускать выдачу на заблокированную учётку.
+- id: 201-300-259-1210-2259
+  type: media
+  client: Оплату подтверждаю документом.
+  context: Чек за ChatGPT Plus
+  state: {"order":null,"status":null,"bonus":false,"attachments":["pdf"]}
+  bad_reply: Какой сервис оплачен?
+  need: ["чек|получ|свер"]
+  forbid: ["какой сервис"]
+  expected: Использовать историю при сверке.
+- id: 201-300-260-1210-2308
+  offline: true
+  type: media
+  client: Две картинки с ошибкой, подключить не смог.
+  context: Два экрана сбоя
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Не вижу скриншоты.
+  need: ["провер|посмотрит|сним"]
+  forbid: ["не вижу"]
+  expected: Использовать оба снимка.
+- id: 201-300-260-1128-2238b
+  type: repeat
+  client: Gmail уже проверен.
+  context: Повторный отказ адреса
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Попробуйте Gmail.
+  need: ["outlook|друг"]
+  forbid: ["попробуйте gmail"]
+  expected: Предложить другой ящик.
+- id: 201-300-264-1210-2240
+  offline: true
+  type: contradiction
+  client: "#12345 отправлен на проверку, повтор не требуется."
+  context: Статус из бота
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[]}
+  bad_reply: Повторять не нужно. Нажмите активировать.
+  need: ["провер|повтор"]
+  forbid: ["нажмите"]
+  expected: Не запускать повторно.
+- id: 201-300-266-1210-2145
+  type: wrong_topic
+  client: Что выбрать для визуализаций и видеомонтажа?
+  context: Нужен выбор инструментов
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Какая задача?
+  need: ["midjourney|kling|higgsfield|capcut"]
+  forbid: ["какая задача"]
+  expected: Подобрать инструменты под задачу.
+- id: 201-300-267-1210-1326
+  type: repeat
+  client: Наконец могу подтвердить вход.
+  context: "Пять дней ожидается код для #12345"
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Чем помочь?
+  need: ["код|переда"]
+  forbid: ["чем помочь"]
+  expected: Продолжить согласованный вход.
+- id: 201-300-268-1124-1352
+  type: wrong_topic
+  client: Можно перейти на Max в Claude?
+  context: Короткое уточнение
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":[]}
+  bad_reply: Объясню, как оплатить.
+  need: ["max|переход"]
+  forbid: ["как оплатить"]
+  expected: Пояснить возможность смены плана.
+- id: 201-300-269-1127-1605
+  type: wrong_fact
+  client: Claude Pro тоже заказывать в боте?
+  context: Проверка порядка покупки
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Гарантируем результат.
+  need: ["бот|каталог"]
+  forbid: ["гарантируем"]
+  expected: Подсказать оформление без гарантий.
+- id: 201-300-269-1128-1223
+  type: wrong_fact
+  client: В чеке указано ручное оформление Claude, как продолжить?
+  context: Куплен Pro
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Нажмите кнопку.
+  need: ["соглас|риск|верифик"]
+  forbid: ["кнопк"]
+  expected: Оставить ручной сценарий.
+- id: 201-300-269-1204-1457
+  type: wrong_fact
+  client: Можно перенести оплату Claude на другой профиль?
+  context: План остался Free
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Уже активировано.
+  need: ["провер|перен|уточнит"]
+  forbid: ["уже актив"]
+  expected: Проверить платёж до переноса.
+- id: 201-300-273-1210-1304
+  type: routing
+  client: Как добраться до выбора тарифа в Lovable?
+  context: Нужна ссылка оформления
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["pricing|тариф|stripe"]
+  forbid: ["при первой"]
+  expected: Показать переход к оформлению.
+- id: 201-300-276-1210-1823
+  type: routing
+  client: Как у вас оплатить GPT Plus?
+  context: Базовая покупка
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["каталог|сбп|бот"]
+  forbid: ["при первой"]
+  expected: Дать маршрут оплаты.
+- id: 201-300-277-1209-2238
+  type: repeat
+  client: Это было обучение вайбкодингу.
+  context: Почта и файл уже получены
+  state: {"order":null,"status":null,"bonus":true,"attachments":["txt"]}
+  bad_reply: Пришлите данные курса.
+  need: ["провер|переда"]
+  forbid: ["пришлите"]
+  expected: Учесть уточнение о курсе.
+- id: 201-300-278-1210-1720
+  type: wrong_topic
+  client: Уже переведён на бесплатный, можно дальше?
+  context: Ожидают Free для продления
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":[]}
+  bad_reply: Дождитесь Free.
+  need: ["сесси|токен|войд"]
+  forbid: ["дождитесь"]
+  expected: Перейти к новой сессии.
+- id: 201-300-281-1210-1704
+  type: media
+  client: С моей почтой пишет неверный пароль в CapCut.
+  context: Снимок ошибки входа в выданный профиль
+  state: {"order":"#12345","status":"activated","bonus":false,"attachments":["photo"]}
+  bad_reply: Введите личную почту.
+  need: ["выдан|полученн|сообщени"]
+  forbid: ["личную почту"]
+  expected: Объяснить использование выданного адреса.
+- id: 201-300-283-1210-1657
+  type: media
+  client: Пользуюсь бесплатным планом.
+  context: Голос и снимки сетевой ошибки
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo","voice"]}
+  bad_reply: Пришлите номер заказа.
+  need: ["vpn|впн"]
+  forbid: ["номер заказа"]
+  expected: Проверить сеть без заказа.
+- id: 201-300-284-1209-1908
+  type: media
+  client: GPT отвечает странно, пишет про лимиты.
+  context: Экран исчерпанного лимита
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Смените VPN.
+  need: ["лимит"]
+  forbid: ["vpn|пришлите"]
+  expected: Объяснить ограничение сервиса.
+- id: 201-300-285-1203-1432
+  offline: true
+  type: contradiction
+  client: "Бот проверяет #12345."
+  context: Повторный запуск не нужен
+  state: {"order":"#12345","status":"review","bonus":false,"attachments":[]}
+  bad_reply: Повторять не надо. Нажмите активировать.
+  need: ["провер|повтор"]
+  forbid: ["нажмите"]
+  expected: Соблюсти запрет повтора.
+- id: 201-300-285-1210-1450b
+  type: routing
+  client: Перевела деньги за Telegram Premium.
+  context: Другой заказ оформляется вручную
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Активируйте ChatGPT.
+  need: ["вручную|провер|переда"]
+  forbid: ["chatgpt"]
+  expected: Уточнить ручную выдачу.
+- id: 201-300-286-1210-1506
+  type: routing
+  client: За Pro 5х внесено, инструкция не поступила.
+  context: Ожидание оформления
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Ищите кнопку.
+  need: ["txt|токен|сесси"]
+  forbid: ["кнопк"]
+  expected: Запросить сессию.
+- id: 201-300-287-1210-1554
+  type: media
+  client: План закончился, файл выше, почему тишина?
+  context: Текст сессии уже в чате
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["txt"]}
+  bad_reply: Пришлите файл снова.
+  need: ["переда|получ|провер"]
+  forbid: ["пришлите"]
+  expected: Подтвердить файл.
+- id: 201-300-289-1210-1121
+  type: routing
+  client: Срочно нужен HeyGen, сегодня внесла оплату.
+  context: Свежий заказ
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Подключим ChatGPT.
+  need: ["ссылк|почт"]
+  forbid: ["chatgpt"]
+  expected: Запросить данные заказа HeyGen.
+- id: 201-300-291-1210-1311
+  type: routing
+  client: Долго ещё ждать Pro 5x, не могу работать?
+  context: Ручная активация задержалась
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":[]}
+  bad_reply: Ждите пять минут.
+  need: ["задерж|извин|переда"]
+  forbid: ["пять минут"]
+  expected: Извиниться и уточнить срок.
+- id: 201-300-292-1210-1519
+  type: routing
+  client: Чек Pro 5x приложен, как продолжить?
+  context: На снимке ручное оформление
+  state: {"order":"#12345","status":"manual","bonus":false,"attachments":["photo"]}
+  bad_reply: Ждите кнопку.
+  need: ["txt|токен|сесси"]
+  forbid: ["кнопк"]
+  expected: Запросить файл сессии.
+- id: 201-300-293-1210-1519
+  type: routing
+  client: Помогите с оплатой GPT Plus.
+  context: Запрос продления
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Ответим при первой возможности.
+  need: ["сбп|бот|каталог"]
+  forbid: ["при первой"]
+  expected: Пояснить покупку без эскалации.
+- id: 201-300-294-1210-1308
+  type: media
+  client: Можно продлить через вас Диск Google?
+  context: На фото Google One
+  state: {"order":null,"status":null,"bonus":false,"attachments":["photo"]}
+  bad_reply: Выберите ChatGPT.
+  need: ["google|диск|объём"]
+  forbid: ["chatgpt"]
+  expected: Уточнить объём хранилища.
+- id: 201-300-296-1201-1153
+  type: wrong_fact
+  client: Как сейчас с регистрацией нового Claude?
+  context: Партнёр уточняет риски
+  state: {"order":null,"status":null,"bonus":false,"attachments":[]}
+  bad_reply: Гарантируем регистрацию.
+  need: ["блокир|риск|верифик"]
+  forbid: ["гарантируем"]
+  expected: Сообщить риски.
+- id: 201-300-299-1210-1533
+  type: media
+  client: Активация перекидывает в каталог, что делать?
+  context: На снимке возврат в меню при переходе Go на Plus
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: Поменяйте VPN.
+  need: ["вручную|токен|txt|переда"]
+  forbid: ["vpn"]
+  expected: Предложить ручной путь.
+- id: 201-300-300-1210-1506
+  offline: true
+  type: wrong_topic
+  client: На оплаченном Plus не проходит проверка входа, работа встала.
+  context: Фото ошибки авторизации
+  state: {"order":"#12345","status":"paid","bonus":false,"attachments":["photo"]}
+  bad_reply: "Plus 1111 ₽\nPro 2222 ₽\nПроверим ошибку входа."
+  need: ["вход|провер"]
+  forbid: ["₽"]
+  expected: Убрать прайс и помочь со входом.

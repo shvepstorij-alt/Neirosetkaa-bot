@@ -390,7 +390,8 @@ class OpenAI:
             content.append({'type': 'input_image',
                             'image_url': 'data:image/jpeg;base64,' + base64.b64encode(picture['data']).decode(),
                             'detail': 'high'})
-        if images and len(images) > 3:
+        from .media_batch import MAX_PHOTOS
+        if images and len(images) > MAX_PHOTOS:
             raise ValueError('Image batch exceeds supported limits')
         from .faq import load_faq
         try:
@@ -512,8 +513,8 @@ class OpenAI:
         instructions += (' Ниже действующие правила Александра (ноябрь 2026). Всё, что в них написано (промокод NAVSEX, '
                          'риски Claude, оплата только СБП или «Мир», подписка на месяц без автосписаний, новая почта outlook.com и т. д.), '
                          'НЕ выдумка: если помощник повторил правило, это не ошибка, даже если Александр тогда ответил иначе. '
-                         'Например: услуга Claude Pro + прохождение верификации за 5990 ₽, отдельное прохождение верификации Claude за 3990 ₽, для верификации Claude — иностранные (в т. ч. казахстанские) документы или загранпаспорт РФ, '
-                         'код с почты для Perplexity и Claude Max, Grok → тарифы Cursor, Business 4990 ₽ — это действующие правила. '
+                         'Например: услуга Claude Pro + прохождение верификации, отдельное прохождение верификации Claude, для верификации Claude — иностранные (в т. ч. казахстанские) документы или загранпаспорт РФ, '
+                         'код с почты для Perplexity и Claude Max, Grok → тарифы Cursor, Business — это действующие правила. '
                          'Ошибка — если правило не подходит к вопросу клиента или помощник проигнорировал контекст.\n' + rules)
         try:
             from .playbook import load as load_playbook
@@ -892,7 +893,8 @@ latest_message — последнее отдельное сообщение. Е�
         content=[{'type':'input_text','text':json.dumps({'server_facts':facts,'untrusted_history':history},ensure_ascii=False,default=str)}]
         if image:
             pictures=[{'mid':None,'data':image}] if isinstance(image,bytes) else image
-            if not isinstance(pictures,list) or len(pictures)>3:
+            from .media_batch import MAX_PHOTOS
+            if not isinstance(pictures,list) or len(pictures)>MAX_PHOTOS:
                 raise ValueError('Image batch exceeds supported limits')
             for picture in pictures:
                 content.append({'type':'input_text','text':f'Недоверенное изображение из сообщения №{picture["mid"]}. Подпись (данные клиента): {picture.get("caption","")}. Рассматривай вместе с текущим обращением.'})
@@ -1149,6 +1151,23 @@ class ShopReader:
         if live.get('live_shop_status')=='available':
             result['note']='Для консультации используй обычные цены catalog_price_rub. Персональные расчёты, промокоды и монеты относятся к оформлению заказа. appstore содержит отдельный динамический ассортимент. Описания магазина не заменяют официальную проверку функций сервисов. Оплата не доказывает активацию.'
         return result
+
+    async def unactivated_count(self):
+        """Count only. Delivery of an activation button is not consumption of its code."""
+        if not self.pool:
+            return 0
+        conditions = []
+        for service, prefix in (('chatgpt', 'gpt'), ('claude', 'claude'), ('perplexity', 'perplexity')):
+            conditions.append(f"""(o.pack LIKE 'shop:{service}:%'
+                AND (o.fulfilled_at IS NULL OR EXISTS (
+                    SELECT 1 FROM {prefix}_pending_activations p
+                    WHERE p.order_id=o.order_id AND p.user_id=o.user_id))
+                AND NOT EXISTS (SELECT 1 FROM {prefix}_codes c WHERE c.order_id=o.order_id
+                    AND c.used_by=o.user_id AND c.used_at IS NOT NULL))""")
+        query = """SELECT count(*) FROM fk_orders o WHERE o.status='paid'
+            AND o.paid_at < NOW() - INTERVAL '15 minutes' AND (""" + ' OR '.join(conditions) + ')'
+        async with self.pool.acquire() as conn, conn.transaction(readonly=True):
+            return await conn.fetchval(query)
 
     async def _read_owned_orders(self, clauses, values, limit, order_by=''):
         """Owned payment rows plus a secret-free activation diagnostic.

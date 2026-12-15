@@ -42,6 +42,7 @@ class Store:
             draft INTEGER PRIMARY KEY, data TEXT);
           CREATE TABLE IF NOT EXISTS auto_notices(
             original INTEGER PRIMARY KEY, draft INTEGER UNIQUE, kind TEXT);
+          CREATE INDEX IF NOT EXISTS client_activity ON messages(at) WHERE role='client';
           CREATE INDEX IF NOT EXISTS messages_queue ON messages(state,at,chat);
           CREATE INDEX IF NOT EXISTS drafts_state ON drafts(state,id);
           CREATE INDEX IF NOT EXISTS chats_inbound ON chats(inbound DESC,id);
@@ -63,6 +64,7 @@ class Store:
                 if not 0<=self.batch_seconds<=3600:
                     raise ValueError('Persisted batch delay is invalid')
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('activation_outage','0')")
+            self.db.execute("INSERT OR IGNORE INTO settings VALUES ('activation_alert_at','-3600')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('batch_delay_revision','0')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('batch_saved_seconds',?)",
                             (str(self.batch_seconds or 180),))

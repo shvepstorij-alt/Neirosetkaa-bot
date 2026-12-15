@@ -7,7 +7,7 @@ from .turn_rules import fixed, UNCLEAR
 from .clients import normalize_image
 from .privacy import scrub, sensitive
 
-MAX_PHOTOS=3
+MAX_PHOTOS=10
 MAX_VOICES=2
 MAX_VOICE_SECONDS=180
 MAX_FILE_BYTES=8_000_000
@@ -40,6 +40,54 @@ def _save_media(service,job,row,media,text=None):
     return True
 
 
+def image_document(doc):
+    mime = str(doc.get('mime_type') or '').partition(';')[0].lower().strip()
+    return (mime in ('image/jpeg', 'image/jpg', 'image/png', 'image/webp') or
+            mime in ('', 'application/octet-stream') and
+            str(doc.get('file_name') or '').lower().endswith(('.jpg', '.jpeg', '.png', '.webp')))
+
+
+def previous_screens(db, chat, first, rows):
+    """Prefer an explicit reply. Otherwise keep only the most recent relevant photo/album."""
+    target = None
+    for row in reversed(rows):
+        try:
+            meta = json.loads(row['media'] or '{}')
+            if meta.get('kind') == 'photo':
+                return []
+            target = target or meta.get('reply_mid')
+        except (AttributeError, ValueError, TypeError):
+            return []
+    if not rows:
+        return []
+    question = ' '.join(r['text'] or '' for r in rows)
+    refers = re.search(r'(?i)скрин|фото|экран|картинк|снимок|на них|всё ли|правильно|что (?:теперь|дальше|делать|это)', question)
+    if not target and not refers and re.search(r'(?i)сколько стоит|купить|прайс|какие тарифы|другой вопрос', question):
+        return []
+    history = db.execute("""SELECT mid,role,text,media,at FROM messages WHERE chat=? AND mid<?
+        AND (mid=? OR (? IS NULL AND at>=?)) ORDER BY mid DESC LIMIT 40""",
+        (chat, first, target, target, rows[-1]['at'] - 3600)).fetchall()
+    found = []
+    for row in history:
+        if row['role'] != 'client':
+            continue
+        try:
+            meta = json.loads(row['media'] or '{}')
+        except (TypeError, ValueError):
+            break
+        if not isinstance(meta, dict) or meta.get('kind') != 'photo':
+            if found or not refers:
+                break
+            continue
+        if found and (not meta.get('album') or meta.get('album') != album):
+            break
+        album = meta.get('album')
+        found.append((row, meta))
+        if len(found) == MAX_PHOTOS:
+            break
+    return list(reversed(found))
+
+
 async def prepare_media(service,job,skip_hidden=False):
     """Return (images, manual_notice); (None, None) means job became stale.
 
@@ -51,10 +99,23 @@ async def prepare_media(service,job,skip_hidden=False):
     first=service.store.chat(job['chat'])['batch_first']
     if not isinstance(first,int) or not 0<first<=job['mid']:
         first=job['mid']
-    rows=service.store.db.execute('''SELECT mid,text,media FROM messages
+    rows=service.store.db.execute('''SELECT mid,text,media,at FROM messages
         WHERE chat=? AND role='client' AND mid>=? AND mid<=? AND mid>COALESCE(
           (SELECT MAX(mid) FROM messages WHERE chat=? AND role IN ('owner','assistant') AND mid<?),0)
         ORDER BY mid''',(job['chat'],first,job['mid'],job['chat'],job['mid'])).fetchall()
+    previous = previous_screens(service.store.db, job['chat'], rows[0]['mid'] if rows else first, rows)
+    if previous:
+        job['_previous_photo'] = True
+        descriptions = []
+        missing = []
+        for row, meta in previous:
+            seen = meta.get('seen')
+            if isinstance(seen, str) and seen.strip() and not sensitive(seen):
+                descriptions.append(scrub(seen[:600]))
+            elif not seen:
+                missing.append(row)
+        job['_screen_text'] = list(dict.fromkeys(descriptions))
+        rows = missing + rows
     files=[];photos=voices=0;duration=declared=0
     # Preflight the entire turn, including unsupported media among valid files.
     for row in rows:
@@ -95,7 +156,7 @@ async def prepare_media(service,job,skip_hidden=False):
                 voices+=1
                 duration+=_number(media.get('duration'))
             if photos>MAX_PHOTOS or voices>MAX_VOICES or duration>MAX_VOICE_SECONDS:
-                return _manual('Превышен лимит обращения: 3 изображения, 2 голосовых, суммарно 180 секунд голоса.')
+                return _manual('Превышен лимит обращения: 10 изображений, 2 голосовых, суммарно 180 секунд голоса.')
             if declared>MAX_TOTAL_BYTES:
                 return _manual('Суммарный размер вложений превышает 16 МБ.')
             cached=media.get('transcript') if kind=='voice' else None

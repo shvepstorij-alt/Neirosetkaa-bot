@@ -89,6 +89,15 @@ def _business_act(answer, burst, context):
         head = sentence if len(sentence) <= 60 else ''
     evidence = dict(answer.get('evidence') or {})
     evidence['owner_text_used'] = True
+    rows = [r for r in context.get('tariffs', []) if type(r.get('price')) is int and
+            re.search(r'(?i)chat\s*gpt', r.get('service', '')) and
+            re.search(r'(?i)business|team|бизнес', r.get('plan', ''))]
+    if rows:
+        from .turn_understanding import tariff_question
+        text += '\n\n' + tariff_question(rows)
+    else:
+        text += ' Условия и стоимость уточнит Александр.'
+        evidence['owner_alert'] = True
     return dict(answer, reply=(head + '\n\n' + text) if head else text, evidence=evidence)
 
 
@@ -486,7 +495,7 @@ def _paid_free_act(answer, burst, context):
 
 
 # --- 15. a price question gets the price (owner 21.11.2026, @Vmiti: «сколько стоит pro на чат gpt» got only payment steps)
-_PRICE_Q = re.compile(r'(?i)\bсколько\b(?![^.?!\n]{0,40}(?:дн|времен|ждать|жду|минут|час|сут|лимит|сообщен|запрос|генерац|токен|прид[её]т|активир|оформ\w*\s+после|после\s+оплат))|\bскок\b|\bцен[аыуе]\b|стоимост\w*|почём|почем|прайс|'
+_PRICE_Q = re.compile(r'(?i)\bсколько\b(?![^.?!\n]{0,40}(?:дн|времен|ждать|жду|минут|час|сут|лимит|сообщен|запрос|генерац|токен|прид[её]т|активир|оформ\w*\s+после|после\s+оплат))|\bскок\b|\bцен[аыуе]\b|стоимост\w*|поч[её]м\b|прайс|'
                       r'how\s+much|\bprice')
 _PLAN_WORDS = ('pro', 'plus', 'go', 'max', 'ultra', 'premium', 'business', 'team', 'basic', 'standard', 'плюс', 'про', 'макс')
 _PLAN_RU = {'плюс': 'plus', 'про': 'pro', 'макс': 'max'}
@@ -512,8 +521,12 @@ def _asked_rows(burst, context):
         rows = [r for r in rows if not re.search(r'(?i)пополнени|кредит', str(r.get('service') or '') + ' ' + str(r.get('plan') or ''))]
     words = {(_PLAN_RU.get(w, w)) for w in re.findall(r'[a-zа-яё]+', burst.casefold()) if w in _PLAN_WORDS}
     if words:
-        narrowed = [r for r in rows if any(re.search(r'(?i)(?<![a-z])' + w, str(r.get('plan') or '')) for w in words)]
-        rows = narrowed or rows
+        rows = [r for r in rows if any(re.search(r'(?i)(?<![a-z])' + w + r'(?![a-z])',
+                                                 str(r.get('plan') or '')) for w in words)]
+    # Pro 5x, Pro 20x and Pro50 are separate products.
+    size = re.search(r'(?i)\b(?:pro|про)\s*(5|20|50)\s*[xх×]?(?!\d)', burst)
+    if size:
+        rows = [r for r in rows if re.search(r'(?i)\b(?:pro|про)\s*' + size[1] + r'(?!\d)', r['plan'])]
     return rows
 
 

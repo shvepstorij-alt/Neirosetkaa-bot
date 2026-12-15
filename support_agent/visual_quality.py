@@ -9,9 +9,7 @@ import io
 from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 
-MAX_IMAGES = 3
-MAX_FILE_BYTES = 8_000_000
-MAX_TOTAL_BYTES = 16_000_000
+from .media_batch import MAX_PHOTOS as MAX_IMAGES, MAX_FILE_BYTES, MAX_TOTAL_BYTES
 MAX_DIMENSION = 1600
 MEAN_LIMIT = 0.02
 STRONG_EDGE_LIMIT = 0.0001
