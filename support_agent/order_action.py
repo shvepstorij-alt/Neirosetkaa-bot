@@ -23,18 +23,17 @@ _REF = re.compile(
 _CONTEXT = re.compile(r'(?i)оплат|оплачен|заплат|актив|подписк|заказ|freekassa|кнопк|не\s+пришл|не\s+работ')
 _PRO_PLAN = re.compile(r'(?i)\bpro\s*(?:5|20|50|100|200)|про\s*(?:5|20|50)')
 AUTO_SERVICES = ('chatgpt', 'gpt', 'claude', 'perplexity')
-REACTIVATION_DONE = ('Заказ #{n} вижу, он оплачен. Окно активации уже закрылось, поэтому я выдал повторную активацию: '
+REACTIVATION_DONE = ('Заказ #{n} вижу, он оплачен. Я выдал повторную активацию: '
                      'в боте @neirosetkaa_bot пришло новое сообщение с кнопкой «Активировать подписку». Нажмите её — '
                      'кнопка действует 2 часа. Если что-то не получится, пришлите скриншот.')
-REACTIVATION_BY_OWNER = ('Заказ #{n} вижу, он оплачен. Окно активации уже закрылось — Александр выдаст повторную активацию, '
-                         'и в боте придёт новое сообщение с кнопкой «Активировать подписку».')
+REACTIVATION_BY_OWNER = 'Заказ #{n} оплачен. Александр проверит, нужна ли повторная активация.'
 WINDOW_OPEN = ('Заказ #{n} вижу, он оплачен. В боте @neirosetkaa_bot открыта кнопка «Активировать подписку» в сообщении после оплаты — '
                'нажмите её. Если сообщения не видно, пролистайте чат с ботом чуть выше или ниже.')
 ALREADY_ACTIVATED = ('Заказ #{n} вижу: активация по нему уже проходила. Если подписки не видно, выйдите из аккаунта и войдите снова '
                      'через 10–15 минут, с VPN одной и той же страны. Если не появится — пришлите скриншот.')
 MANUAL = 'Заказ #{n} вижу, он в ручном оформлении — Александр продолжит здесь.'
-IN_PROGRESS = ('Заказ #{n} вижу: активация по нему началась несколько минут назад. Подождите, пожалуйста, 10 минут и проверьте '
-               'тариф в настройках аккаунта. Если подписка не появится — напишите сюда, выдам повторную активацию.')
+IN_PROGRESS = ('Заказ #{n} вижу: активация уже запущена. Подождите, пожалуйста, 10 минут и проверьте '
+               'тариф в настройках аккаунта. Если подписка не появится — напишите сюда.')
 PAID_OTHER = 'Заказ #{n} вижу, он оплачен. Александр проверит активацию и ответит здесь.'
 
 
@@ -75,6 +74,12 @@ async def decide(service, job, number, context=None, source='text'):
         return _answer(handoff_text(), True, note + '. Заказ не найден или не оплачен — нужен Александр.', number, row, 'not_paid')
     activation = str(row.get('activation_status') or 'not_checked')
     key = _service_key(row)
+    from .paid_notice import step_for_order
+    if activation not in ('in_progress', 'code_consumed') and key:
+        kind, step = step_for_order(row, (context or {}).get('tariffs') or [])
+        if kind not in ('chatgpt_auto', 'shop') and step:
+            return _answer('Заказ #' + shown + ' оплачен.\n\n' + step, False,
+                           note + '. Шаг по сервису: ' + kind, number, row, 'manual', owner_alert=True)
     if not key.startswith(('chatgpt', 'gpt', 'perplexity')) and activation not in ('manual_pending', 'code_consumed'):
         # 04.12.2026 (ночи 26.11–03.12): Claude, Telegram Premium, CapCut, Gemini… have no activation button —
         # «Александр проверит активацию» / «выдаст повторную» was wrong; the client gets this service's next step.
@@ -122,7 +127,7 @@ async def decide(service, job, number, context=None, source='text'):
     if activation in ('not_checked', 'fulfilled_recorded', 'in_progress') and any(key.startswith(s) for s in AUTO_SERVICES):
         result = {'ok': False, 'error': 'not_connected', 'msg': ''}
         resend = getattr(service.shop, 'resend_activation', None)
-        if resend:
+        if resend and (not hasattr(service,'store') or service.store.get('activation_outage')!='1'):
             try:
                 result = await resend(job['uid'], shown)
             except Exception as exc:

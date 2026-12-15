@@ -128,19 +128,6 @@ def remote_detail(exc):
         hint='нет связи с Telegram со стороны сервера — обычно проходит само'
     return text+(' — '+hint if hint else '')
 
-def _short_reaction(job, store):
-    """Owner 28.11.2026: «👍», «спасибо», «получилось», «понял» never get the introduction."""
-    try:
-        row=store.db.execute("SELECT text FROM messages WHERE chat=? AND mid=?",(job['chat'],job['mid'])).fetchone()
-        text=str((row or {})['text'] if row else '').strip()
-    except Exception:
-        return False
-    words=re.findall(r'[A-Za-zА-Яа-яЁё]+',text)
-    if re.search(r'(?i)здравств|привет|добр\w+\s+(?:день|утро|вечер)|hello|\bhi\b',text):
-        return False  # a greeting from a new client still gets the introduction
-    return len(words)<=3 or bool(re.search(r'(?i)^(?:спасибо|благодар|получил|понял|ок|хорошо|отлично|супер|ясно)',text))
-
-
 def present_outgoing(answer, info=None, introduced=False, facts=None):
     """The exact text and seal the send path stores. Tests must use this, not a hand-built string."""
     from .conversation_style import decorate_reply
@@ -472,14 +459,17 @@ class Service:
         note_business(self.store)
         role='owner' if sender==self.owner else 'client'
         raw=m.get('text') or m.get('caption') or ''
+        from .course_sheets import EMAIL
+        email=EMAIL.search(raw)
         secret=sensitive(raw)
-        if secret and role=='client':
-            # Owner 25.11.2026: an e-mail on its own (course e-mail, account e-mail) is not a secret —
-            # the text keeps «[email скрыт]», the answer goes on. A password or code next to it still is.
-            from .course_sheets import EMAIL
-            rest=re.sub(r'\+?\d[\d\s()\-]{8,}\d','',EMAIL.sub('',raw))  # owner 28.11.2026: a phone next to it is not a secret either
-            if EMAIL.search(raw) and len(rest.strip())<300 and not sensitive(rest):
-                secret=False
+        # An address followed by an unlabelled password is one private message.
+        if email:
+            rest=EMAIL.sub('',raw).strip(' \t\n,:-')
+            secret=secret or bool(re.fullmatch(r'(?i)(?!почта$|email$|логин$)\S{4,}',rest))
+        previous=self.store.db.execute('''SELECT m.text,m.media,m.role FROM messages m JOIN chats c ON c.id=m.chat
+            WHERE c.connection=? AND c.uid=? ORDER BY m.mid DESC LIMIT 1''',(ident,uid)).fetchone()
+        if previous and role=='client' and re.fullmatch(r'[a-zA-Z0-9!@#$%^&*_.+-]{5,}',raw.strip()):
+            secret=secret or bool(re.search(r'(?i)парол|токен|код для|\[email скрыт\]',previous['text'] or ''))
         media={'kind':'none'}
         if m.get('photo'):
             media=dict(m['photo'][-1],kind='photo')
@@ -494,16 +484,13 @@ class Service:
             media={'kind':'document','file_id':str(m['document'].get('file_id') or '')[:128]}
         elif m.get('document') and (m['document'].get('mime_type') in ('text/plain','application/json')
                 or str(m['document'].get('file_name','')).casefold().endswith(('.txt','.json'))):
-            # These files can contain the entire session. Do not download them
-            # or store even their supplied name: owner opens the original chat.
+            # Send the existing Telegram file to the owner without downloading or storing its name.
             media={'kind':'manual_text_file'}
         elif any(m.get(key) for key in ('document','video','animation','audio','video_note','sticker','contact','location','venue','poll')) or not raw:
             media={'kind':'unsupported'}
         if secret and media.get('kind')!='manual_text_file':
             media={'kind':'sensitive'}
-            if re.search(r'accessToken|sessionToken|"expires"\s*:', str(raw or '')):
-                media['token_text']=True  # owner 24.11.2026: a ChatGPT token pasted as text → ask for one file
-        if not secret:
+        if not secret and not email:
             from .external_quote import public_sites
             sites=public_sites(raw)
             if sites:media['public_service_sites']=sites
@@ -512,29 +499,53 @@ class Service:
         reply_mid=m.get('reply_to_message',{}).get('message_id')
         if role=='client' and type(reply_mid) is int and 0<reply_mid<m['message_id']:
             media['reply_mid']=reply_mid
-        # Never persist supplied credentials, or forward raw content to the admin bot.
-        if secret:
-            from .privacy import masked_preview
-            text='🔒 [данные доступа скрыты] '+masked_preview(raw)
-        else:text=scrub(raw)
+        text='[клиент прислал пароль/код/токен]' if secret else scrub(raw)
+        if email and secret:
+            text+=' [email скрыт]'
+        if role=='client' and (secret or email or media['kind']=='manual_text_file'):
+            media['private_delivery']='pending'
         # Same lock as dispatch, so a stored manual reply cannot race an auto-send
         # that has not yet been handed to Telegram.
         async with self._business_lock(ident, uid):
             cid=self.store.ingest(ident,uid,m['message_id'],role,text,media,m['date'],
                                   edited='edited_business_message' in update)
-        if role=='client' and cid:
-            from .course_sheets import remember
-            remember(cid,raw)  # owner 25.11.2026: in memory only, for the course-sheet check
-            if role=='client':
-                person=m.get('from',{})
-                name=' '.join(str(person.get(k) or '') for k in ('first_name','last_name')).strip()
-                self.store.save_profile(cid,str(person.get('username') or '')[:64],name[:160])
-            else:
-                stored=self.store.db.execute('SELECT role FROM messages WHERE chat=? AND mid=?',
-                                             (cid,m['message_id'])).fetchone()
-                if stored and stored['role']=='owner':
+            if not cid:
+                return
+            if role=='owner':
+                if self.store.db.execute("SELECT 1 FROM messages WHERE chat=? AND mid=? AND role='owner'",
+                                         (cid,m['message_id'])).fetchone():
                     from .auto_panel import record
                     record(self.store,cid,None,'manual')
+                return
+            from .course_sheets import remember
+            if email and not secret:
+                from .course_sheets import course_email_turn
+                from .turn_understanding import burst_and_window
+                if course_email_turn(*burst_and_window(self.store.db,cid)):
+                    remember(cid,email.group())
+            person=m.get('from',{})
+            name=' '.join(str(person.get(k) or '') for k in ('first_name','last_name')).strip()
+            self.store.save_profile(cid,str(person.get('username') or '')[:64],name[:160])
+            if media.get('private_delivery') and self.store.effective_mode(cid)!='off':
+                stored=self.store.db.execute('SELECT media FROM messages WHERE chat=? AND mid=?',(cid,m['message_id'])).fetchone()
+                if not stored or json.loads(stored[0]).get('private_delivery')!='pending':
+                    return
+                # Transient Telegram payload only. Never place the value in a job, diagnostic or draft.
+                try:
+                    header=self.chat_identity(cid)+'\n🔒 Данные для оформления'
+                    if media['kind']=='manual_text_file':
+                        await self.tg.call('sendDocument',chat_id=self.owner,document=m['document']['file_id'],
+                                           caption=header,protect_content=True)
+                    if raw:
+                        for pos in range(0,len(raw),1700):
+                            await self.tg.call('sendMessage',chat_id=self.owner,text=header+'\n'+raw[pos:pos+1700],
+                                               protect_content=True,link_preview_options={'is_disabled':True})
+                    media['private_delivery']='sent'
+                except Exception:
+                    logging.warning('Private delivery not confirmed')
+                    media['private_delivery']='failed'
+                self.store.db.execute('UPDATE messages SET media=? WHERE chat=? AND mid=?',
+                                      (json.dumps(media),cid,m['message_id']))
 
     async def admin_panel(self,text,rows,admin_mid=None,parse_mode=None):
         """Bounded owner-only pages; callback navigation edits the existing panel."""
@@ -656,6 +667,13 @@ class Service:
         if not parts:
             return
         cmd=parts[0].split('@')[0]
+        if cmd in ('outage:on','outage:off'):
+            self.store.set_outage(cmd=='outage:on')
+            from .owner_ui import settings_menu
+            await self.admin_panel(*settings_menu(self),admin_mid)
+            return
+        if cmd=='/offchat' and len(parts)==2 and parts[1].isdigit():
+            cmd='chat:off:'+parts[1]
         if cmd in ('delay:view','/delay') and len(parts)==1:
             from .auto_panel import delay_settings
             text,rows=delay_settings(self)
@@ -1187,6 +1205,10 @@ class Service:
         rows=self.store.db.execute("SELECT text,media FROM messages WHERE chat=? AND role='client' AND mid>=? AND mid<=? ORDER BY mid",
                                    (d['chat'],first,d['mid'])).fetchall()
         current='\n'.join(row['text'] or '' for row in rows)
+        meta=self.store.evidence(d['id'])
+        if meta.get('fixed_reply') and not d['handoff']:
+            from .auto_policy import owner_gate
+            return owner_gate({'reply':d['text'],'handoff':False},meta,current)
         for row in rows:
             try:kind=json.loads(row['media'] or '{}').get('kind')
             except (ValueError,TypeError):kind='unsupported'
@@ -1289,7 +1311,7 @@ class Service:
         await lock.acquire()
         try:
             # The owner's own press is never blocked by the pause his manual replies create.
-            if automatic and self.store.manual_pause_blocks(c['id'], time.time()):
+            if automatic and (self.store.manual_pause_blocks(c['id'], time.time()) or self.store.chat(c['id'])['waiting_owner']):
                 from .auto_panel import record
                 record(self.store,c['id'],did,'auto_blocked','Вы писали в этом чате меньше 10 минут назад — помощник не отправил ответ, чтобы не перебивать вас.')
                 return
@@ -1314,7 +1336,7 @@ class Service:
                 # Pause before yielding to the network so a new incoming message cannot
                 # be queued and then silently discarded after this send completes.
                 self.store.switch('off',c['id'])
-            if automatic and self.store.manual_pause_blocks(c['id'], time.time()):
+            if automatic and (self.store.manual_pause_blocks(c['id'], time.time()) or self.store.chat(c['id'])['waiting_owner']):
                 self.store.release_unsent(did)
                 return
             try:
@@ -1344,6 +1366,8 @@ class Service:
                     self.store.db.execute("UPDATE drafts SET state='sent',telegram_mid=? WHERE id=?",(sent['message_id'],did))
                     self.store.db.execute('INSERT OR IGNORE INTO messages VALUES (?,?,?,?,?,?,?)',
                         (c['id'],sent['message_id'],'assistant',text,'{}',time.time(),'done'))
+                    if self.store.evidence(did).get('wait_owner'):
+                        self.store.db.execute('UPDATE chats SET waiting_owner=? WHERE id=?',(sent['message_id'],c['id']))
                     from .conversation_style import INTRO,INTRO_PLAIN
                     if str(text or '').startswith((INTRO,INTRO_PLAIN)):
                         self.store.mark_introduced(c['id'])
@@ -1448,19 +1472,40 @@ class Service:
         from . import course_sheets
         burst=str(context.get('burst') or '')
         email=course_sheets.recall(job['chat'])
-        if not course_sheets.course_email_turn(burst, context.get('history') or []):
+        second=bool(re.search(r'(?i)(?:втор\w*|ещ[её] од\w*|друг\w*).{0,25}(?:бонус|курс|подписк)|бонус.{0,20}(?:втор|друг)',burst))
+        if not second and not course_sheets.course_email_turn(burst, context.get('history') or []):
             return None
         if not email:
-            # The e-mail lives only in memory; after a restart it is gone. Ask once more instead of stopping.
-            return {'reply':'Спасибо! Пришлите, пожалуйста, почту с курса ещё раз отдельным сообщением — сразу проверю, доступен ли вам бонус.',
-                    'summary':'Бонус курса: почта не сохранилась после перезапуска, попросили прислать ещё раз.',
-                    'handoff':False,'source_ids':[],
-                    'evidence':{'status':'owner_policy','sources':[],'reply_class':'collect','owner_approved_wording':True,
-                                'content_review':{'passed':True,'issues':[]},
-                                'diagnostic':'Этап: бонус курса. Почта не найдена в памяти (перезапуск) — запрошена повторно.'}}
-        result=await course_sheets.check(email)
+            from .turn_rules import fixed
+            if '[email скрыт]' in str(context.get('history')):
+                answer=fixed('Александр проверит почту из переписки и ответит здесь.', 'Проверить бонус по почте из чата.',owner_alert=True)
+                await self.maybe_owner_alert(job,answer)
+                return answer
+            return fixed('Пришлите почту регистрации на другом курсе. Проверю, доступен ли второй бонус.', 'Проверка второго курса')
+        previous=course_sheets.checked_sheets(self.store,job['chat'])
+        result=await course_sheets.check(email,exclude=previous)
+        if not self.store.still_current(job):
+            return None
+        key=course_sheets.sheet_key(result)
+        if result.get('status')=='eligible':
+            confirmed=set(result.get('confirmed_sheets') or [])
+            if second and not previous and len(confirmed)<2:
+                result=dict(result,status='review')
+            elif key in previous or (previous and not key) or len(previous)>=2:
+                result=dict(result,status='repeat')
+            elif key:
+                self.store.put(f"course:{job['chat']}:{key}",1)
+                if second and not previous:
+                    other=next(iter(confirmed-{key}))
+                    self.store.put(f"course:{job['chat']}:{other}",1)
         text={'eligible':course_sheets.ELIGIBLE,'not_eligible':course_sheets.NOT_ELIGIBLE,
               'not_found':course_sheets.NOT_FOUND}.get(result.get('status'))
+        if result.get('status')=='repeat':
+            text='Второй бонус доступен по другой таблице курса. Пока вижу только прежнюю запись. Александр проверит.'
+        elif result.get('status')=='review':
+            text='Не могу подтвердить вторую таблицу курса. Александр проверит право на бонус и ответит здесь.'
+        elif result.get('status')=='eligible' and (previous or second):
+            text='Нашёл запись в другой таблице курса. Вам доступен второй бонус.\n\n'+course_sheets.ELIGIBLE
         try:
             await self.owner_message(course_sheets.owner_card(self.chat_identity(job['chat']),email,result),parse_mode='HTML')
         except Exception:
@@ -1484,6 +1529,15 @@ class Service:
             # Owner 21.11.2026: «оплатил … Заказ #9974» in the client's own words is checked the same way.
             number=order_action.find_reference(context.get('burst'))
             if not number:
+                from .hard_routes import _paid_service_step, _PAID_FREE, _NOT_YET, _WRONG_PLAN, _REFUND
+                text=context.get('burst','')
+                if _PAID_FREE.search(text) and not any(p.search(text) for p in (_NOT_YET,_WRONG_PLAN,_REFUND)):
+                    step=_paid_service_step(text,context)
+                    if step:
+                        from .turn_rules import fixed
+                        result=fixed(step,'Клиент сообщил об оплате ручного заказа.',owner_alert=True)
+                        await self.maybe_owner_alert(job,result)
+                        return result
                 return None
             from .payment_case import receipt_files
             if receipt_files(self.store.db,job['chat']):
@@ -1592,13 +1646,23 @@ class Service:
             raise ValueError('Daily API request limit reached')
 
     async def generate(self,job):
+        answer=await self._generate(job)
+        if not answer or not hasattr(self.ai,'understand_turn') or job.get('_legacy'):
+            return answer
+        from .turn_rules import clean
+        context=job.get('_context') or {'burst':job.get('text') or ''}
+        context['outage']=self.store.get('activation_outage')=='1'
+        cleaned=clean(answer,context)
+        if cleaned.get('evidence',{}).get('owner_alert') and not answer.get('evidence',{}).get('owner_alert'):
+            await self.maybe_owner_alert(job,cleaned)
+        return cleaned
+
+    async def _generate(self,job):
         """One structured reading when the model supports it. Older routers stay for tests."""
         try:
             if hasattr(self.ai,'understand_turn') and not job.get('_legacy'):
                 try:
-                    understood=await self._understood_reply(job)
-                    if understood is not None:
-                        return understood
+                    return await self._understood_reply(job)
                 except Exception as exc:
                     logging.exception('Turn reading failed')
                     from .handoff import handoff_text
@@ -1620,7 +1684,7 @@ class Service:
                         except Exception:
                             _gl={}
                         rescued=answer_instead_of_stop(fallback,{},{'burst':burst_and_window(self.store.db,job['chat'])[0],
-                                                                    'tariffs':list(getattr(self,'last_tariffs',None) or []),'glossary':_gl})
+                                                                    'tariffs':list(job.get('_context',{}).get('tariffs') or []),'glossary':_gl})
                         if not rescued.get('handoff'):
                             return rescued
                       except Exception:
@@ -1663,7 +1727,7 @@ class Service:
         key='conflict_alert:%s'%job['chat']
         row=self.store.db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
         previous=float(row[0]) if row else 0.0
-        if now-previous<1800:
+        if now-previous<1800 and not evidence.get('wait_owner'):
             return
         from .privacy import scrub
         turn=evidence.get('turn_understanding') or {}
@@ -1686,9 +1750,40 @@ class Service:
         from .media_batch import prepare_media
         if not self.store.still_current(job):
             return None
+        if 'private_delivery' in (job.get('media') or ''):
+            # Ingest holds this lock until Telegram confirms or rejects private delivery.
+            async with self._business_lock(job['connection'], job['uid']):
+                if not self.store.still_current(job):
+                    return None
         images,notice=await prepare_media(self,job)
         if images is None and notice is None:
             return None
+        from .turn_rules import fixed, direct, human_requested, HUMAN, RECEIVED
+        from .turn_understanding import burst_and_window
+        burst,history=burst_and_window(self.store.db,job['chat'])
+        outage=self.store.get('activation_outage')=='1'
+        job['_context']={'burst':burst,'history':history,'outage':outage}
+        if human_requested(burst):
+            reason='Клиент грозит жалобой.' if re.search('(?i)жалоб|жалова',burst) else 'Клиент просит ответить лично.'
+            result=fixed(HUMAN,reason,wait_owner=True,urgent=True)
+            await self.maybe_conflict_alert(job,result,job['_context'])
+            return result
+        first=self.store.chat(job['chat'])['batch_first'] or job['mid']
+        batch=[json.loads(r[0] or '{}') for r in self.store.db.execute(
+            "SELECT media FROM messages WHERE chat=? AND role='client' AND mid BETWEEN ? AND ?",
+            (job['chat'],first,job['mid']))]
+        from .course_sheets import course_email_turn
+        private=[m for m in batch if m.get('private_delivery')]
+        if private and (notice or not course_email_turn(burst,history)):
+            sent=all(m['private_delivery']=='sent' for m in private)
+            result=fixed(RECEIVED if sent else 'Получил. Александр посмотрит данные здесь.',
+                         'Данные переданы владельцу.' if sent else 'Проверьте данные в личке.',private_ack=True,owner_alert=not sent)
+            if not sent:
+                await self.maybe_owner_alert(job,result)
+            return result
+        if any(m.get('kind')=='document' for m in batch):
+            from .receipts import check_pdf
+            return await check_pdf(self,job,batch)
         hidden_note=''
         if notice and notice.get('hidden_kind'):
             # 04.12.2026 (ночи 26.11–03.12, ~31 случай): a file or hidden data no longer swallows the client's question.
@@ -1746,6 +1841,14 @@ class Service:
         from .catalog_cache import load_catalog
         facts,freshness=await load_catalog(self.catalog_cache,self.shop,job['uid'])
         context=build_context(self.store.db, job['chat'], facts)
+        job['_context']=context
+        job['_facts']=dict(facts)
+        context['outage']=outage
+        if not images:
+            choice=direct(context)
+            if choice:
+                await self.maybe_owner_alert(job,choice)
+                return choice
         if hidden_note:
             context['burst']=(str(context.get('burst') or '')+'\n'+hidden_note).strip()
         from .learning import active as active_lessons
@@ -1753,7 +1856,7 @@ class Service:
         from .turn_understanding import owner_open_step
         from . import paid_notice as _paid
         from .playbook import tidy
-        if owner_open_step(context) and not _paid.parse(context.get('burst')) and not self._step_question(context, images):
+        if not images and owner_open_step(context) and not _paid.parse(context.get('burst')) and not self._step_question(context, images):
             # Owner 21.11.2026: Alexander is doing his own step — the client gets a short honest ack
             # (may be auto-sent), and the owner is alerted. Hard rules (anger, «вы бот?») still apply.
             ack=self._owner_step_ack(context, images)
@@ -1774,10 +1877,12 @@ class Service:
         course=self._course_start_reply(job, context, images)
         if course is not None:
             return tidy(course, context)
-        paid=await self._paid_notice_reply(job, context)
+        paid=None if images else await self._paid_notice_reply(job, context)
         if paid is not None:
             return paid
         await self._attach_official_research(context)
+        if (context.get('official_research') or {}).get('status')=='checked':
+            job['_facts']['official_research']=context['official_research']
         if not self.store.still_current(job):
             return None
         self.charge_call('understand_image' if images else 'understand')
@@ -1785,8 +1890,16 @@ class Service:
         if not self.store.still_current(job):
             return None
         if images:
+            from .receipts import check_photo
+            checked=await check_photo(self,job,batch,understanding,context)
+            if checked:
+                return checked
             self._remember_screenshot(job, images, understanding, context)
-        self._last_turn_context=context
+        if understanding.get('owner_topic')=='off_catalog' and not _paid.parse(context['burst']):
+            from .faq import usable_answer
+            choice=fixed(usable_answer('off_catalog'),'Сервис вне каталога',owner_alert=True)
+            await self.maybe_owner_alert(job,choice)
+            return choice
         from .payment_case import resolve_payment
         payment=await resolve_payment(self, job, understanding, context)
         if not self.store.still_current(job):
@@ -1842,7 +1955,6 @@ class Service:
         answer=self._models_answer_checked(answer, context)
         from .rescue import answer_instead_of_stop
         answer=answer_instead_of_stop(answer, understanding, context)
-        self.last_tariffs=context.get('tariffs') or []
         from .playbook import finalize
         from .rescue import issue_first
         validated_situation=(understanding or {}).get('situation') if isinstance(understanding,dict) else ''
@@ -1975,7 +2087,7 @@ class Service:
         key='owner_alert:%s'%job['chat']
         row=self.store.db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
         now=time.time()
-        if row and now-float(row[0])<600:
+        if row and now-float(row[0])<600 and not evidence.get('fixed_reply'):
             return  # one note per chat per 10 minutes
         routes=evidence.get('hard_routes') or []
         reason=next((self._ALERT_REASONS[r] for r in routes if r in self._ALERT_REASONS),'')
@@ -2042,7 +2154,7 @@ class Service:
         number=re.sub(r'\D','',str(collected.get('order_number') or ''))
         if topic in ('activation_expired','activation_failed') and 0<len(number)<=20 and type(job.get('uid')) is int:
             # The link opens the shop bot for the owner only; the shop shows the order and asks to confirm.
-            nav=(getattr(self,'_last_dialog_facts',None) or {}).get('bot_navigation') or {}
+            nav=(job.get('_facts') or {}).get('bot_navigation') or {}
             username=nav.get('username') if nav.get('status')=='available' else ''
             if not (isinstance(username,str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{4,31}',username)):
                 username='neirosetkaa_bot'
@@ -2221,17 +2333,17 @@ class Service:
 
     async def _generate_body(self,job):
         """Classify, then keep the reply consistent with the last 10 messages."""
-        self._situation=None
+        job['_situation']=None
         answer=await self._generate_body_inner(job)
         return self._guard_situation(job,answer)
 
     def _guard_situation(self,job,answer):
-        situation=getattr(self,'_situation',None)
+        situation=job.get('_situation')
         if not situation:
             return answer
         from .situation import guard_reply, remember
         from .tariff_choice import safe_client_reply
-        facts=getattr(self,'_last_dialog_facts',None) or {}
+        facts=job.get('_facts') or {}
         guarded=guard_reply(answer,situation,facts) if isinstance(answer,dict) else answer
         guarded=safe_client_reply(guarded)
         try:
@@ -2341,9 +2453,9 @@ class Service:
         raw_batch='\n'.join(row['text'] or '' for row in batch)
         from .situation import prepare as prepare_situation
         prepared=prepare_situation(self.store.db,job['chat'],facts)
-        self._situation=prepared['situation']
+        job['_situation']=prepared['situation']
         facts=dict(facts,situation=prepared['situation'])
-        self._last_dialog_facts=facts
+        job['_facts']=facts
         # Quotes and slot questions for a topic the dialog already identified.
         # Unknown-service and safety turns stay on their own paths.
         sit=prepared['situation']
@@ -2430,13 +2542,13 @@ class Service:
         from .dialog_state import bind_turn
         binding=bind_turn(self.store.db,job['chat'],raw_batch,facts)
         facts=binding['facts']
-        self._last_dialog_facts=facts
+        job['_facts']=facts
         if binding.get('grounded') and not image:
             return binding['grounded']
         if binding.get('continue_text'):
             latest=binding['continue_text']
             facts=annotate(facts,latest)
-            self._last_dialog_facts=facts
+            job['_facts']=facts
         from .turn_scope import scope as scope_turn,purchase_reply
         resolved_context=latest
         facts,latest=scope_turn(facts,resolved_context,raw_batch)
@@ -2915,8 +3027,8 @@ class Service:
                     from .dialog_state import record_outgoing
                     first=self.store.chat(job['chat'])['batch_first']
                     answer,replaced=present_outgoing(answer,session_info(self.store.db,job['chat'],first,job['mid']),
-                                                     introduced=self.store.introduced(job['chat']) or _short_reaction(job, self.store),
-                                                     facts=getattr(self,'_last_dialog_facts',{}) or {})
+                                                     introduced=self.store.introduced(job['chat']) or answer['evidence'].get('wait_owner'),
+                                                     facts=job.get('_facts') or {})
                     if replaced:
                         answer['handoff']=True
                         answer['summary']='В черновике остались только неподтверждённые названия моделей. Клиенту оставлено ожидание владельца.'
@@ -2925,7 +3037,7 @@ class Service:
                             'Клиенту отправлена фраза ожидания.')
                     if not replaced:
                         try:
-                            record_outgoing(self.store.db,job['chat'],answer['reply'],getattr(self,'_last_dialog_facts',{}) or {})
+                            record_outgoing(self.store.db,job['chat'],answer['reply'],job.get('_facts') or {})
                         except Exception:
                             logging.warning('Dialog state was not saved')
                     if isinstance(answer.get('feature_projection'),dict):
@@ -2951,12 +3063,14 @@ class Service:
                             except (ValueError,TypeError,AttributeError):kind=None
                             recent.append({'role':row['role'],'text':row['text'] or '','kind':kind})
                         status=resent_after_data(answer['reply'],recent)
-                        if status:
+                        if status and not ev.get('fixed_reply'):
                             # Owner 25.11.2026: the client already sent what the instruction asked for — no resend.
                             answer['reply']=status
                             answer['handoff']=False
                     except Exception:
                         logging.warning('Repeat guard skipped')
+                    if not self.store.still_current(job):
+                        return True
                     did=self.store.finish(job,answer['reply'],answer['summary'],answer['handoff'],answer.get('evidence'))
                     if did and not self.store.still_current(job):
                         logging.info('support_turn chat=%s draft discarded: a newer client message arrived', job['chat'])

@@ -1,7 +1,7 @@
 """Owner answers for topics the catalogue does not settle. Empty means hold."""
 from pathlib import Path
 
-import yaml
+from .knowledge import read_yaml
 
 
 _PATH = Path(__file__).with_name('data') / 'faq.yaml'
@@ -9,7 +9,7 @@ _PLACEHOLDERS = {'', '...', 'todo', 'заполнит владелец'}
 
 
 def load_faq():
-    raw = yaml.safe_load(_PATH.read_text(encoding='utf-8')) or {}
+    raw = read_yaml(_PATH)
     topics = []
     seen = set()
     for row in raw.get('topics') or []:

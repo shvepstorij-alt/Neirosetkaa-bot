@@ -118,6 +118,12 @@ _SHOP_CODES = re.compile(
 def sensitive(text):
     # Owner 16.11.2026 (systemic): a message made only of ordinary words holds no secret value,
     # whatever it says about passwords or tokens. Only something that looks like a value can be one.
+    # Strip only explicit public prices. An assignment or a bare OTP remains sensitive.
+    text = str(text or '')
+    if re.search(r'(?i)(?:пароль|токен|password|token|код|code)\s*[:=]\s*\S+', text):
+        return True
+    text = re.sub(r'(?i)(?<![\w:])\d{1,3}(?:[ \u00a0]?\d{3})?\s*(?:₽|руб\w*\b|р\.)', 'цена', text)
+    text = re.sub(r'(?i)\b(стоит|за|цена|стоимость|тариф|plus|pro|go)\s*[:—-]?\s*\d{4,6}\b', r'\1 цена', text)
     if not _has_value(text):
         return False
     text = _PROMO.sub('[промокод]', str(text or ''))
@@ -319,9 +325,13 @@ def reply_leaks_secret(text):
     """Owner 24.11.2026 (live: «не могу активировать ИИ» got «Александр ответит…»): for the assistant's own reply only
     a real value counts — a password, code, token or key written out. Instructions that mention a token or a
     password («скопируйте новый токен», «пришлите почту и пароль после оплаты») are not a leak."""
+    if re.search(r'(?i)\b(?:пароль|токен|password|token|код|code|sessionkey)\s*[:=]\s*[^\s,;]{3,}',str(text or '')):
+        return True
     # Links, «начинается на sk-ant-sid02-...» and the Cookie-Editor name are parts of an instruction, not values.
     text = _INSTRUCTION_NOISE.sub(' ', str(text or ''))
     # Intake detectors flag the bare word «sessionKey»; a reply is judged by written-out values only.
     if re.search(r'sk-ant-[\w-]{20,}|eyJ[\w-]{15,}\.[\w-]{10,}|\bsess-[A-Za-z0-9]{20,}|(?<!\d)(?:\d[ -]?){15}\d(?!\d)', text):
+        return True
+    if re.search(r'(?i)\b(?:пароль|токен|password|token|код|code)\s+(?:\d{4,8}\b|(?!ChatGPT\b|Claude\b|Google\b|Apple\b)[A-Za-z0-9!@#$%^&*_]{5,}\b)', text):
         return True
     return bool(_LABELLED_VALUE.search(_ORDER_LINES.sub('', _SHOP_CODES.sub('', _PROMO.sub('', text)))))

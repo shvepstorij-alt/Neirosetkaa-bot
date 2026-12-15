@@ -6,16 +6,17 @@ import pathlib
 import re
 
 import yaml
+from .knowledge import read_yaml
 
 PATH = pathlib.Path(__file__).with_name('data') / 'playbook.yaml'
 HARD_STOP = {'refund_complaint'}
 _ASKS_DATA = re.compile(r'(?i)(?:пришлите|отправьте|нужн[ыа])[^.\n]{0,80}(?:почт\w*\s+и\s+парол|парол|sessionkey|токен|резервн\w+\s+код)')
-AFTER_PAY = 'Оплатить можно в боте @neirosetkaa_bot: «Каталог» → сервис → тариф, по СБП или картой «Мир». После оплаты подскажу, что понадобится для активации.'
+AFTER_PAY = 'Оплатить можно в боте @neirosetkaa_bot: в «Каталоге» выберите нужную подписку, по СБП или картой «Мир». После оплаты подскажу, что понадобится для активации.'
 
 
 @functools.lru_cache(maxsize=1)
 def load():
-    return yaml.safe_load(PATH.read_text(encoding='utf-8'))['situations']
+    return read_yaml(PATH)['situations']
 
 
 def names():
@@ -78,6 +79,7 @@ def finalize(answer, understanding, context):
             stripped = True
     window = ' '.join(str(r.get('text') or '') for r in ((context or {}).get('history') or (context or {}).get('window') or []) if isinstance(r, dict))
     added = []
+    from .turn_rules import price_allowed
     for name in dict.fromkeys(situations):
         row = book[name]
         if _has(reply, row.get('need')):
@@ -100,6 +102,11 @@ def finalize(answer, understanding, context):
         part = ''
         if row.get('tariffs') and _FEATURE_Q.search(burst) and not _LIST_ASKED.search(burst):
             continue  # 04.12.2026: «сколько фото в Plus», «Pro5 на 5 человек?» — a question about the plan, not a price list
+        if row.get('tariffs') and not price_allowed(context):
+            if name=='buy' and context.get('tariffs') and '@neirosetkaa_bot' not in reply and not re.search(r'(?i)не нуж|не надо|оплатил|бонус|заказ|ошибк',reply+' '+burst):
+                reply=(reply+'\n\n'+BUY_STEPS).strip()
+                added.append(BUY_STEPS)
+            continue
         if row.get('tariffs'):
             part = _tariffs(context)
             if part and row.get('add_buy_steps') and '@neirosetkaa_bot' not in reply + part:
@@ -175,7 +182,8 @@ def tidy(answer, context):
         done = complete(routed, context)
         if done is not routed:
             done = dict(done, reply=dedupe(done['reply']))
-        return done
+        from .turn_rules import clean
+        return clean(done, context or {})
     except Exception:
         return result
 
@@ -260,6 +268,8 @@ def order_status_reply(context):
     orders = ((context or {}).get('client_orders') or {}).get('orders') or []
     if not orders:
         return ''
+    if len(orders) != 1:
+        return ''
     row = orders[0]
     label = ' '.join(x for x in (row.get('service'), row.get('plan')) if x).strip()
     head = 'Вижу заказ ' + (row.get('order') or '') + (', ' + label if label else '')
@@ -268,12 +278,14 @@ def order_status_reply(context):
         return head + ', но оплата по нему пока не прошла. Если деньги списались, пришлите, пожалуйста, чек из банка — Александр проверит.'
     if code == 'pending_window':
         return head + ', он оплачен. В боте открыта активация: нажмите «Активировать подписку» в сообщении после оплаты и следуйте инструкции.'
-    if code in ('code_consumed', 'fulfilled_recorded', 'in_progress'):
+    if code == 'code_consumed':
         return (head + ', активация по нему уже проходила. Выйдите из аккаунта и зайдите снова через 10–15 минут, с VPN одной страны. '
                 'Если подписка так и не появится, пришлите скриншот настроек аккаунта — Александр проверит.')
+    if code == 'in_progress':
+        return head + ', активация запущена. Результат пока не подтверждён.'
     if code == 'manual_pending':
         return head + ', он оплачен и сейчас в ручном оформлении у Александра — он напишет здесь.'
-    return head + ', он оплачен. Если кнопка активации больше не работает, Александр выдаст повторную активацию — напишите, что именно не получается, или пришлите скриншот.'
+    return head + ', он оплачен. Александр проверит активацию и ответит здесь.'
 
 
 @functools.lru_cache(maxsize=1)

@@ -371,8 +371,8 @@ def owner_gate(answer, evidence=None, current_text=''):
             return _reason(str(meta.get('diagnostic') or meta.get('handoff_reason') or real_stop_reason(answer, meta) or key))
     if answer.get('handoff') is True and not _safe_receipt(reply):
         return _reason(str(meta.get('handoff_reason') or 'ответ передаёт вопрос Александру.'))
-    from .privacy import sensitive
-    if sensitive(_without_owner_templates(reply)):
+    from .privacy import reply_leaks_secret
+    if reply_leaks_secret(reply):
         return _reason('ответ может содержать данные доступа; автоматическая отправка запрещена.')
     from .completion_claims import has_completion_claim
     if has_completion_claim(_without_owner_templates(reply)):
@@ -436,13 +436,14 @@ def _owner_texts():
     if _OWNER_TEXTS is None:
         texts = []
         try:
-            import os, yaml
-            base = os.path.join(os.path.dirname(__file__), 'data')
-            faq = yaml.safe_load(open(os.path.join(base, 'faq.yaml'), encoding='utf-8')) or {}
+            from pathlib import Path
+            from .knowledge import read_yaml
+            base = Path(__file__).with_name('data')
+            faq = read_yaml(base / 'faq.yaml') or {}
             for row in (faq.get('topics') if isinstance(faq, dict) else faq) or []:
                 if isinstance(row, dict) and row.get('answer'):
                     texts.append(str(row['answer']))
-            guide = yaml.safe_load(open(os.path.join(base, 'payment_guide.yaml'), encoding='utf-8')) or {}
+            guide = read_yaml(base / 'payment_guide.yaml') or {}
             def walk(node):
                 if isinstance(node, dict):
                     for key, value in node.items():

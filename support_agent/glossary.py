@@ -1,7 +1,7 @@
 """Owner-edited colloquial names. Passed to the model, never used to pick a service."""
 from pathlib import Path
 
-import yaml
+from .knowledge import read_yaml
 
 
 _PATH = Path(__file__).with_name('data') / 'aliases.yaml'
@@ -13,7 +13,7 @@ def load_glossary():
     global _CACHE
     if _CACHE is not None:
         return _CACHE
-    raw = yaml.safe_load(_PATH.read_text(encoding='utf-8')) or {}
+    raw = read_yaml(_PATH) or {}
     services = []
     seen = {}
     for row in raw.get('services') or []:

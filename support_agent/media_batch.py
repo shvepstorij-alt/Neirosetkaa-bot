@@ -1,6 +1,8 @@
 """Bounded, chronological media collection for one unanswered client turn."""
 import json
 import math
+import re
+from .turn_rules import fixed, UNCLEAR
 
 from .clients import normalize_image
 from .privacy import scrub, sensitive
@@ -104,7 +106,7 @@ async def prepare_media(service,job,skip_hidden=False):
                     return _manual('Сохранённая расшифровка требует ручной проверки.')
                 _number(media.get('transcript_bytes'))
             elif kind=='voice' and media.get('transcription_state') in ('pending','failed'):
-                return _manual('Предыдущая расшифровка не завершилась подтверждённым результатом. Повторный платный запрос не запущен.')
+                return [], fixed(UNCLEAR, 'Голосовое не распознано')
             files.append((row,media,cached))
         except (ValueError,TypeError,OverflowError):
             return _manual('Не удалось безопасно проверить параметры вложения.')
@@ -148,11 +150,12 @@ async def prepare_media(service,job,skip_hidden=False):
         except Exception:
             if not service.store.still_current(job):return None,None
             _save_media(service,job,row,dict(media,transcription_state='failed'))
-            return _manual('Расшифровка голосового не завершилась. Повторный платный запрос не запущен.')
+            return [], fixed(UNCLEAR, 'Голосовое не распознано')
         if not service.store.still_current(job):return None,None
-        if not isinstance(transcript,str) or not transcript.strip() or len(transcript)>16000:
+        if not isinstance(transcript,str) or not transcript.strip() or len(transcript)>16000 or re.fullmatch(
+                r'(?i)\W*(?:неразборчиво|не слышно|шум|тишина|музыка|inaudible|спасибо за просмотр|продолжение следует)?\W*',transcript):
             _save_media(service,job,row,dict(media,transcription_state='failed'))
-            return _manual('Получена неполная или некорректная расшифровка голосового.')
+            return [], fixed(UNCLEAR, 'Голосовое не распознано')
         if sensitive(transcript):
             _save_media(service,job,row,dict(media,transcription_state='blocked',blocked_transcript=True))
             return _manual('В голосовом возможны данные доступа. Расшифровка не сохранена и не включена в ответ.')

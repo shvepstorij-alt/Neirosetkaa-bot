@@ -2,14 +2,14 @@
 import os
 
 import yaml
+from .knowledge import read_yaml
 
 _PATH = os.path.join(os.path.dirname(__file__), 'data', 'service_guide.yaml')
 
 
 def load_guide():
     try:
-        with open(_PATH, encoding='utf-8') as handle:
-            data = yaml.safe_load(handle) or {}
+        data = read_yaml(_PATH) or {}
     except (OSError, yaml.YAMLError):
         return {}
     return data if isinstance(data, dict) else {}

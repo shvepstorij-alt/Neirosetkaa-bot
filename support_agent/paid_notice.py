@@ -73,7 +73,7 @@ def next_step(found, tariffs):
     if re.search(r'(?i)chat\s*gpt|чат\s*гпт', str(found.get('service') or '')) and re.search(
             r'(?i)нов\w*\s+аккаунт', str(found.get('service') or '') + ' ' + str(found.get('plan') or '')):
         kind = 'chatgpt_new_account'
-    if re.search(r'(?i)друг\w*\s+сервис', str(found.get('service') or '')):
+    if kind == 'other_service' or re.search(r'(?i)друг\w*\s+сервис', str(found.get('service') or '')):
         # Owner 26.11.2026: «Другой сервис» is paid by the client's payment link (the formula price was agreed here).
         return 'other_service', ('Теперь пришлите, пожалуйста, ссылку на оплату тарифа, о котором договорились.\n'
                                  + LINK_STEPS.format(site='сервиса', plan='').split('\n', 1)[1].replace(' Почта и пароль не нужны.', '')
@@ -133,13 +133,12 @@ def steps_for(kind, service_name, plan):
         # Owner 21.11.2026: after a Claude payment the assistant starts with the risks and asks for consent.
         kyc = bool(re.search(r'(?i)kyc|верификац', str(plan) + ' ' + str(service_name)))
         lines = ['Прежде чем начать, важно знать:',
-                 '• гарантии на Claude нет — Claude может заблокировать аккаунт, и при блокировке деньги не возвращаются;']
+                 '• гарантии на Claude нет — Claude может заблокировать аккаунт, и при блокировке деньги за подписку не возвращаются;']
         if kyc:
-            # Owner 24.11.2026: with our verification we guarantee it passes and the month works unless Claude blocks.
             # Owner 29.11.2026: passing is NOT guaranteed; if Claude blocks, we refund the verification, not the subscription.
             lines[1] = ('• верификацию личности по этому тарифу проходим мы, не по российским документам; гарантировать прохождение не можем;')
-            lines.append('• гарантии на Claude нет: Claude может заблокировать аккаунт. При блокировке вернём деньги за верификацию, '
-                         'оплата подписки не возвращается.')
+            lines.append('• гарантии на Claude нет: Claude может заблокировать аккаунт. При блокировке сразу после успешной верификации возвращаем плату за верификацию. Решение и сумму подтверждает Александр. '
+                         'Оплата подписки не возвращается.')
         else:
             lines.append('• потребуется пройти верификацию личности: лучше иностранные документы — например, казахстанские документы (у них вероятность пройти верификацию выше, но гарантий всё равно нет); из российских — только '
                          'загранпаспорт РФ, проходит примерно в половине случаев. Гарантировать не можем.')
@@ -147,6 +146,10 @@ def steps_for(kind, service_name, plan):
                          'верификации Claude»: проходим её за вас.')
         lines.append('')
         lines.append('Напишите, пожалуйста, что согласны с этими рисками — после этого Александр продолжит оформление.')
+        if kind == 'claude_login':
+            lines.append('Пришлите почту аккаунта Claude. Пароль не нужен. Код с почты Александр запросит при входе.')
+        elif not kyc:
+            lines.append('После согласия пришлите sessionKey вашего аккаунта Claude для ручной активации.')
         return '\n'.join(lines)
     if kind == 'capcut':
         # Live 6: the ready account comes from the bot; Alexander asked «пришёл аккаунт от бота?».
@@ -208,3 +211,14 @@ def owner_note(found, kind, status, diagnostic=''):
         lines.append('<i>' + esc(str(diagnostic)[:200]) + '</i>')
     lines.append('👉 Дальше: ' + wait + '.')
     return '\n'.join(lines)
+
+
+def step_for_order(row, tariffs):
+    """Resolve the product from the shop row, never from an untrusted caption."""
+    key = str(row.get('service_key') or '')
+    match = next((r for r in tariffs if r.get('service_id') == key), {})
+    name = match.get('service') or row.get('service_name') or row.get('service') or key.split('_')[0]
+    plan = row.get('plan_name') or row.get('plan') or ''
+    if not match:
+        tariffs = [dict(service_id=key, service=name, plan=plan)]
+    return next_step({'service': name, 'plan': plan}, tariffs)

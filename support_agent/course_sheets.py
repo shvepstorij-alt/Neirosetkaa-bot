@@ -88,7 +88,7 @@ def _parse(body):
     return None
 
 
-async def check(email):
+async def check(email, *, exclude=()):
     """{'status': eligible|not_eligible|not_found|error|off, 'sheet_url', 'sheet_name', 'tab', 'row', 'tariff', 'curator', 'name'}"""
     if not configured():
         return {'status': 'off'}
@@ -106,7 +106,7 @@ async def check(email):
             if isinstance(data, dict):
                 break
             why = _why(status, body)
-            logging.warning('Course sheet: not JSON, HTTP %s: %s', status, (body or '')[:300].replace('\n', ' '))
+            logging.warning('Course sheet: not JSON, HTTP %s', status)
         if attempt == 0:
             import asyncio
             await asyncio.sleep(3)
@@ -114,10 +114,35 @@ async def check(email):
         return {'status': 'error', 'reason': why or 'непонятный ответ скрипта'}
     if data.get('error'):
         return {'status': 'error', 'reason': 'скрипт: ' + str(data.get('error'))[:150]}
+    # The original deployment returns one row. Also accept a list of course matches.
+    distinct = set()
+    matches = data.get('matches')
+    if isinstance(matches, list):
+        valid = [r for r in matches if isinstance(r, dict) and r.get('eligible') is True]
+        if valid:
+            distinct = {sheet_key(r) for r in valid} - {''}
+            candidate = next((r for r in valid if sheet_key(r) and sheet_key(r) not in exclude), valid[0])
+            data = dict(candidate, found=True)
     if not data.get('found'):
         return {'status': 'not_found'}
     keep = {key: str(data.get(key) or '')[:200] for key in ('sheet_url', 'sheet_name', 'tab', 'row', 'tariff', 'curator', 'name')}
+    if len(distinct) >= 2:
+        keep['confirmed_sheets'] = sorted(distinct)
     return dict(keep, status='eligible' if data.get('eligible') is True else 'not_eligible')
+
+
+def sheet_key(result):
+    """Keep only a fingerprint of the spreadsheet, never an address or a student row."""
+    import hashlib
+    url = str(result.get('sheet_url') or '')
+    match = re.search(r'/spreadsheets/d/([\w-]+)', url)
+    name = match[1] if match else url.split('#')[0].split('?')[0] or result.get('sheet_name')
+    return hashlib.sha256(name.encode()).hexdigest() if name else ''
+
+
+def checked_sheets(store, chat):
+    rows = store.db.execute("SELECT key FROM settings WHERE key LIKE ?", (f'course:{chat}:%',))
+    return {row[0].split(':')[-1] for row in rows}
 
 
 ELIGIBLE = (
@@ -132,7 +157,7 @@ ELIGIBLE = (
     'Если на аккаунте ещё действует подписка, бонус оформим, когда аккаунт перейдёт на бесплатный тариф — напишите тогда.\n\n'
     '• **Claude Pro** — *важно знать заранее:* нужна верификация личности (подходят иностранные документы — например, казахстанские, по ним шансы выше; из российских — '
     'только загранпаспорт РФ, проходит примерно в половине случаев); Claude может заблокировать аккаунт, '
-    'гарантировать это не можем, и при блокировке бонус не восстанавливается. Если выбираете Claude, напишите '
+    'гарантии прохождения нет. Если оформление уже начали, при блокировке или неудачной верификации замены и возврата нет. Если выбираете Claude, напишите '
     '«Claude, согласен(на) с рисками» — Александр продолжит оформление.\n\n'
     'Напишите, что выбираете 🙂')
 
@@ -155,6 +180,8 @@ def owner_card(identity, email, result):
             'not_eligible': '❌ бонус НЕ положен — клиенту отказано, отправлен к поддержке курса',
             'not_found': '❓ почта не найдена в таблицах — клиента попросили проверить почту',
             'error': '⚠️ таблицы не прочитались — проверьте вручную',
+            'review': '⚠️ второй курс пока не подтверждён — проверьте вручную',
+            'repeat': '⚠️ повторное обращение за бонусом — проверьте таблицы',
             'off': '⚠️ проверка по таблицам не подключена — проверьте вручную'}.get(status, '⚠️ проверьте вручную')
     lines = [esc(identity), '🎓 <b>КЛИЕНТ С КУРСА</b>', '━━━━━━━━━━━━', head,
              '📧 Почта: <code>' + esc(email or 'не распознана, см. переписку') + '</code>']
@@ -240,5 +267,5 @@ def course_start_text(burst, kind):
                 'Пришлите, пожалуйста, почту, с которой вы зарегистрированы на курсе, — сразу посмотрю по спискам '
                 'курса, доступен ли вам бонус, и подскажу следующий шаг.')
     if codex:
-        text += '\n\nCodex входит в подписку ChatGPT — бонусный ChatGPT подойдёт и для работы в Codex.'
+        text += '\n\nCodex входит только в подписку ChatGPT Plus — бонусный ChatGPT подойдёт и для работы в Codex.'
     return text

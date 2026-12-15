@@ -70,10 +70,10 @@ async def notify_owner(service, job, number, lookup, row, receipts, mismatch):
     except Exception:
         logging.warning('Owner payment note was not delivered')
     for item in receipts:
-        method = 'sendPhoto' if item['kind'] == 'photo' else 'sendDocument'
+        method = 'sendPhoto' if item.get('delivery_kind', item['kind']) == 'photo' else 'sendDocument'
         try:
             await service.tg.call(method, chat_id=service.owner, **{
-                'photo' if item['kind'] == 'photo' else 'document': item['file_id']})
+                'photo' if method == 'sendPhoto' else 'document': item['file_id']})
         except Exception:
             logging.warning('Owner receipt forward failed')
 
@@ -86,8 +86,10 @@ def next_step(row):
     """Documented client step for a paid order. A receipt is not an input."""
     key = str((row or {}).get('service_key') or '')
     plan = str((row or {}).get('plan_name') or '').casefold()
-    if key == 'chatgpt' and 'аккаунт' in plan and 'нов' in plan:
-        return ''
+    from .paid_notice import step_for_order
+    kind, step = step_for_order(row, [])
+    if kind not in ('shop','chatgpt_auto') and step:
+        return step
     if key == 'chatgpt':
         from .activation_guidance import _STEPS
         return ('Для обычной подписки ChatGPT токен сессии вставляется в окно активации в боте, не в эту переписку. '
@@ -153,7 +155,7 @@ async def resolve_payment(service, job, understanding, context):
              'activation_status': row.get('activation_status') or '',
              'activation_note': (service_phrase(row) + activation_phrase(row)).strip(),
              'next_step': step,
-             'receipt_missing': not receipts,
+             'receipt_missing': False,
              'receipt_is_not_proof': True}
     draft = {}
     if hasattr(service.ai, 'draft_with_facts'):
@@ -172,10 +174,13 @@ async def resolve_payment(service, job, understanding, context):
     merged['intent'] = 'payment_issue'
     answer = package(merged, context, service.store.db, job['chat'])
     if not answer.get('handoff'):
+        answer.setdefault('evidence', {}).update(verified_payment=True, activation_status=facts['activation_status'])
         return answer
     # A paid lookup already happened. A draft that asserts activation is replaced
     # by the documented step; the receipt still does not prove payment.
-    fallback = step if receipts else step + '\n\nПришлите также чек об оплате из банка: скриншот или PDF.'
+    fallback = step
     merged['reply'] = fallback
     merged['summary'] = 'Следующий шаг по оплаченному заказу. Чек оплату не подтверждает.'
-    return package(merged, context, service.store.db, job['chat'])
+    answer = package(merged, context, service.store.db, job['chat'])
+    answer.setdefault('evidence', {}).update(verified_payment=True, activation_status=facts['activation_status'])
+    return answer

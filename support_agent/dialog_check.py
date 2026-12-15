@@ -106,7 +106,7 @@ async def run_dialogs(service, part, cases=None, label=None):
             reason = str(ev.get('handoff_reason') or gate or ev.get('auto_block_reason') or ev.get('diagnostic') or '')[:200]
             try:
                 charge('grade')
-                grade = await asyncio.wait_for(service.ai.grade_reply(grade_case(case, reply), reply, stopped, getattr(isolated, 'last_tariffs', None) or []), timeout=90)
+                grade = await asyncio.wait_for(service.ai.grade_reply(grade_case(case, reply), reply, stopped, job.get('_context', {}).get('tariffs') or []), timeout=90)
             except RuntimeError:
                 raise
             except Exception as exc:

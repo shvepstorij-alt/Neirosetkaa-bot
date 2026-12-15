@@ -462,13 +462,17 @@ def _paid_service_step(burst, context):
     if len({str(r.get('service_id') or '') for r in rows}) != 1:
         return ''
     row = rows[0]
-    kind = kind_for(row.get('service_id'), row.get('plan') if len(rows) == 1 else '', (context or {}).get('tariffs'), row.get('service'))
+    modes = {kind_for(r.get('service_id'), r.get('plan'), context.get('tariffs'), r.get('service')) for r in rows}
+    kind = modes.pop() if len(modes) == 1 else kind_for(row.get('service_id'), '', context.get('tariffs'), row.get('service'))
     if str(row.get('service_id') or '').startswith('claude') or kind in ('claude_manual', 'claude_login', 'claude_auto'):
         # Owner 24.11.2026 («Оплатила Клода. Поможете активировать?» got only «номер заказа и скриншот»):
         # after a Claude payment the risks and the consent come first, as in the paid-order flow.
         from .paid_notice import steps_for
-        return 'Спасибо за оплату 🙂 ' + steps_for('claude_manual', row.get('service') or 'Claude', row.get('plan') if len(rows) == 1 else '')
-    if kind in ('shop', 'chatgpt_auto', 'chatgpt_manual', 'chatgpt_new_account'):
+        return 'Спасибо за оплату 🙂 ' + steps_for(kind, row.get('service') or 'Claude', row.get('plan') if len(rows) == 1 else '')
+    if kind in ('chatgpt_manual', 'chatgpt_new_account'):
+        from .paid_notice import steps_for
+        return steps_for(kind, row.get('service'), row.get('plan'))
+    if kind in ('shop', 'chatgpt_auto'):
         return ''  # these need the order itself: the button or the plan come from the order flow
     step = str(_after(load_guide(), kind, '', None, row.get('service')) or '').strip()
     step = re.sub(r'^После оплаты\s+', '', step)
@@ -560,7 +564,8 @@ def _price_detect(burst, context, answer):
     priced = bool(_PRICE_Q.search(burst))
     buying = (bool(_BUY_Q.search(burst)) and '₽' not in reply  # «мидджорни хочу купить» gets the prices too
               and not re.search(r'(?i)нуж(?:ен|на|но|ны)\s+ли\b', burst))  # 04.12: «нужен ли VPN» is a question, not a purchase
-    if not (priced or buying):
+    from .turn_rules import price_allowed
+    if not price_allowed(context) or not (priced or buying):
         return False
     return 0 < len(_missing_rows(burst, context, reply)) <= 12
 
@@ -652,7 +657,7 @@ def _yearly_act(answer, burst, context):
             lines = ['• ' + (str(r.get('service') or '') + ' ' + str(r.get('plan') or '')).strip() + ' — ' + str(r['price']) + ' ₽'
                      for r in sorted(yearly, key=lambda r: r['price'])]
             text = ('Да, годовой тариф есть 🙂\n' + '\n'.join(lines)
-                    + '\n\nОформить можно в боте @neirosetkaa_bot: «Каталог» → сервис → тариф, оплата по СБП или картой «Мир».')
+                    + '\n\nОформить можно в боте @neirosetkaa_bot: в «Каталоге» выберите нужную подписку, оплата по СБП или картой «Мир».')
         else:
             text = ('Годового тарифа на ' + ', '.join(names) + ' в каталоге сейчас нет — подписка оформляется на месяц. '
                     'Автосписаний нет, а продлить можно в боте в любой момент, когда текущий срок закончится 🙂')
@@ -744,7 +749,7 @@ _FKWALLET = re.compile(r'(?i)fk\s*wallet|фк\s*валл?ет|кошел[её]к
 FKWALLET_REPLY = ('Этот QR — для оплаты через приложение FKwallet, ставить его не обязательно 🙂 Рядом должен быть способ '
                   'оплаты просто по СБП — выберите его. Если его нет, пропишите в боте @neirosetkaa_bot /start и оформите новый заказ.')
 _CLAUDE_BLOCK_MONEY = re.compile(r'(?i)(?:клод|claude)[^.!?\n]{0,80}(?:заблок|бан|блокир)|(?:заблок|бан|блокир)[^.!?\n]{0,80}(?:клод|claude)')
-CLAUDE_BLOCK_REPLY = ('Понимаю, очень неприятно. К сожалению, гарантии на Claude нет: при блокировке аккаунта деньги не возвращаются — '
+CLAUDE_BLOCK_REPLY = ('Понимаю, очень неприятно. К сожалению, гарантии на Claude нет: при блокировке аккаунта деньги за подписку не возвращаются — '
                       'мы предупреждаем об этом до оплаты. Передал Александру, он посмотрит вашу ситуацию и ответит здесь при первой возможности.')
 _TEAM = re.compile(r'(?i)на\s+команд\w*|для\s+команд\w*|на\s+\d+\s+(?:человек|сотрудник|пользовател)|для\s+сотрудник\w*|\bteam\b')  # «Business» itself stays with the owner's chatgpt_business rule
 _WHERE_ORDER = re.compile(r'(?i)где\s+(?:мой\s+|мой\s+оплаченный\s+)?заказ|заказ\w*\s+(?:так\s+и\s+)?не\s+(?:приш|появил|пришёл)|'
@@ -843,17 +848,6 @@ def _offcat_act(answer, burst, context):
 # --- 0. a link to a service that is not in the catalogue → steps to «Другой сервис» (owner 26.11.2026) ----------
 _URL = re.compile(r'https?://(?:www\.)?([a-z0-9-]+)\.[a-z.]{2,}', re.I)
 _PAY_ASK = re.compile(r'(?i)оплат|купит|подписк|тариф|через\s+(?:вас|бот)|можно\s+ли')
-OFFCAT_LINK = (
-    'Да, оплатить через нас можно 🙂 Вот как:\n\n'
-    '1. Откройте сайт сервиса и раздел с тарифами (Pricing, Upgrade или Subscription). Напишите сюда, какой тариф нужен '
-    'и сколько он стоит в $ — я посчитаю цену в рублях (цена в $ × 100 − 10 ₽).\n'
-    '2. Оплатите в боте @neirosetkaa_bot: «Каталог» → «Другой сервис» → тариф на нужную сумму в $, по СБП или картой «Мир».\n'
-    '3. После оплаты пришлите сюда ссылку на оплату тарифа:\n'
-    '• включите VPN, войдите в свой аккаунт на сайте;\n'
-    '• выберите тариф и нажмите кнопку оплаты;\n'
-    '• на странице оплаты ничего не вводите — скопируйте ссылку из адресной строки и пришлите сюда.\n'
-    'Цена на странице оплаты должна быть в долларах; если другая валюта — смените страну в VPN.\n\n'
-    'Александр оплатит тариф и напишет здесь.')
 
 
 def _offcat_link_detect(burst, context, answer):
@@ -872,7 +866,7 @@ def _offcat_link_act(answer, burst, context):
     for key in ('situation_hold', 'owner_fact_hold'):
         evidence.pop(key, None)
     evidence.update(owner_text_used=True, owner_alert=True, hard_route_auto=True)
-    return dict(answer, reply=OFFCAT_LINK, handoff=False, evidence=evidence)
+    return dict(answer, reply=_faq('off_catalog'), handoff=False, evidence=evidence)
 
 
 RULES = (
@@ -912,6 +906,10 @@ def apply(answer, context):
     if not isinstance(answer, dict):
         return answer
     try:
+        from .turn_rules import UNKNOWN, fixed, human_requested, HUMAN
+        text = (context or {}).get('burst') or ''
+        if UNKNOWN.search(text):
+            return fixed(_faq('off_catalog'), 'Запрос вне каталога', owner_alert=True)
         original = str(answer.get('reply') or '')
         burst = str((context or {}).get('burst') or '')
         fired = []

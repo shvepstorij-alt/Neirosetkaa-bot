@@ -87,6 +87,8 @@ def decorate_reply(reply, info=None, introduced=False):
         body=reply[len(INTRO_PLAIN):].strip()
     else:
         body=_OPENING.sub('',reply,count=1).strip()
+    body=body.replace(INTRO, '').replace(INTRO_PLAIN, '')
+    body=re.sub(r'(?i)\bя\s+ИИ[- ]помощник\s+Александра[.,!…\s]*', '', body).strip()
     if not body:
         body='Чем могу помочь?'
     greeted=bool((info or {}).get('current_client_greeting'))

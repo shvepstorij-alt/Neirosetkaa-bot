@@ -7,7 +7,7 @@ write Alexander about a finished payment is not part of the instruction.
 import re
 from pathlib import Path
 
-import yaml
+from .knowledge import read_yaml
 
 from .new_account_guide import _new_plus_plan
 
@@ -22,7 +22,7 @@ _SETUP = (
 
 
 def load_guide():
-    raw = yaml.safe_load(_PATH.read_text(encoding='utf-8')) or {}
+    raw = read_yaml(_PATH) or {}
     return raw if isinstance(raw, dict) else {}
 
 
@@ -118,6 +118,8 @@ def kind_for(service_id, plan_name, tariffs=None, service_name=''):
         return 'chatgpt_credits'
     if _hit(guide, 'appstore', service_id, service_name) or service_id == 'appstore':
         return 'appstore'
+    if _hit(guide, 'other_service', service_id, service_name):
+        return 'other_service'
     if _hit(guide, 'link_pay', service_id, service_name):
         return 'link_pay'
     if _hit(guide, 'zai', service_id, service_name):

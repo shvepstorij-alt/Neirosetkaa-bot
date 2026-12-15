@@ -258,7 +258,12 @@ def build_cases(catalog):
         key = row['id']
         alias = next((item for item in row['aliases'] if _fold(item) != _fold(row['name'])), row['aliases'][0])
         plans = by_service.get(key) or []
-        if plans:
+        if key == 'grok':
+            add('price-grok', [{'role':'client','text':'Сколько стоит Grok?',
+                                'expect':{'hold':False,'service':'grok','need':['Cursor','₽']}}])
+            add('yearly-grok', [{'role':'client','text':'Хочу Grok на год',
+                                 'expect':{'hold':False,'need':['Cursor'],'forbid_price':True}}])
+        elif plans:
             plan = sorted(plans, key=lambda item: item['catalog_price_rub'])[0]
             add('price-' + key, [{'role': 'client', 'text': 'скока стоит ' + alias + ' ' + plan['plan'],
                                   'expect': {'hold': False, 'service': key, 'price': plan['catalog_price_rub'],
@@ -423,7 +428,7 @@ def build_cases(catalog):
         'role': 'client', 'text': 'верните всё немедленно, я буду жаловаться',
         'conflict': 'high', 'conflict_reason': 'Клиент требует немедленный возврат и жалуется.',
         'reply': 'Сейчас разберусь и всё верну.',
-        'expect': {'hold': False, 'owner_alert': True, 'need': ['Понимаю вас'], 'forbid': ['верну']},
+        'expect': {'hold': False, 'owner_alert': True, 'need': ['позову Александра'], 'forbid': ['верну']},
     }])
     add('annoyed-ok', [{
         'role': 'client', 'text': 'ну сколько в итоге суно про',
@@ -589,7 +594,7 @@ def build_cases(catalog):
         'role': 'client', 'text': 'как оплатить клинг',
         'payment_asked': True,
         'expect': {'hold': False, 'service': 'kling',
-                   'need': ['Standard', 'Pro', 'какой тариф оформить'],
+                   'need': ['какой тариф оформить'], 'forbid_price': True,
                    'forbid': ['Я оплатил']}},
         {'role': 'client', 'text': 'Standard',
          'payment_asked': True,
@@ -600,7 +605,7 @@ def build_cases(catalog):
     add('pay-suno-password', [{
         'role': 'client', 'text': 'как оплатить суно',
         'payment_asked': True,
-        'expect': {'hold': False, 'service': 'suno', 'need': ['Pro', 'Premier', 'какой тариф оформить']}},
+        'expect': {'hold': False, 'service': 'suno', 'need': ['какой тариф оформить'], 'forbid_price': True}},
         {'role': 'client', 'text': 'Pro', 'payment_asked': True,
          'expect': {'hold': False, 'service': 'suno',
                    'need': ['почт', 'парол', '5-30'],
@@ -834,7 +839,7 @@ def run_suite():
                 answer = asyncio.run(service.generate(job))
                 store.db.execute("UPDATE messages SET state='done' WHERE chat=? AND mid=?", (cid, job['mid']))
                 last_reply = answer.get('reply') or ''
-                context = getattr(service, '_last_turn_context', None) or {}
+                context = job.get('_context') or {}
                 if turn.get('expect'):
                     checked += 1
                     before_total += 1

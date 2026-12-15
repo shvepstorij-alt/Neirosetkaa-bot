@@ -9,6 +9,8 @@ for that fact is added. Runs last on every reply (playbook.tidy), after the hard
 the owner's step and paid-order flows are left alone: there the short answer is the right one.
 """
 import re
+from .knowledge import read_yaml
+from .owner_scenarios import _promo as _promo_requested
 
 
 def _faq(topic, first_paragraphs=None):
@@ -22,7 +24,7 @@ def _faq(topic, first_paragraphs=None):
     return text
 
 
-RENEW_LINE = ('Продлить можно в боте @neirosetkaa_bot: «Каталог» → сервис → тариф, оплата по СБП или картой «Мир». '
+RENEW_LINE = ('Продлить можно в боте @neirosetkaa_bot: в «Каталоге» выберите нужную подписку, оплата по СБП или картой «Мир». '
               'Продление оформляется как новая покупка; после оплаты подскажу, что понадобится.')
 
 _VPN_ASK = re.compile(r'(?i)(?:впн|vpn)')
@@ -73,7 +75,7 @@ def _after_pay(burst, context):
         try:
             import yaml
             from pathlib import Path
-            raw = yaml.safe_load((Path(__file__).with_name('data') / 'aliases.yaml').read_text(encoding='utf-8')) or {}
+            raw = read_yaml(Path(__file__).with_name('data') / 'aliases.yaml') or {}
             ids = {str(r.get('name')): str(r.get('id')) for r in raw.get('services') or []}
         except Exception:
             ids = {}
@@ -96,7 +98,7 @@ def _promo():
 def _rules(context=None):
     return (
         # «Что от меня нужно?» about one service: what is needed after payment.
-        ('after_pay', lambda b, r: bool(_NEEDS.search(b)) and not re.search(r'(?i)оплатил|оплачен', b),
+        ('after_pay', lambda b, r: (GENERIC_AFTER in r or bool(_NEEDS.search(b))) and not re.search(r'(?i)оплатил|оплачен', b),
          lambda r: bool(re.search(r'(?i)после\s+оплаты\s+(?:пришлите|понадоб|нужн|потребу|готовый|бот|придёт|придет)', r)),
          lambda: _after_pay((context or {}).get('burst') or '', context)),
         # VPN: the owner's recommended VPNs whenever a client asks about getting one (not about fixing one).
@@ -108,7 +110,7 @@ def _rules(context=None):
          lambda r: bool(re.search(r'(?i)загран', r) and re.search(r'(?i)иностран', r)), lambda: _faq('claude_verification', 1)),
         # Renewal: where and how to buy it.
         # A discount request always gets the owner's promo codes.
-        ('discount', lambda b, r: bool(_DISCOUNT.search(b)), lambda r: 'NAVSEX' in r, _promo),
+        ('discount', lambda b, r: _promo_requested(b) and not (context or {}).get('outage'), lambda r: 'NAVSEX' in r, _promo),
         # A renewal problem: the order and a screenshot, so Alexander can see what happened.
         ('renewal_problem', lambda b, r: bool(_RENEW.search(b)) and bool(_PROBLEM.search(b)),
          lambda r: bool(re.search(r'(?i)заказ|скрин|чек', r)),
@@ -143,7 +145,7 @@ def complete(answer, context):
         linked = link_the_bot(answer['reply'])
         if linked != answer['reply']:
             answer = dict(answer, reply=linked)
-    if not isinstance(answer, dict) or _handover(answer):
+    if not isinstance(answer, dict) or _handover(answer) or (answer.get('evidence') or {}).get('fixed_reply'):
         return answer
     burst = str((context or {}).get('burst') or '')
     from .hard_routes import latin_only
@@ -151,7 +153,7 @@ def complete(answer, context):
         # owner 21.11.2026: English stays English — the owner's Russian texts are not appended; the bot is named.
         reply = str(answer.get('reply') or '')
         if '₽' in reply and BOT not in reply:
-            answer = dict(answer, reply=reply.rstrip() + '\n\nYou can pay in our bot ' + BOT + ': Catalog → service → plan, by SBP or a Mir card.')
+            answer = dict(answer, reply=reply.rstrip() + '\n\nYou can pay in our bot ' + BOT + ': choose a subscription in the catalog, by SBP or a Mir card.')
         return answer
     reply = str(answer.get('reply') or '').strip()
     added, names = [], []
@@ -180,7 +182,7 @@ def complete(answer, context):
         buying = bool(re.search(r'(?i)купит|оплат|оформ|подключ|хочу|возьму|беру|сколько\s+стоит|цен', burst))
         added.append(pay_steps() if buying else PAY_LINE)
         names.append('bot_line')
-    if not added:
+    if not added and not names:
         return answer
     paragraphs = [p for p in re.split(r'\n\s*\n', reply) if p.strip()]
     question = paragraphs.pop() if paragraphs and paragraphs[-1].rstrip().endswith('?') else ''

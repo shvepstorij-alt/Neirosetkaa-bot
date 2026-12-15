@@ -50,7 +50,7 @@ class Store:
         columns={row['name'] for row in self.db.execute('PRAGMA table_info(chats)')}
         for name,kind in (('batch_due','REAL'),('batch_start','REAL'),('batch_first','INTEGER'),
                           ('manual_pause_until','REAL'),('owner_answered_mid','INTEGER'),
-                          ('introduced','INTEGER')):
+                          ('introduced','INTEGER'),('waiting_owner','INTEGER DEFAULT 0')):
             if name not in columns:
                 self.db.execute(f'ALTER TABLE chats ADD COLUMN {name} {kind} NOT NULL DEFAULT 0')
         with self.transaction():
@@ -62,6 +62,7 @@ class Store:
                 except (TypeError,ValueError):raise ValueError('Persisted batch delay is invalid') from None
                 if not 0<=self.batch_seconds<=3600:
                     raise ValueError('Persisted batch delay is invalid')
+            self.db.execute("INSERT OR IGNORE INTO settings VALUES ('activation_outage','0')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('batch_delay_revision','0')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('batch_saved_seconds',?)",
                             (str(self.batch_seconds or 180),))
@@ -176,6 +177,16 @@ class Store:
                 self.db.execute("UPDATE drafts SET state='stale' WHERE chat=? AND state='ready'", (cid,))
         return True
 
+    def set_outage(self, enabled):
+        """Invalidate old answers and let workers re-evaluate interrupted batches."""
+        with self.transaction():
+            if self.get('activation_outage') == str(int(enabled)):
+                return
+            self.put('activation_outage', int(enabled))
+            self.put('revision', int(self.get('revision')) + 1)
+            self.db.execute("UPDATE messages SET state='queued' WHERE state='working'")
+            self.db.execute("UPDATE drafts SET state='stale' WHERE state='ready'")
+
     def effective_mode(self,cid):
         """AUTO requires two independent persisted opt-ins; no cached mode."""
         c=self.chat(cid)
@@ -225,7 +236,7 @@ class Store:
             self.db.execute("UPDATE messages SET state='stale' WHERE chat=? AND state IN ('queued','working')", (cid,))
             self.db.execute("UPDATE drafts SET state='stale' WHERE chat=? AND state='ready'", (cid,))
             chat = self.chat(cid)
-            queued = role == 'client' and mid == chat['latest'] and self.effective_mode(cid)!='off'
+            queued = role == 'client' and not chat['waiting_owner'] and mid == chat['latest'] and self.effective_mode(cid)!='off'
             if queued and not join_burst:
                 start=time.time() if edited else min(float(at),time.time())
                 from .turn_stages import next_batch_due
@@ -258,6 +269,7 @@ class Store:
         answered=self.db.execute(
             "SELECT MAX(mid) FROM messages WHERE chat=? AND role='client' AND mid<?",
             (cid, owner_mid)).fetchone()[0] or 0
+        self.db.execute('UPDATE chats SET waiting_owner=0 WHERE id=? AND waiting_owner<?',(cid, owner_mid))
         until=float(now)+MANUAL_PAUSE_SECONDS
         self.db.execute('''UPDATE chats SET revision=revision+1,
             manual_pause_until=max(COALESCE(manual_pause_until,0), ?),
@@ -290,8 +302,6 @@ class Store:
         now = time.time() if now is None else float(now)
         msk = datetime.timezone(datetime.timedelta(hours=3))
         day = datetime.datetime.fromtimestamp(now, msk).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-        # Owner 24.11.2026: a conversation that runs past midnight is not a new day — no intro in the middle of it.
-        day = min(day, now - 7 * 86400)  # owner 28.11.2026: a client we talked to this week is not greeted as new
         c=self.chat(cid)
         if c and float(c['introduced'] or 0) >= day:
             return True
@@ -375,7 +385,7 @@ class Store:
             exclusion=(' AND c.id NOT IN ('+','.join('?' for _ in excluded)+')') if excluded else ''
             row=self.db.execute('''SELECT m.*,c.uid,c.connection,c.revision FROM messages m
                 JOIN chats c ON c.id=m.chat JOIN connections b ON b.id=c.connection
-                WHERE m.state='queued' AND c.mode IN ('draft','auto') AND b.enabled=1 AND b.can_reply=1
+                WHERE m.state='queued' AND COALESCE(c.waiting_owner,0)=0 AND c.mode IN ('draft','auto') AND b.enabled=1 AND b.can_reply=1
                 AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.chat=c.id AND d.state='sending')
                 AND COALESCE(c.manual_pause_until,0)<=?
                 AND m.mid>COALESCE(c.owner_answered_mid,0)
@@ -593,7 +603,10 @@ class Store:
             if self.db.execute('SELECT 1 FROM auto_notices WHERE original=? OR draft=?',(did,did)).fetchone():return None
             d=self.db.execute('SELECT * FROM drafts WHERE id=?',(did,)).fetchone()
             if not d or d['state']!='ready' or not self.still_current(d):return None
-            if self.effective_mode(d['chat'])!='auto':return None
+            if self.effective_mode(d['chat'])!='auto' or self.chat(d['chat'])['waiting_owner']:return None
+            previous=self.db.execute("SELECT role,text FROM messages WHERE chat=? AND role IN ('owner','assistant') ORDER BY mid DESC LIMIT 1",(d['chat'],)).fetchone()
+            if previous and previous['role']=='assistant' and previous['text'].endswith(text):
+                return None
             cur=self.db.execute('''INSERT INTO drafts(chat,mid,revision,global_revision,text,summary,handoff,created)
                 VALUES (?,?,?,?,?,?,0,?)''',(d['chat'],d['mid'],d['revision'],d['global_revision'],text,
                 'Служебный ответ клиенту; исходный черновик и причина сохранены владельцу.',time.time()))
