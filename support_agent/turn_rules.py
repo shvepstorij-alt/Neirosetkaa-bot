@@ -37,7 +37,8 @@ def human_requested(text):
 
 def price_allowed(context):
     burst = context.get('burst', '')
-    return PRICE.search(burst) and not (TROUBLE.search(burst) or UNKNOWN.search(burst))
+    from .hard_routes import _PRICE_Q
+    return bool(PRICE.search(burst) or _PRICE_Q.search(burst)) and not (TROUBLE.search(burst) or UNKNOWN.search(burst))
 
 
 def apple(context):
@@ -164,8 +165,18 @@ def clean(answer, context):
         reply = re.sub(r'(?im)[^.!?\n]*(?:\bNAVSEX\b|\bCHATIK10\b|промокод\w*\s*[:—-]?\s*(?-i:[A-Z0-9]{4,}))[^.!?\n]*[.!?]?', '', reply)
     elif re.search(r'(?i)чатик10|CHATIK10|промокод\w*\s*[:—-]?\s*(?!NAVSEX)(?-i:[A-Z0-9]{4,})', reply):
         reply = NAVSEX
-    if not price_allowed(context) and len(re.findall(r'\d\s*(?:₽|руб)', reply)) >= 2 and not ev.get('fixed_reply'):
-        reply = '\n'.join(line for line in reply.splitlines() if not re.search(r'(?i)\d\s*(?:₽|руб)|есть такие варианты|какой тариф выбираете', line))
+    # A gift card's face value and its price are a single offer.
+    prices = re.findall(r'(?i)\d[\d \u00a0]*\s*(?:₽|руб\w*)', reply)
+    one_card = len(prices) == 2 and re.search(r'(?i)\d\s*(?:₽|руб\w*)\s*(?:, это|за|—|-)\s*\d',reply)
+    if not price_allowed(context) and len(prices) >= 2 and not one_card and not ev.get('fixed_reply'):
+        # Preserve the denominations for the selected region, quote only one example.
+        cards = re.compile(r'(?im)^(\d+(?:[.,]\d+)?\s*(?:USD|EUR|RUB|TRY|KZT|GBP|INR|₽|\$)):\s*[\d ]+₽')
+        if cards.search(reply) and not TROUBLE.search(burst) and not UNKNOWN.search(burst):
+            first = cards.search(reply).start()
+            reply = cards.sub(lambda match: match[0] if match.start() == first else match[1], reply)
+        else:
+            reply = '\n'.join(line for line in reply.splitlines() if not re.search(
+                r'(?i)\d\s*(?:₽|руб)|есть такие варианты|какой тариф (?:выбираете|оформить)|цены из каталога', line))
     paid = bool(re.search(r'(?i)вижу оплат|уч[её]л оплат|оплат[ау] (?:вижу|подтвержд|прошла)|заказ[^.\n]{0,32}оплачен', reply))
     stop = bool(re.search(r'(?i)(?:повтор|заново|ещ[её] раз)[^.\n]{0,35}не (?:нужно|надо)|не (?:нужно|надо) повтор', reply))
     lines = []

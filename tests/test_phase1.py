@@ -194,6 +194,9 @@ class SupportPhaseOne(unittest.IsolatedAsyncioTestCase):
         for text in ('Оплатил, где заказ?', 'Хочу бонус с курса', 'Нужен ChatGPT', 'WOW сколько стоит?'):
             self.assertNotIn('₽',turn_rules.clean(answer,{'burst':text})['reply'])
         self.assertIn('₽',turn_rules.clean(answer,{'burst':'Какие цены у ChatGPT?'})['reply'])
+        cards = {'reply':'Есть номиналы:\n5 USD: 450 ₽\n10 USD: 900 ₽'}
+        self.assertEqual(turn_rules.clean(cards,{'burst':'Пополнить iCloud США'})['reply'].count('₽'),1)
+        self.assertEqual(turn_rules.clean(cards,{'burst':'Какие номиналы?'})['reply'].count('₽'),2)
 
     async def test_15_promo(self):
         answer = await self.ask('Можно скидку на оплату?')
