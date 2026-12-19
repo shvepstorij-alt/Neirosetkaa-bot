@@ -379,6 +379,9 @@ async def build_service_screen(key: str, uid: int = 0, username=None):
     if key in ("telegram", "tgstars", "steam"):
         product = {"telegram": "premium", "tgstars": "stars", "steam": "steam"}[key]
         if await gift_shop.enabled(product):
+            if product == "steam":
+                from handlers_giftapi import steam_menu
+                return await steam_menu()
             from handlers_giftapi import start_screen
             return start_screen(product, username)
     s = SHOP_CATALOG.get(key)

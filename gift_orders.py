@@ -101,11 +101,17 @@ async def client_card(row, head, status, footer=""):
         name = ""
     what = (f"⭐ {row['quantity']} Telegram Stars" if row["product"] == "stars"
             else f"💎 Telegram Premium · {row['quantity']} мес.")
+    amount = f"💳 Сумма: {row['price_rub']} ₽\n"
     if row["product"] == "steam":
-        what = title(row) + "\n" + gift_shop.STEAM_NOTE
+        details = json.loads(row["fields_json"])
+        line = gift_shop.steam_line(row["quantity"], row["price_rub"], details["amount"],
+                                    details.get("rate_note"), currency=details["currency"],
+                                    estimate=gift_shop.steam_estimate(details))
+        what = f"{line}\nЛогин Steam · {details['account']}\n{gift_shop.STEAM_NOTE}"
+        amount = ""
     text = (f"{head}\n\n{ref}\n{what}\n"
             + (f"👤 Получатель: @{name}\n" if name else "")
-            + f"💳 Сумма: {row['price_rub']} ₽\n📍 Статус: {status}"
+            + f"{amount}📍 Статус: {status}"
             + (f"\n\n{footer}" if footer else ""))
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 Мои покупки", callback_data="profile_history")]])

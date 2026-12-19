@@ -216,13 +216,107 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.multiple(gift_shop, enabled=AsyncMock(return_value=True),
                                          steam_rates=AsyncMock(return_value=gift_shop._rates(CBR))))
 
+    async def prices(self, **params):
+        request = AsyncMock(path="/api/tg/prices")
+        request.json.return_value = dict(product="steam", **params)
+        with patch.dict("sys.modules", common=common), patch.multiple(
+                common, _verify_tg_init_data=Mock(return_value=1),
+                _web_access_denied=AsyncMock(return_value=(False, ""))):
+            return json.loads((await gift_shop.tg_api(request)).text)
+
+    def test_line_formats_by_account_currency(self):
+        line = gift_shop.steam_line
+        self.assertEqual(line(300, 340, 3.6, "1 $ ≈ 464 ₸", currency="KZT", estimate="≈ 1 667 ₸"),
+                         "Пополнение ≈ 1 667 ₸ на Steam — к оплате 340 ₽ (≈ 3,60 $ · 1 $ ≈ 464 ₸)")
+        self.assertEqual(line(300, 340, 3.6, "", currency="USD", estimate="≈ 3,60 $"),
+                         "Пополнение ≈ 3,60 $ на Steam — к оплате 340 ₽")
+        # Старые заказы со словом «ЦБ» клиенту источник курса не показывают.
+        self.assertEqual(line(1000, 1100, 12.0, "курс ЦБ 83,45 ₽/$", currency="RUB", estimate="≈ 1 001 ₽"),
+                         "Пополнение ≈ 1 000 ₽ на Steam — к оплате 1 100 ₽ (≈ 12,00 $)")
+        self.assertEqual(line(300, 340, 3.6, "x", currency="KZT", estimate="≈ 1 667 ₸", short=True),
+                         "Пополнение ≈ 1 667 ₸ — к оплате 340 ₽")
+        rates = {"USD": Decimal("100"), "KZT": Decimal("0.2"), "UAH": Decimal("2.5")}
+        self.assertEqual([gift_shop._steam_rate_note(rates, c) for c in ("RUB", "KZT", "UAH", "USD")],
+                         ["1 $ ≈ 100 ₽", "1 $ ≈ 500 ₸", "1 $ ≈ 40,00 ₴", ""])
+
+    async def test_presets_zero_supplier_markup_without_login(self):
+        self.enable()
+        self.cfg.update(steamAdj="0")
+        self.api.pricelist.return_value[0].update(markup_percent=0, markup_fixed=0)
+        result = await self.prices()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["rate_note"], "1 $ ≈ 100 ₽")
+        self.assertEqual(result["presets"], [
+            dict(rub=300, usd=3, pay=310), dict(rub=500, usd=5, pay=510),
+            dict(rub=1000, usd=10, pay=1050), dict(rub=2000, usd=20, pay=2050)])
+        self.cfg.update(steamMin="400", steamMax="900", steam="0")
+        self.assertEqual((await self.prices(currency="KZT"))["presets"],
+                         [dict(rub=500, usd=5, pay=450, estimate="≈ 2 500 ₸")])
+        self.api.quote.assert_not_awaited()
+
+    async def test_custom_preview_and_exact_price(self):
+        self.enable()
+        self.api.pricelist.return_value[0].update(markup_percent="10", markup_fixed="0.5")
+        preview = await self.prices(quantity=550, currency="UAH")
+        self.assertEqual((preview["pay"], preview["usd"], preview["estimate"]), (610, 5, "≈ 220 ₴"))
+        self.assertEqual(preview["prices"], {"550": 610})
+        self.api.quote.assert_not_awaited()
+        exact = await self.prices(quantity=550, username="Player_7", currency="UAH")
+        self.assertEqual((exact["prices"], exact["amount"]), ({"550": 590}, 5))
+        self.api.quote.assert_awaited_once()
+
+    async def test_preview_unavailable_keeps_unpriced_presets(self):
+        self.enable()
+        for source in (self.api.products, gift_shop.steam_rates):
+            with self.subTest(source=source), self.assertLogs(level="WARNING"):
+                source.side_effect = ValueError("unavailable")
+                result = await self.prices()
+                self.assertTrue(result["ok"])
+                self.assertEqual(result["presets"], [dict(rub=n) for n in giftapi.PRESETS["steam"]])
+                self.assertEqual(await self.prices(quantity=550), dict(ok=True, rub=550))
+                source.side_effect = None
+        self.api.quote.assert_not_awaited()
+
+    async def test_steam_line_and_chat_before_login(self):
+        self.enable()
+        self.cfg.update(steamAdj="0", steam="4")
+        gift_shop.steam_rates.return_value["USD"] = Decimal("83.45")
+        self.api.pricelist.return_value[0].update(markup_percent=0, markup_fixed=0)
+        line = "Пополнение ≈ 300 ₽ на Steam — к оплате 340 ₽ (≈ 3,60 $ · 1 $ ≈ 83,45 ₽)"
+        button = "Пополнение ≈ 300 ₽ — к оплате 340 ₽"
+        with patch.dict("sys.modules", handlers_giftapi=chat):
+            text, markup = await handlers_shop.build_service_screen("steam")
+        self.assertIn(line, text)
+        self.assertEqual(markup.inline_keyboard[0][0].text, button)
+        state, message = AsyncMock(), AsyncMock()
+        state.key = "preview"
+        state.set_data.side_effect = lambda value: setattr(state.get_data, "return_value", value)
+        state.set_state.side_effect = lambda value: setattr(state.get_state, "return_value", value.state if value else None)
+        cb = AsyncMock(message=message, data="gft:preview:steam:custom")
+        cb.from_user.id = message.from_user.id = 1
+        with patch.multiple(chat, is_blocked=AsyncMock(return_value=False), get_coins=AsyncMock(return_value=0)):
+            await chat.gift_callback(cb, state)
+            message.text = "300"
+            await chat.gift_input(message, state)
+            self.assertIn(line, message.answer.call_args.args[0])
+            message.text = "Player_7"
+            await chat.gift_input(message, state)
+            self.api.quote.assert_not_awaited()
+            self.api.quote.return_value.update(amount=3.6, total_amount=4)
+            cb.data = f"gft:currency:steam:{(await state.get_data())['token']}:RUB"
+            await chat.gift_callback(cb, state)
+            self.assertIn("Цена обновилась.", message.answer.call_args.args[0])
+            self.assertIn(line.replace("340", "380"), message.answer.call_args.args[0])
+            self.api.quote.assert_awaited_once()
+
     async def test_currency_adjustment_step_and_quote_only(self):
         self.enable()
+        notes = {"RUB": "1 $ ≈ 110 ₽", "KZT": "1 $ ≈ 550 ₸", "UAH": "1 $ ≈ 44,00 ₴", "USD": ""}
         for code, expected in (("RUB", 550), ("KZT", 2750), ("UAH", 220), ("USD", 5)):
             price, sku, data, usd = (await gift_shop.offers("steam", "ab", 550, currency=code))[550]
             self.assertEqual((price, sku, usd), (590, "s", Decimal("5.8")))
             self.assertEqual(data, dict(account="ab", amount=5, currency=code, approx=expected,
-                                        denomination_currency="USD"))
+                                        denomination_currency="USD", rate_note=notes[code]))
             self.api.quote.assert_awaited_with("s", {"account": "ab", "amount": 5})
         self.cfg.update(steam="0", steamAdj="-10")
         self.api.quote.return_value.update(amount=5.55)
@@ -277,7 +371,8 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
         state.get_data.return_value = data
         with patch.object(chat, "get_coins", AsyncMock(return_value=0)):
             await chat.confirm(message, 1, state, data, 501)
-        self.assertIn("≈ 550 ₽", message.answer.call_args.args[0])
+        self.assertIn("Пополнение ≈ 501 ₽ на Steam — к оплате 590 ₽ (≈ 5,00 $ · 1 $ ≈ 110 ₽)",
+                      message.answer.call_args.args[0])
         details = (await gift_shop.offers("steam", "ab", 501))[501][2]
         self.assertEqual((details["amount"], details["approx"]), (5, 550))
         self.assertIn("≈ 550 ₽", gift_orders.label("gft:steam:501", json.dumps(details)))
@@ -373,7 +468,7 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[3:5], ("steam", "s"))
         self.assertEqual(args[6:9], (550, Decimal("5.8"), 590))
         self.assertEqual(json.loads(args[5]), dict(account="ab", amount=5, currency="KZT", approx=2750,
-                                                  denomination_currency="USD"))
+                                                  denomination_currency="USD", rate_note="1 $ ≈ 550 ₸"))
         self.assertIn(body["expEstimate"], gift_orders.label("gft:steam:550", args[5]))
         pool.fetchrow.return_value = dict(fk_order_id=oid, amount_rub=590, price_rub=590,
                                          status="pending", checkout_url="url")
@@ -471,8 +566,12 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
             await gift_orders.paid_card(row)
             await gift_orders.complete(row)
             await gift_orders.admin_card(row)
+        for call in notice.await_args_list[:2]:
+            self.assertIn("Пополнение ≈ 4 750 ₸ на Steam — к оплате 590 ₽ (≈ 5,00 $)", call.args[1])
+            self.assertIn("Логин Steam · Player_7", call.args[1])
+            self.assertNotIn("💳 Сумма", call.args[1])
+        self.assertIn(title, notice.call_args.args[1])
         for call in notice.await_args_list:
-            self.assertIn(title, call.args[1])
             self.assertIn("590 ₽", call.args[1])
             self.assertIn("reply_markup", call.kwargs)
         self.assertIn("Пополняем", notice.await_args_list[0].args[1])

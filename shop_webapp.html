@@ -276,6 +276,9 @@
 .gift-head .card-ic:has(.steam-logo),.product[data-key=steam] .ic{background:#142a43!important}
 .steam-logo{width:85%;height:85%;object-fit:contain}
 .steam-form #gift-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+.steam-form #gift-options:has(small){grid-template-columns:1fr}
+.steam-form #gift-options button:has(small){font-size:17px;font-weight:700;line-height:1.3}
+.steam-form #gift-options small{font-size:clamp(11px,3.3vw,13px)}
 .steam-form select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:10px;max-width:52%}
 .steam-form #gift-total{line-height:1.5;white-space:pre-line}
 #gift-self{flex:none;white-space:nowrap}
@@ -2088,6 +2091,20 @@ function giftIcon(product,detail=false){
     (gold?'<path d="'+path+'" transform="translate(14 14) scale(.56)" style="fill:#ffaf13" stroke="#ffe373" stroke-width="4"/>':'')+'</svg>'+
     '<img class="tg-official tg-'+product+'" referrerpolicy="no-referrer" alt="" hidden onload="this.hidden=false" onerror="this.remove()" src="https://telegram.org/file/'+file+'">';
 }
+/* Steam: «Пополнение ≈ 1 667 ₸ на Steam — к оплате 340 ₽ (≈ 3,60 $ · 1 $ ≈ 464 ₸)».
+   Сумма пополнения — в валюте аккаунта (estimate с сервера), к оплате — всегда в ₽. */
+function steamUsd(usd){return '≈ '+Number(usd).toFixed(2).replace('.',',')+' $';}
+function steamTopUp(rub,currency,usd,estimate){
+  if(currency==='USD')return 'Пополнение '+steamUsd(usd);
+  return 'Пополнение '+(currency!=='RUB'&&estimate?estimate:'≈ '+rub.toLocaleString('ru-RU')+' ₽');
+}
+function steamPayment(pay,currency,usd,rateNote){
+  const info=(currency==='USD'?[]:[steamUsd(usd),rateNote&&rateNote.indexOf('ЦБ')<0?rateNote:'']).filter(Boolean);
+  return 'к оплате '+pay.toLocaleString('ru-RU')+' ₽'+(info.length?' ('+info.join(' · ')+')':'');
+}
+function steamLine(rub,pay,currency,usd,estimate,rateNote){
+  return steamTopUp(rub,currency,usd,estimate)+' на Steam — '+steamPayment(pay,currency,usd,rateNote);
+}
 async function openSteam(){
   const product='steam', item=CATALOG.steam;
   if(item?.gift!==product)return;
@@ -2096,26 +2113,27 @@ async function openSteam(){
     <div class="card-ic">${giftIcon(product)}</div><div class="card-name">Пополнить Steam</div></div>
     <div class="card-desc">Кошелёк Steam · СНГ · 1–5 минут после оплаты</div>
     <ol class="gift-steps">
-      <li>В Steam открой «Профиль» → «Об аккаунте» и скопируй логин для входа.</li>
       <li>Выбери валюту кошелька и сумму пополнения в рублях.</li>
+      <li>В Steam открой «Профиль» → «Об аккаунте» и скопируй логин для входа.</li>
       <li>Проверь логин и оплати через СБП, картой или монетками.</li>
     </ol><div class="gift-note">Ник и почта не подходят. Пароль не нужен.</div></div>
     <div class="block gift-form steam-form">
-      <label for="gift-name">Логин Steam</label>
-      <div class="gift-line"><input id="gift-name" placeholder="Например, player_77" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="64"></div>
       <div class="gift-line"><label for="gift-currency">Валюта кошелька</label>
         <select id="gift-currency"><option value="RUB">₽ Рубль</option><option value="KZT">₸ Тенге</option>
         <option value="UAH">₴ Гривна</option><option value="USD">$ Доллар</option></select></div>
       <h3>Сумма пополнения</h3><div id="gift-options">Загружаем…</div>
       <div class="gift-line"><label for="gift-count">Своя сумма, ₽<small id="gift-limits"></small></label>
         <input id="gift-count" type="number" inputmode="numeric" step="1"></div>
+      <label for="gift-name">Логин Steam</label>
+      <div class="gift-line"><input id="gift-name" placeholder="Например, player_77" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="64"></div>
       <div id="gift-total" aria-live="polite"></div>
       <div class="gift-note">Точную сумму зачислит Steam по своему курсу. Статус появится в «Моих покупках» и в чате бота.</div>
       <div id="gift-pay"></div></div>`;
   _showCard(item.name);
   const form=body.querySelector('.gift-form'), el=id=>form.querySelector('#gift-'+id);
   const name=el('name'), count=el('count'), currency=el('currency'), total=el('total'), pay=el('pay');
-  const [data]=await Promise.all([_api('/api/tg/prices',{product}),new Promise(resolve=>_loadCoins(resolve))]);
+  const coinsReady=new Promise(resolve=>_loadCoins(resolve));
+  const data=await _api('/api/tg/prices',{product});
   if(!form.isConnected)return;
   el('options').replaceChildren();
   if(!data.ok){
@@ -2124,52 +2142,88 @@ async function openSteam(){
     pay.firstChild.onclick=openSteam;
     return;
   }
-  function setLimits({min,max,presets}){
+  let presets,rateNote;
+  function setLimits(result){
+    const {min,max}=result;
+    rateNote=result.rate_note;
+    presets=result.presets.map(p=>typeof p==='number'?{rub:p}:p);
     count.min=min;count.max=max;
     el('limits').textContent=min.toLocaleString('ru-RU')+' – '+max.toLocaleString('ru-RU')+' ₽';
     el('options').replaceChildren();
-    for(const n of presets){
+    for(const item of presets){
+      const n=item.rub;
       const b=document.createElement('button');
-      b.textContent=n.toLocaleString('ru-RU')+' ₽';b.dataset.n=n;
+      b.dataset.n=n;
+      if(item.pay!=null){
+        b.textContent=steamTopUp(n,currency.value,item.usd,item.estimate);
+        const small=document.createElement('small');
+        small.textContent=steamPayment(item.pay,currency.value,item.usd,'');
+        b.append(small);
+      }else b.textContent=n.toLocaleString('ru-RU')+' ₽';
       b.onclick=()=>{count.value=n;refresh();};
       el('options').append(b);
     }
   }
-  function resetAmount(result){
+  async function resetAmount(result){
+    preview=null;
     setLimits(result);
     pay.replaceChildren();
     total.textContent=result.msg;
     count.value='';
     count.focus();
+    const seq=++revision;
+    const menu=await _api('/api/tg/prices',{product,currency:currency.value});
+    if(menu.ok&&seq===revision&&form.isConnected)setLimits(menu);
   }
   setLimits(data);
-  let revision=0,timer;
-  function refresh(){
+  let revision=0,timer,menuCurrency='RUB',preview;
+  async function refresh(){
     const seq=++revision;
     clearTimeout(timer);
     pay.replaceChildren();
+    if(menuCurrency!==currency.value){
+      total.textContent='Пересчитываем…';
+      const menu=await _api('/api/tg/prices',{product,currency:currency.value});
+      if(seq!==revision||!form.isConnected)return;
+      if(!menu.ok){currency.value=menuCurrency;total.textContent=menu.msg||'Цена временно недоступна.';return;}
+      menuCurrency=currency.value;
+      setLimits(menu);
+    }
     const username=name.value.trim(), quantity=Number(count.value);
     for(const b of el('options').children)b.setAttribute('aria-pressed',String(+b.dataset.n===quantity));
-    if(!/^[A-Za-z0-9_]{2,64}$/.test(username)){
-      total.textContent=username?'В логине допустимы 2–64 латинские буквы, цифры и знак _.':'Введи логин, чтобы узнать стоимость.';
-      return;
-    }
     if(!Number.isInteger(quantity)||quantity<count.min||quantity>count.max){
       total.textContent='Введи целую сумму от '+count.min+' до '+count.max+' ₽.';return;
     }
-    total.textContent='Проверяем стоимость…';
+    const valid=/^[A-Za-z0-9_]{2,64}$/.test(username);
+    const hint=username?'В логине допустимы 2–64 латинские буквы, цифры и знак _.':'Введи логин, чтобы узнать стоимость.';
+    if(preview?.rub!==quantity||preview.currency!==currency.value)preview=null;
+    function showPreview(item,note){
+      if(item.pay==null){total.textContent=valid?'Проверяем стоимость…':hint;return;}
+      preview={...item,currency:currency.value};
+      total.textContent=steamLine(quantity,item.pay,currency.value,item.usd,item.estimate,note)+(!valid&&username?'\n'+hint:'');
+    }
+    const preset=presets.find(p=>p.rub===quantity);
+    if(preset)showPreview(preset,rateNote);
+    else if(preview)showPreview(preview,preview.rate_note);
+    else total.textContent='Проверяем стоимость…';
+    if(!valid&&(preset||preview))return;
     timer=setTimeout(async()=>{
       if(!form.isConnected)return;
-      const args={product,username,quantity,currency:currency.value};
+      const args={product,quantity,currency:currency.value};
+      if(valid)args.username=username;
       const d=await _api('/api/tg/prices',args);
       if(seq!==revision||!form.isConnected)return;
       if(d.error==='invalid_amount')return resetAmount(d);
       if(!d.ok){total.textContent=d.msg||'Цена временно недоступна. Попробуй позже.';return;}
-      showGiftPrice(form,refresh,{...args,amount:d.amount},d.prices[quantity],'',d.estimate,resetAmount);
+      if(!valid)return showPreview(d,d.rate_note);
+      await coinsReady;
+      if(seq!==revision||!form.isConnected)return;
+      const notice=preview&&preview.pay!==d.prices[quantity]?'Цена обновилась.\n':'';
+      showGiftPrice(form,refresh,{...args,amount:d.amount},d.prices[quantity],notice,d.estimate,resetAmount,d.rate_note);
     },350);
   }
   name.oninput=count.oninput=currency.onchange=refresh;
-  if(!count.value)count.value=data.presets[0]??data.min;
+  if(!count.value)count.value=presets[0]?.rub??data.min;
   refresh();
 }
 
@@ -2247,12 +2301,12 @@ async function openTelegramGift(product){
   select(n);
 }
 
-function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount){
+function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount,rateNote){
     const total=form.querySelector('#gift-total'), pay=form.querySelector('#gift-pay');
     const amount=price.toLocaleString('ru-RU')+' ₽';
     const units=args.product==='stars'?' ⭐':' мес.';
     total.textContent=notice+(args.product==='steam'
-      ? args.username+' · На Steam придёт '+estimate+'\nК оплате '+amount
+      ? steamLine(args.quantity,price,args.currency,args.amount,estimate,rateNote)+'\nЛогин Steam · '+args.username
       : '@'+args.username+' · '+args.quantity+units+' · '+amount);
     pay.innerHTML='<button class="plan-buy">Перейти к оплате</button>';
     pay.firstChild.onclick=()=>{
@@ -2275,7 +2329,7 @@ function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount
             if(r.error==='invalid_amount')return resetAmount(r);
             if(r.error==='price_changed')window._coins=r.balance;
             if(args.product==='steam')args.amount=r.amount;
-            showGiftPrice(form,refresh,args,r.price,(r.msg||'Цена обновилась.')+' ',r.estimate,resetAmount);
+            showGiftPrice(form,refresh,args,r.price,(r.msg||'Цена обновилась.')+' ',r.estimate,resetAmount,r.rate_note);
             return;
           }
           if(!r.ok||(!r.paidByCoins&&!r.paid&&!r.url)){

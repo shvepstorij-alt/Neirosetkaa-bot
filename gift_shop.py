@@ -264,9 +264,42 @@ def steam_amount(rub, currency, rates, adjustment, low, high, step):
     return float(usd), approx
 
 
+def _num(value, digits=0):
+    text = f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
+    return text
+
+
 def steam_estimate(details):
-    number = f"{details['approx']:,}".replace(",", " ").removesuffix(".0").replace(".", ",")
-    return f"≈ {number} {CURRENCIES[details['currency']]}"
+    """«≈ 1 667 ₸» — примерная сумма на кошельке Steam в валюте аккаунта."""
+    if details["currency"] == "USD":
+        return f"≈ {_num(details['approx'], 2)} $"
+    return f"≈ {_num(round(details['approx']))} {CURRENCIES[details['currency']]}"
+
+
+def _steam_rate_note(rates, currency="RUB", adjustment=0):
+    """«1 $ ≈ 464 ₸» в валюте аккаунта. Источник курса клиенту не называем."""
+    if currency == "USD":
+        return ""
+    factor = 1 + Decimal(str(adjustment or 0)) / 100
+    per_usd = rates["USD"] * factor / (1 if currency == "RUB" else rates[currency])
+    return f"1 $ ≈ {_num(per_usd, 2 if per_usd < 100 else 0)} {CURRENCIES[currency]}"
+
+
+def steam_line(rub, pay, usd, rate_note="", *, currency="RUB", estimate=None, short=False):
+    """«Пополнение ≈ 1 667 ₸ на Steam — к оплате 340 ₽ (≈ 3,60 $ · 1 $ ≈ 464 ₸)»."""
+    usd_text = f"≈ {_num(usd, 2)} $"
+    if currency == "USD":
+        top, info = usd_text, []
+    else:
+        # Для ₽-аккаунта показываем выбранную сумму: «≈ 1 000 ₽», а не «≈ 1 001 ₽» из-за центов.
+        top = f"≈ {_num(rub)} ₽" if currency == "RUB" or not estimate else estimate
+        # Старые заказы хранили «курс ЦБ …» — клиенту источник курса не показываем.
+        note = rate_note if rate_note and "ЦБ" not in rate_note else ""
+        info = [usd_text, note]
+    if short:  # подпись кнопки: Telegram обрезает длинный текст
+        return f"Пополнение {top} — к оплате {_num(pay)} ₽"
+    extra = " · ".join(filter(None, info))
+    return f"Пополнение {top} на Steam — к оплате {_num(pay)} ₽" + (f" ({extra})" if extra else "")
 
 
 def steam_fields(details):
@@ -277,12 +310,46 @@ def steam_limits(cfg):
     return int(cfg["steamMin"]), int(cfg["steamMax"])
 
 
-def _steam_options(cfg, error=None):
+async def _steam_options(cfg, error=None, *, count=None, currency="RUB"):
     low, high = steam_limits(cfg)
-    result = {"ok": error is None, "min": low, "max": high,
-              "presets": [n for n in PRESETS["steam"] if low <= n <= high]}
+    presets = [n for n in PRESETS["steam"] if low <= n <= high]
     if error is not None:
-        result.update(error="invalid_amount", msg=str(error))
+        return dict(ok=False, min=low, max=high, presets=presets, error="invalid_amount", msg=str(error))
+    if not isinstance(currency, str) or currency not in CURRENCIES:
+        raise ValueError("Выбери валюту кошелька Steam.")
+    if count is not None:
+        result = dict(ok=True, rub=quantity("steam", count, low, high))
+        items = [result]
+    else:
+        items = [{"rub": n} for n in presets]
+        result = dict(ok=True, min=low, max=high, presets=items)
+    try:
+        products, prices = await asyncio.gather(client.products(), client.pricelist())
+        index = {p["sku_id"]: p for p in prices}
+        sku, _, _, minimum, maximum, step, _ = steam_sku(products, index)
+        price = index[sku]
+        factor = 1 + Decimal(str(price.get("markup_percent") or 0)) / 100
+        fixed = Decimal(str(price.get("markup_fixed") or 0))
+        rate = float(validate("rate", cfg["rate"]))
+        markup = float(validate("markup", cfg["steam"] or cfg["markup"]))
+        rates = await steam_rates()
+        result["rate_note"] = _steam_rate_note(rates, currency, cfg["steamAdj"])
+        for item in items:
+            try:
+                usd, approx = steam_amount(item["rub"], currency, rates, cfg["steamAdj"], minimum, maximum, step)
+            except InvalidSteamAmount:
+                if count is not None:
+                    raise
+                continue
+            cost = Decimal(str(usd)) * factor + fixed
+            item.update(usd=usd, pay=calc_price_rub(float(cost), rate, markup))
+            if currency != "RUB":  # для ₽ показываем выбранную сумму
+                item["estimate"] = steam_estimate(dict(approx=approx, currency=currency))
+    except InvalidSteamAmount:
+        raise
+    except Exception as exc:
+        # A preview is optional. The exact quote still validates the order.
+        logging.warning("Steam preview unavailable: %s", type(exc).__name__)
     return result
 
 
@@ -302,8 +369,10 @@ async def offers(product, recipient="", count=None, *, exact=False, currency="RU
     index = {p["sku_id"]: p for p in prices}
     if product == "steam":
         sku, code, has_qty, low, high, step, catalog_currency = steam_sku(products, index)
-        amount, approx = steam_amount(count, currency, await steam_rates(), cfg["steamAdj"], low, high, step)
-        details = dict(account=recipient, amount=amount, currency=currency, approx=approx)
+        rates = await steam_rates()
+        amount, approx = steam_amount(count, currency, rates, cfg["steamAdj"], low, high, step)
+        details = dict(account=recipient, amount=amount, currency=currency, approx=approx,
+                       rate_note=_steam_rate_note(rates, currency, cfg["steamAdj"]))
         if catalog_currency:
             details["denomination_currency"] = catalog_currency
         # Preserve the supplier's exact field codes across payment and recovery.
@@ -415,14 +484,15 @@ async def checkout(uid, body):
         items = await offers(product, recipient, n, exact=True, **options)
         n, (price, sku, fields, usd) = next(iter(items.items()))
     except (InvalidSteamAmount, _SteamDenominationChanged) as e:
-        return _steam_options(cfg, e)
-    estimate = {"estimate": steam_estimate(fields), "amount": fields["amount"]} if steam else {}
+        return await _steam_options(cfg, e)
+    estimate = {"estimate": steam_estimate(fields), "amount": fields["amount"],
+                "rate_note": fields["rate_note"]} if steam else {}
     if body.get("expPrice") != price or (steam and body.get("expEstimate") != estimate["estimate"]):
         return {"ok": False, "error": "stale", "price": price, **estimate,
-                "msg": ("Расчёт Steam обновился. Проверь суммы и подтверди ещё раз." if steam else
+                "msg": ("Цена обновилась. Проверь суммы и подтверди ещё раз." if steam else
                         f"Цена обновилась до {price} ₽. Проверь сумму и подтверди ещё раз.")}
     if steam and body.get("amount") != fields["amount"]:
-        return _steam_options(cfg, "Курс обновился. Выбери сумму заново.")
+        return await _steam_options(cfg, "Курс обновился. Выбери сумму заново.")
     use_coins = body.get("useCoins") is True or method == "coins"
     coins = body.get("expCoins", 0)
     oid = "gft_" + secrets.token_hex(12)
@@ -483,18 +553,22 @@ async def tg_api(request):
         product = str(body.get("product"))
         if product == "steam":
             cfg = await settings()
-            if "quantity" not in body:
-                if not await enabled(product, cfg):
-                    raise ValueError("Услуга выключена. Открой магазин заново.")
-                return web.json_response(_steam_options(cfg))
             try:
+                if "quantity" not in body or not body.get("username"):
+                    if not await enabled(product, cfg):
+                        raise ValueError("Услуга выключена. Открой магазин заново.")
+                    result = await _steam_options(cfg, count=body.get("quantity"), currency=body.get("currency", "RUB"))
+                    if "pay" in result:
+                        result.update(prices={str(result["rub"]): result["pay"]}, amount=result["usd"])
+                    return web.json_response(result)
                 items = await offers(product, body.get("username"), body["quantity"],
                                      currency=body.get("currency"), cfg=cfg)
                 n, offer = next(iter(items.items()))
             except (InvalidSteamAmount, _SteamDenominationChanged) as e:
-                return web.json_response(_steam_options(cfg, e))
+                return web.json_response(await _steam_options(cfg, e))
             return web.json_response({"ok": True, "prices": {str(n): offer[0]},
-                                      "estimate": steam_estimate(offer[2]), "amount": offer[2]["amount"]})
+                                      "estimate": steam_estimate(offer[2]), "amount": offer[2]["amount"],
+                                      "rate_note": offer[2]["rate_note"]})
         n = quantity(product, body["quantity"]) if "quantity" in body else None
         recipient = username(body["username"]) if body.get("username") else ""
         items = await offers(product, recipient, n, exact=bool(recipient and n))
