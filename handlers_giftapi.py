@@ -291,6 +291,7 @@ async def owner_menu(message):
                       f"adm_gft:switch:{key}:{int(not on)}")])
     rows.extend([[("Проблемные заказы", "adm_gft:problems")],
                  [("Каталог GiftAPI", "adm_gft:catalog"), ("Проверка связи", "adm_gft:check")],
+                 [("🔍 Steam: диагностика", "adm_gft:steam")],
                  [("← Админка", "adm_back")]])
     await message.answer(f"⭐ GiftAPI\n{info}\n{await gift_shop.cbr_info()}\n\nНажми на параметр, чтобы изменить его.", reply_markup=kb(*rows))
 
@@ -331,11 +332,12 @@ async def gift_admin(cb, state):
                 hint += " Пришли «-», чтобы использовать общую."
             return await cb.message.answer(FIELDS[key]+". Введи значение."+hint,
                                            reply_markup=kb([("Отмена", "adm_gft:menu")]))
-        if action in ("catalog", "check"):
+        if action in ("catalog", "check", "steam"):
             info = await gift_shop.diagnostics(action)
             page = int(args[0]) if args else 0
-            pages = [info[i:i+3600] for i in range(0, len(info), 3600)]
-            nav = [(label, f"adm_gft:catalog:{i}") for label, i in (("←", page-1), ("→", page+1))
+            pages = [info[i:i+3600] for i in range(0, len(info), 3600)] or ["Пусто."]
+            page = min(max(page, 0), len(pages) - 1)
+            nav = [(label, f"adm_gft:{action}:{i}") for label, i in (("←", page-1), ("→", page+1))
                    if 0 <= i < len(pages)]
             return await cb.message.answer(pages[page], parse_mode=None, reply_markup=kb(
                 nav + [("GiftAPI", "adm_gft:menu")]))

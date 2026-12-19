@@ -99,7 +99,50 @@ async def save_settings(body):
         logging.warning("GiftAPI menu sync: %s", type(e).__name__)
 
 
+_DIAG_KEYS = ("id", "name", "type", "denomination_type", "denomination_currency", "currency",
+              "custom_denomination", "attributes", "stock", "price", "min", "max", "step",
+              "code", "required", "options", "region")
+
+
+def _diag_trim(obj, depth=0):
+    """Только описательные поля каталога: без цен партнёра в деталях и без лишнего шума."""
+    if depth > 4:
+        return "…"
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k in _DIAG_KEYS or k in ("category", "fields", "skus"):
+                out[k] = _diag_trim(v, depth + 1)
+        return out
+    if isinstance(obj, list):
+        return [_diag_trim(v, depth + 1) for v in obj[:12]]
+    return obj
+
+
+async def steam_diagnostics():
+    """Сырой вид позиций Steam Top Up из каталога + причина, почему автоподбор их не взял."""
+    from giftapi import steam_sku
+    products, prices = await asyncio.gather(client.products(), client.pricelist())
+    index = {p.get("sku_id"): p for p in prices}
+    found = [p for p in products if re.search(r"steam", p.get("name", ""), re.I)
+             and re.search(r"top[\s-]*up|wallet|пополн", p.get("name", ""), re.I)
+             and not re.search(r"\bcode|card|voucher|gift\b", p.get("name", ""), re.I)]
+    try:
+        verdict = "Автоподбор: OK · " + json.dumps(steam_sku(products, index)[0], ensure_ascii=False)
+    except Exception as e:
+        verdict = f"Автоподбор: позиция НЕ подобрана ({type(e).__name__})"
+    parts = [verdict, f"Найдено похожих позиций: {len(found)}"]
+    for p in found[:4]:
+        skus = p.get("skus") or []
+        parts.append(json.dumps({"product": _diag_trim(p),
+                                 "pricelist": [_diag_trim(index.get(s.get("id"), {})) for s in skus[:6]]},
+                                ensure_ascii=False, indent=1))
+    return "\n\n".join(parts)
+
+
 async def diagnostics(action):
+    if action == "steam":
+        return await steam_diagnostics()
     if action == "catalog":
         groups = {}
         for item in await client.products():
