@@ -259,6 +259,29 @@
 .sms-badge.best{background:rgba(90,200,250,.18);color:#5ac8fa}
 .sms-badge.low{background:rgba(48,209,88,.18);color:#30d158}
 .sms-buy{background:var(--green);color:#fff;font-weight:700;border-radius:10px;padding:9px 12px;cursor:pointer;white-space:nowrap}
+
+.gift-head .card-ic,.product[data-key=tgstars] .ic,.product[data-key=telegram] .ic:has(.tg-official){position:relative;overflow:hidden;background:linear-gradient(145deg,#363757,#19152f)!important}
+.gift-head .card-ic svg,.product[data-key=tgstars] .ic svg,.product[data-key=telegram] .ic svg:has(#tg-purple){height:78%;width:78%}
+.gift-head .card-ic img.tg-official,.product .ic img.tg-official{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#211c38}
+.gift-head .card-ic img.tg-stars,.product .ic img.tg-stars{object-fit:cover}
+.gift-form label{font-size:16px;font-weight:650}
+.gift-form small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:4px}
+.gift-line{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:10px 0}
+.gift-form input,.gift-form button{font:inherit;color:var(--ink);min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:12px}
+.gift-form input{width:100%;font-size:16px;accent-color:var(--cta)}
+.gift-form input:focus-visible{outline:2px solid var(--cta)}
+#gift-self{flex:none;white-space:nowrap}
+#gift-count{width:42%;text-align:center}
+#gift-slider{padding:0;height:30px;margin:0}
+#gift-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+#gift-options button{padding:12px 2px;font-size:15px}
+#gift-options [aria-pressed=true],#gift-pay .plan-buy{background:var(--cta);color:var(--on);box-shadow:var(--pop);border-color:transparent}
+#gift-options [aria-pressed=true] small{color:inherit}
+#gift-total{text-align:center;overflow-wrap:anywhere;font-weight:600;border-top:1px solid var(--line);padding:16px 0 8px;margin-top:8px}
+#gift-pay{margin-top:8px;text-align:center}
+#gift-pay .plan-buy{width:100%;font-weight:650}
+#gift-pay .pm{border:0}
+#gift-pay [data-method=mixed]{flex-basis:100%;background:var(--soft);color:var(--ink)}
 </style>
 <style>
 /* ﻿Copyright 2016 The Inter Project Authors
@@ -817,7 +840,7 @@ function _api(path, body){
   body = body||{}; try{ body.initData=_getInitData(); }catch(e){ body.initData=''; }
   return fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     .then(function(r){return r.json().catch(function(){return{ok:false}}).then(function(d){
-      if(r.status===403 && d && d.error==='auth' && /^\/api\/(sms|appstore)\//.test(path)){ _authExpired(); d.msg=d.msg||'Отправь боту /start и открой «Каталог» заново.'; }
+      if(r.status===403 && d && d.error==='auth' && /^\/api\/(sms|appstore|tg)\//.test(path)){ _authExpired(); d.msg=d.msg||'Отправь боту /start и открой «Каталог» заново.'; }
       return d; })}).catch(function(){return{ok:false}});
 }
 /* Телефон держит свёрнутую мини-аппку днями, и данные запуска устаревают.
@@ -1690,7 +1713,7 @@ function renderOrder(d){
   var steps=off?'':'<div class="o-steps">'+_ORD_STEPS.map(function(x,i){
       var t=i===0?_ordTime(d.paidAt):(i===2?_ordTime(d.doneAt):'');
       return '<div class="o-step'+(i<idx?' past':'')+(i===idx?' now':'')+'"><i>'+(i<idx||(i===idx&&st==='done')?studioIcon('check',14):'')+'</i>'
-        +'<b>'+(i===1&&d.stageLabel==='Ждём вас'?'Ждём вас':x[1])+'</b>'+(t?'<small>'+t+'</small>':'')+'</div>';
+        +'<b>'+(i===idx&&d.stageLabel?_h(d.stageLabel):x[1])+'</b>'+(t?'<small>'+t+'</small>':'')+'</div>';
     }).join('')+'</div>';
   var rows=[['Номер заказа',d.num?('#'+_h(d.num)):'—'],['Оплачен',_ordTime(d.paidAt)||'—'],
             ['Сумма',(d.amount||0)+' ₽'+(d.coins?(' + '+d.coins+' монеток'):'')],['Оплата',_h(d.pay||'')]];
@@ -1736,6 +1759,8 @@ function openCard(key, _silent){
   window._openKey = key;   /* чтобы перерисовать карточку, когда придут цены партнёра */
   if(!_silent){ try{ _track('card:'+key); }catch(e){} }
   var c=CATALOG[key]; var nm=(c&&c.name)||key;
+  if(c?.gift==='stars'){openStars();return;}
+  if(c?.gift==='premium'){openTgPremium();return;}
   if(_isAppStore(key,nm)){ openAppstore(); return; }
   if(_isSms(key,nm)){ openSms(key); return; }
   // Промокод действует в рамках одной карточки — при открытии другого сервиса сбрасываем
@@ -1873,14 +1898,14 @@ function _watchOrder(orderId,tries){
   if(tries>45) return;
   _watchTimer=setTimeout(function(){
     _api('/api/order/status',{orderId:orderId}).then(function(d){
-      if(d&&d.ok&&d.paid){ _paySuccess(d.activate); } else { _watchOrder(orderId,tries+1); }
+      if(d&&d.ok&&d.paid){ if(String(orderId).startsWith('gft_')){clearTimeout(_watchTimer);openOrder(orderId);}else _paySuccess(d.activate); } else { _watchOrder(orderId,tries+1); }
     });
   },4000);
 }
 function _checkOrder(orderId){
   var s=document.getElementById('paystatus'); if(s)s.textContent='Проверяю…';
   _api('/api/order/status',{orderId:orderId}).then(function(d){
-    if(d&&d.ok&&d.paid){ _paySuccess(d.activate); }
+    if(d&&d.ok&&d.paid){ if(String(orderId).startsWith('gft_')){clearTimeout(_watchTimer);openOrder(orderId);}else _paySuccess(d.activate); }
     else{ var s2=document.getElementById('paystatus'); if(s2)s2.textContent='Оплата пока не найдена. Если оплатил — подожди минуту и нажми ещё раз.'; }
   });
 }
@@ -2028,6 +2053,130 @@ function _asHead(sub){
     +'<div class="card-name">iCloud / App Store</div></div>'
     +'<div class="card-desc">'+(sub||'Пополнение Apple ID. Код придёт автоматически после оплаты.')+'</div>';
 }
+
+// Telegram artwork from telegram.org/blog/telegram-stars and /blog/700-million-and-premium.
+// The inline icon remains visible when the WebView cannot load external images.
+function giftIcon(product,detail=false){
+  const gold=product==='stars';
+  const id=(gold?'tg-gold':'tg-purple')+(detail?'-detail':'');
+  const file=gold?'400780400976/3/AQqoC1ArWJk.25202.png/84eb075016aea08c84':'464001305/110b0/-bpC5P3HJp4.6317/a2b79589744c739331';
+  const fill=gold?['#fff788','#ffc42f','#ff8b00']:['#6ce5ff','#747bff','#da57ee'];
+  const path='M29 6Q32 0 35 6L42 20L57 22Q64 23 59 29L48 40L51 55Q52 62 45 59L32 52L18 59Q12 62 13 55L16 40L5 29Q0 23 7 22L22 20Z';
+  return '<svg viewBox="0 0 64 66" aria-hidden="true"><defs><linearGradient id="'+id+'" x2=".66" y2="1">'+
+    fill.map((v,i)=>'<stop offset="'+i/2+'" stop-color="'+v+'"/>').join('')+'</linearGradient></defs>'+
+    '<path d="'+path+'" transform="translate(0 3)" style="fill:'+(gold?'#eb830a':'#7842ce')+'"/>'+
+    '<path d="'+path+'" style="fill:url(#'+id+')" stroke="'+fill[0]+'" stroke-width="1.4"/>'+
+    (gold?'<path d="'+path+'" transform="translate(14 14) scale(.56)" style="fill:#ffaf13" stroke="#ffe373" stroke-width="4"/>':'')+'</svg>'+
+    '<img class="tg-official tg-'+product+'" referrerpolicy="no-referrer" alt="" hidden onload="this.hidden=false" onerror="this.remove()" src="https://telegram.org/file/'+file+'">';
+}
+function openStars(){openTelegramGift('stars');}
+function openTgPremium(){openTelegramGift('premium');}
+async function openTelegramGift(product){
+  const stars=product==='stars', item=CATALOG[stars?'tgstars':'telegram'];
+  const body=document.getElementById('card-body');
+  const own=tg?.initDataUnsafe?.user?.username||'';
+  body.innerHTML='<div class="product-info gift-head"><div class="card-head"><div class="card-ic">'+giftIcon(product,true)+
+    '</div><div class="card-name">'+_h(item.name)+'</div></div><div class="card-desc">Выдаётся автоматически за 1–2 минуты</div></div>'+
+    '<div class="block gift-form"><label for="gift-name">Получатель</label>'+
+    '<div class="gift-line"><input id="gift-name" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33">'+
+    (own?'<button type="button" id="gift-self">Себе</button>':'')+'</div>'+
+    '<h3>'+(stars?'Сколько звёзд подарить?':'Срок подписки')+'</h3><div id="gift-options">Загружаем цены…</div>'+
+    (stars?'<div class="gift-line"><label for="gift-count">Своё количество<br><small>50 – 10 000 ⭐</small></label>'+
+      '<input id="gift-count" type="number" inputmode="numeric" min="50" max="10000" step="1" value="50"></div>'+
+      '<input type="range" min="50" max="10000" value="50" step="1" aria-label="Количество звёзд" id="gift-slider">':'')+
+    '<div id="gift-total" aria-live="polite"></div><div id="gift-pay"></div></div>';
+  _showCard(item.name);
+  const form=body.querySelector('.gift-form'), el=id=>form.querySelector('#gift-'+id);
+  const name=el('name'), count=el('count'), slider=el('slider'), total=el('total'), pay=el('pay');
+  name.value=own?'@'+own:'';
+  if(own)el('self').onclick=()=>{name.value='@'+own; refresh();};
+  const [data]=await Promise.all([_api('/api/tg/prices',{product}),new Promise(resolve=>_loadCoins(resolve))]);
+  if(!form.isConnected)return;
+  if(!data.ok){
+    el('options').textContent=data.msg||'Цены недоступны. Попробуй ещё раз.';
+    pay.innerHTML='<button class="plan-buy">Обновить цены</button>';
+    pay.firstChild.onclick=()=>openTelegramGift(product);
+    return;
+  }
+  const options=Object.keys(data.prices);
+  let n=+options[0], revision=0, timer;
+  const units=stars?' ⭐':' мес.';
+  el('options').innerHTML=options.map(k=>'<button data-n="'+Number(k)+'"><b>'+Number(k)+units+
+      '</b><small>'+Number(data.prices[k]).toLocaleString('ru-RU')+' ₽</small></button>').join('');
+  const buttons=Array.from(el('options').children);
+  function select(v){
+    n=v;
+    if(stars)count.value=slider.value=v;
+    refresh();
+  }
+  buttons.forEach(b=>b.onclick=()=>select(+b.dataset.n));
+  if(stars){
+    count.oninput=()=>{n=Number(count.value);slider.value=n;refresh();};
+    slider.oninput=()=>select(+slider.value);
+  }
+  name.oninput=refresh;
+  name.onfocus=()=>name.select();
+  function refresh(){
+    const seq=++revision;
+    clearTimeout(timer);
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===n)));
+    pay.replaceChildren();
+    const username=name.value.trim().replace(/^@/,'');
+    if(stars&&(!Number.isInteger(n)||n<50||n>10000)){total.textContent='Введи целое число от 50 до 10 000.';return;}
+    if(!/^[A-Za-z0-9_]{5,32}$/.test(username)){total.textContent='Укажи @username из 5–32 латинских букв, цифр или знаков _.';return;}
+    total.textContent='Проверяем стоимость…';
+    timer=setTimeout(async()=>{
+      const args={product,username,quantity:n};
+      const d=await _api('/api/tg/prices',args);
+      if(seq!==revision||!form.isConnected)return;
+      if(!d.ok){total.textContent=d.msg||'Проверь имя и попробуй ещё раз.';return;}
+      showPrice(args,d.prices[n]);
+    },350);
+  }
+  function showPrice(args,price,notice=''){
+    total.textContent=notice+'@'+args.username+' · '+args.quantity+units+' · '+price.toLocaleString('ru-RU')+' ₽';
+    pay.innerHTML='<button class="plan-buy">Перейти к оплате</button>';
+    pay.firstChild.onclick=()=>{
+      const checkout_id=crypto.randomUUID();
+      const coins=Math.min(Math.floor(window._coins||0),price);
+      pay.innerHTML='<div class="pay-methods"><button data-method="sbp" class="pm sbp">⚡ СБП</button>'+
+        '<button data-method="card" class="pm card">💳 Картой</button>'+
+        (coins?'<button class="pm" data-method="mixed">🪙 '+coins+' монеток'+(coins<price?' + СБП '+(price-coins)+' ₽':'')+'</button>':'')+'</div>';
+      pay.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+        const useCoins=b.dataset.method==='mixed';
+        const method=useCoins?(coins===price?'coins':'sbp'):b.dataset.method;
+        form.querySelectorAll('input,button').forEach(x=>x.disabled=true);
+        const request={...args,checkout_id,method,useCoins,expCoins:useCoins?coins:0,expPrice:price};
+        async function submit(){
+          pay.textContent='Создаём заказ…';
+          const r=await _api('/api/tg/pay',request);
+          if(r.error==='stale'||r.error==='price_changed'){
+            form.querySelectorAll('input,button').forEach(x=>x.disabled=false);
+            if(r.error==='price_changed')window._coins=r.balance;
+            showPrice(args,r.price,(r.msg||'Цена обновилась.')+' ');
+            return;
+          }
+          if(!r.ok||(!r.paidByCoins&&!r.paid&&!r.url)){
+            const closed=r.error==='closed';
+            if(closed)form.querySelectorAll('input,button').forEach(x=>x.disabled=false);
+            pay.textContent=r.msg||'Проверяем заказ. Повторно платить не нужно.';
+            const retry=document.createElement('button');
+            retry.className='plan-buy';retry.textContent=closed?'Обновить стоимость':'Проверить заказ';
+            retry.onclick=closed?refresh:submit;
+            pay.append(retry);
+            return;
+          }
+          window._coins=Math.max(0,(window._coins||0)-r.coinsUsed);
+          if(r.paidByCoins||r.paid)openOrder(r.orderId);
+          else _afterPay(pay,r.url,r.orderId);
+        }
+        await submit();
+      });
+    };
+  }
+  select(n);
+}
+
 function openAppstore(){
   var body=document.getElementById('card-body'); if(!body) return;
   body.innerHTML=_asHead()+'<div class="card-plans-h">Выбери регион</div><div id="as-body"><div class="pm-wait">Загружаю регионы…</div></div>';
@@ -2299,6 +2448,7 @@ function _init(){
   document.getElementById('vpn-head').innerHTML=studioHeader('VPN','vpnBack()');
   try{ var _a=_getAccent(); if(_a) _applyAccent(_a); }catch(e){}
   CATALOG=window.__CATALOG__||{}; CATS=window.__CATEGORIES__||[]; RECS=window.__RECS__||[];
+  Object.values(CATALOG).forEach(c=>{if(c.gift)c.logo=giftIcon(c.gift);});
   BOT_USERNAME=window.__BOT__||BOT_USERNAME;
   readSaved();renderShopHead(); renderBanners(); try{ renderVpnTile(); }catch(e){} renderChips(); renderGrid();
   setTimeout(_authBannerIfNeeded,600);
@@ -2326,7 +2476,7 @@ function _init(){
       if(changed){
         try{ renderGrid(); }catch(e){}
         /* если карточка уже открыта — перерисуем и её */
-        try{ if(window._openKey) openCard(window._openKey,true); }catch(e){}
+        try{ if(window._openKey&&!CATALOG[window._openKey]?.gift) openCard(window._openKey,true); }catch(e){}
       }
     });
   }catch(e){}

@@ -1,0 +1,313 @@
+"""GiftAPI delivery. Only the paid -> processing winner can submit an order."""
+import asyncio
+import hmac
+import json
+import logging
+import time
+from decimal import Decimal
+from uuid import UUID
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiohttp import web
+from config import ADMIN_ID, bot
+from db import add_coins, get_pool
+from giftapi import GiftError, client, signature
+import gift_shop
+from gift_shop import quote_cost
+
+PROBLEM_STATUSES = ("failed", "partially_completed", "supplier_refunded")
+# Schedule before the request so a timeout or worker restart cannot block the queue.
+RETRY_SQL = ("attempts=attempts+1, next_retry_at=NOW()+"
+             "INTERVAL '1 minute' * (1 << LEAST(attempts,6))")
+
+
+def label(pack, name=""):
+    _, product, n = pack.split(":")
+    title = f"⭐ {n} Telegram Stars" if product == "stars" else f"💎 Telegram Premium {n} мес."
+    return title + (f" для @{name}" if name else "")
+
+
+def stage(status):
+    return {
+        "completed": ("done", "Доставлено", "done"),
+        "processing": ("delivering", "Отправляем", "wait"),
+        "failed": ("delivering", "Оформляем вручную", "act"),
+        "partially_completed": ("delivering", "Оформляем вручную", "act"),
+        "supplier_refunded": ("delivering", "Оформляем возврат", "act"),
+        "refunded": ("refunded", "Монетки возвращены", "off"),
+    }.get(status, ("paid", "Оплачен", "wait"))
+
+
+def title(row):
+    return label(f"gft:{row['product']}:{row['quantity']}", json.loads(row["fields_json"])["username"])
+
+
+async def notify(uid, text, **kwargs):
+    try:
+        await bot.send_message(uid, text, parse_mode=None, **kwargs)
+        return True
+    except Exception as e:
+        logging.warning("GiftAPI notification %s: %s", uid, type(e).__name__)
+        return False
+
+
+async def admin_card(row):
+    oid = row["fk_order_id"]
+    actions = [("Вернуть монетами", "refund"), ("Закрыть вручную", "close")]
+    if row["status"] == "failed":
+        actions.insert(0, ("Повторить", "retry"))
+    buttons = [[InlineKeyboardButton(text=text, callback_data=f"adm_gft:{action}:{oid}")]
+               for text, action in actions]
+    reason = row["error_msg"] or "Проверь выдачу"
+    if row["status"] == "supplier_refunded":
+        refund = json.loads(row["refund_json"] or "{}")
+        amount = f" · {refund['amount']} $" if refund.get("amount") else ""
+        reason = f"Возврат поставщика{amount}. Клиенту ещё не вернули средства."
+    sent = await notify(ADMIN_ID, f"⚠️ GiftAPI · {oid}\n{title(row)} · {row['price_rub']} ₽\n"
+                        f"Покупатель {row['user_id']}\n{reason}",
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+    if sent:
+        await (await get_pool()).execute(
+            "UPDATE giftapi_orders SET admin_notified_at=NOW() WHERE fk_order_id=$1 AND status=$2 "
+            "AND admin_notified_at IS NULL", oid, row["status"])
+    return sent
+
+
+async def manual_card(row):
+    await admin_card(row)
+    if row["status"] != "supplier_refunded":
+        await notify(row["user_id"], f"{title(row)}\nОформим вручную, не переживайте. "
+                     "Мы напишем сюда, когда всё будет готово. Повторно платить не нужно.")
+
+
+async def complete(row):
+    oid = row["fk_order_id"]
+    msg = "Звёзды отправлены ✅" if row["product"] == "stars" else "Premium отправлен ✅"
+    if await notify(row["user_id"], f"{msg}\n{title(row)}\nПроверьте подарок в Telegram."):
+        await (await get_pool()).execute(
+            "UPDATE giftapi_orders SET delivered_at=NOW() WHERE fk_order_id=$1", oid)
+    else:
+        await notify(ADMIN_ID, f"GiftAPI · {oid} доставлен, клиент не получил уведомление.")
+
+
+async def fail(oid, reason):
+    row = await (await get_pool()).fetchrow(
+        "UPDATE giftapi_orders SET status='failed', error_msg=$2, updated_at=NOW(), "
+        "admin_notified_at=NULL, attempts=0, next_retry_at=NOW()+INTERVAL '1 minute' "
+        "WHERE fk_order_id=$1 AND status='processing' RETURNING *", oid, reason)
+    if row:
+        await manual_card(row)
+
+
+async def apply_result(oid, order):
+    # Neither webhook status nor webhook refund data is authoritative.
+    if order.get("external_id") != oid or not order.get("id"):
+        raise GiftError()
+    uuid = order["id"]
+    pool = await get_pool()
+    await pool.execute("UPDATE giftapi_orders SET giftapi_uuid=$2 WHERE external_id=$1 "
+                       "AND giftapi_uuid IS NULL AND status IN ('processing','failed')", oid, uuid)
+    refund = order.get("refund") or {}
+    status = order.get("status")
+    items = order.get("items") or []
+    if status == "refunded" or refund.get("status") in ("full", "partial") or refund.get("amount"):
+        status = "supplier_refunded"
+    elif status == "cancelled":
+        status = "failed"
+    elif status not in ("completed", "failed", "partially_completed"):
+        # The supplier is still working on it: a local 'failed' (e.g. after an ambiguous
+        # submission) must go back to tracking, and compensation must not be offered.
+        revived = await pool.fetchrow(
+            "UPDATE giftapi_orders SET status='processing', error_msg=NULL, admin_notified_at=NOW(), "
+            "attempts=0, next_retry_at=NOW()+INTERVAL '5 minutes', updated_at=NOW() "
+            "WHERE external_id=$1 AND giftapi_uuid=$2 AND status='failed' RETURNING *", oid, uuid)
+        if revived:
+            await notify(ADMIN_ID, f"🔄 GiftAPI · {oid}\n{title(revived)}\nЗаказ найден у поставщика "
+                         "и ещё выполняется. Кнопки возврата и закрытия больше не актуальны.")
+        return
+    error = next((i.get("error_message") for i in items if i.get("error_message")), None)
+    if status in ("failed", "partially_completed"):
+        error = error or ("Частичная выдача, проверь позиции" if status == "partially_completed"
+                          else "Поставщик отклонил заказ")
+    async with pool.acquire() as conn, conn.transaction():
+        row = await conn.fetchrow(
+            "UPDATE giftapi_orders SET status=$3,delivery_json=$4,refund_json=$5,error_msg=$6,"
+            "admin_notified_at=NULL, attempts=0, next_retry_at=NOW()+INTERVAL '1 minute', "
+            "updated_at=NOW(),completed_at=NOW() WHERE external_id=$1 AND giftapi_uuid=$2 "
+            "AND (status='processing' OR (status IN ('failed','partially_completed') AND $3='completed') "
+            "OR ($3='supplier_refunded' AND status IN ('completed','failed','partially_completed') "
+            "AND (refund_json IS NULL OR refund_json='{}'::jsonb))) RETURNING *",
+            oid, uuid, status, json.dumps(items),
+            json.dumps(refund or {"status": "refunded"}) if status == "supplier_refunded" else None, error)
+        if not row:
+            return
+        if status == "completed":
+            await conn.execute("UPDATE fk_orders SET fulfilled_at=NOW() WHERE order_id=$1", oid)
+        elif status == "supplier_refunded":
+            # A refund can arrive after an earlier completed webhook.
+            await conn.execute("UPDATE fk_orders SET fulfilled_at=NULL WHERE order_id=$1 "
+                               "AND fulfilled_at IS NOT NULL", oid)
+    if status == "completed":
+        await complete(row)
+    else:
+        await manual_card(row)
+
+
+async def reconcile(oid, uuid=None):
+    if not uuid:
+        matches = await client.list_orders(oid)
+        uuid = next((x["id"] for x in matches if x.get("external_id") == oid), None)
+        if not uuid:
+            return False
+    order = await client.get_order(uuid)
+    if order.get("id") != uuid:
+        raise GiftError()
+    await apply_result(oid, order)
+    return True
+
+
+async def giftapi_fulfill_after_payment(order_id):
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        "UPDATE giftapi_orders g SET status='processing', updated_at=NOW(), error_msg=NULL, "
+        "attempts=0, next_retry_at=NOW()+INTERVAL '5 minutes' "
+        "FROM fk_orders f WHERE f.order_id=g.fk_order_id AND g.fk_order_id=$1 AND f.status='paid' "
+        "AND g.status='paid' AND g.user_id=f.user_id RETURNING g.*, "
+        "f.amount_rub + COALESCE(f.coins_spent,0) AS paid", order_id)
+    if not row:
+        return
+    if row["paid"] != row["price_rub"]:
+        return await fail(order_id, "Сумма с монетками не совпадает с ценой. Проверь оплату.")
+    sku = row["sku_id"]
+    fields = json.loads(row["fields_json"])["fields"]
+    submitted = False
+    try:
+        if row["giftapi_uuid"]:
+            return await reconcile(order_id, row["giftapi_uuid"])
+        q = await client.quote(sku, fields)
+        cost = quote_cost(q, fields)
+        if cost > row["price_usd"] * Decimal("1.05"):
+            return await fail(order_id, f"Закупка выросла с {row['price_usd']} до {cost} $ (>5 %).")
+        # Persist before POST: the supplier can charge even if its response is lost.
+        await pool.execute("UPDATE giftapi_orders SET cost_usd=$2 WHERE fk_order_id=$1 "
+                           "AND status='processing'", order_id, cost)
+        submitted = True
+        order = await client.create_order(order_id, sku, fields, q["quote_id"])
+        await apply_result(order_id, order)
+    except Exception as e:
+        code = getattr(e, "status", 0)
+        if submitted and code == 409:
+            try:
+                if await reconcile(order_id):
+                    return
+            except Exception:
+                pass
+        # A timeout/5xx can follow a successful charge. Only GET is safe now.
+        if submitted and (not code or code >= 500 or code < 400 or code == 409):
+            await notify(ADMIN_ID, f"GiftAPI · {order_id} · ответ не подтверждён. "
+                         "Проверим автоматически, не выдавай повторно.")
+            return
+        await fail(order_id, f"Не удалось подтвердить заказ ({code or type(e).__name__}).")
+
+
+async def owner_action(oid, action):
+    pool = await get_pool()
+    if action == "retry":
+        old = await pool.fetchrow("SELECT * FROM giftapi_orders WHERE fk_order_id=$1 AND status='failed'", oid)
+        if not old:
+            return "Повтор недоступен. Проверь статус в заказах."
+        if await reconcile(oid, old["giftapi_uuid"]):
+            return "Статус сверен. Повторная покупка с этим номером невозможна."
+        changed = await pool.fetchval("UPDATE giftapi_orders SET status='paid',updated_at=NOW() "
+                                      "WHERE fk_order_id=$1 AND status='failed' AND giftapi_uuid IS NULL "
+                                      "RETURNING id", oid)
+        if changed:
+            await giftapi_fulfill_after_payment(oid)
+        return "Проверка завершена."
+    if action not in ("close", "refund"):
+        return "Действие недоступно."
+    refund = action == "refund"
+    current = await pool.fetchrow("SELECT * FROM giftapi_orders WHERE fk_order_id=$1 "
+                                  "AND status=ANY($2::text[])", oid, PROBLEM_STATUSES)
+    if not current:
+        return "Заказ уже обработан."
+    # Fresh supplier check before compensating: the order may still be delivering.
+    try:
+        uuid = current.get("giftapi_uuid")
+        if not uuid:
+            matches = await client.list_orders(oid)
+            uuid = next((x["id"] for x in matches if x.get("external_id") == oid), None)
+        supplier = await client.get_order(uuid) if uuid else None
+    except Exception:
+        return "Не удалось сверить заказ с поставщиком. Попробуй через минуту."
+    if supplier:
+        if supplier.get("status") in ("created", "processing"):
+            await apply_result(oid, supplier)
+            return "Заказ ещё выполняется у поставщика. Возврат и закрытие недоступны."
+        if supplier.get("status") == "completed" and current["status"] == "failed":
+            await apply_result(oid, supplier)
+            return "Поставщик выдал заказ. Возврат не нужен."
+    async with pool.acquire() as conn, conn.transaction():
+        row = await conn.fetchrow(
+            "UPDATE giftapi_orders SET status=$2,updated_at=NOW(),completed_at=NOW(), "
+            "refund_json=CASE WHEN $2='refunded' THEN COALESCE(refund_json,'{}'::jsonb) "
+            "|| jsonb_build_object('method','coins') ELSE refund_json END "
+            "WHERE fk_order_id=$1 AND status=ANY($3::text[]) RETURNING *",
+            oid, "refunded" if refund else "completed", PROBLEM_STATUSES)
+        if not row:
+            return "Заказ уже обработан."
+        if refund:
+            if not await conn.fetchval("SELECT 1 FROM users WHERE user_id=$1 FOR UPDATE", row["user_id"]):
+                raise ValueError("Покупатель не найден. Проверь заказ, монетки не зачислены.")
+            await add_coins(row["user_id"], row["price_rub"], reason=f"Возврат {oid}", conn=conn)
+        await conn.execute("UPDATE fk_orders SET fulfilled_at=NOW() WHERE order_id=$1", oid)
+    if refund:
+        await notify(row["user_id"], f"{title(row)}\nВернули {row['price_rub']} ₽ монетками. "
+                     "Баланс можно посмотреть в профиле.")
+    else:
+        await complete(row)
+    return "Возврат зачислен." if refund else "Заказ закрыт."
+
+
+async def process_event(key, event, uuid):
+    try:
+        pool = await get_pool()
+        if not await pool.fetchval(
+                f"UPDATE giftapi_events SET {RETRY_SQL} WHERE idempotency_key=$1 "
+                "AND handled_at IS NULL AND next_retry_at<=NOW() RETURNING 1", key):
+            return
+        order = await client.get_order(uuid)
+        refund = order.get("refund") or {}
+        if order.get("id") != uuid or (event == "order.refunded" and order.get("status") != "refunded"
+                and refund.get("status") not in ("full", "partial") and not refund.get("amount")):
+            return
+        oid = order.get("external_id") or ""
+        if oid.startswith("gft_"):
+            await apply_result(oid, order)
+        await pool.execute(
+            "UPDATE giftapi_events SET handled_at=NOW() WHERE idempotency_key=$1", key)
+    except Exception as e:
+        logging.warning("GiftAPI event %s: %s", key, type(e).__name__)
+
+
+async def webhook(request):
+    ts = request.headers.get("X-Timestamp", "")
+    sig = request.headers.get("X-Signature", "")
+    try:
+        payload = await request.json()
+        key, event = payload["idempotency_key"], payload["event"]
+        if (not client.secret or not sig.isascii() or not ts.isdecimal() or abs(time.time() - int(ts)) > 300
+                or not hmac.compare_digest(signature(client.secret, ts, event, key), sig)):
+            return web.Response(status=401)
+        if event not in ("order.status_changed", "order.refunded") or not isinstance(key, str) or not key:
+            return web.Response(status=400)
+        uuid = str(UUID(payload["data"]["order"]["id"]))
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return web.Response(status=400)
+    pool = await asyncio.wait_for(get_pool(), timeout=2)
+    inserted = await asyncio.wait_for(pool.fetchval(
+        "INSERT INTO giftapi_events(idempotency_key,event,order_uuid) VALUES($1,$2,$3) "
+        "ON CONFLICT DO NOTHING RETURNING 1", key, event, uuid), timeout=5)
+    if inserted:
+        asyncio.create_task(process_event(key, event, uuid))
+    return web.Response(status=204)

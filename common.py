@@ -8,6 +8,8 @@ import datetime
 import datetime as _dt_tz
 import time as _time_module
 import asyncpg
+import gift_orders
+import gift_shop
 import aiohttp
 from aiohttp import web
 import anthropic
@@ -2167,16 +2169,16 @@ async def _build_stat_text(conn, since_sql: str, label: str) -> str:
     by_type = await conn.fetch(f"SELECT type, COUNT(*) FROM generations WHERE created_at >= {since_sql} GROUP BY type")
     cr_row = await conn.fetchrow(
         f"SELECT COUNT(*), COALESCE(SUM(amount_rub),0) FROM fk_orders "
-        f"WHERE status='paid' AND (pack NOT LIKE 'shop:%' OR pack IS NULL) AND paid_at >= {since_sql}"
+        f"WHERE status='paid' AND ((pack NOT LIKE 'shop:%' AND pack NOT LIKE 'gft:%') OR pack IS NULL) AND paid_at >= {since_sql}"
     )
     sh_row = await conn.fetchrow(
         f"SELECT COUNT(*), COALESCE(SUM(amount_rub),0) FROM fk_orders "
-        f"WHERE status='paid' AND pack LIKE 'shop:%' AND paid_at >= {since_sql}"
+        f"WHERE status='paid' AND (pack LIKE 'shop:%' OR pack LIKE 'gft:%') AND paid_at >= {since_sql}"
     )
     # Продажи магазина по сервисам
     shop_detail = await conn.fetch(
         f"SELECT pack, COUNT(*) as cnt, COALESCE(SUM(amount_rub),0) as revenue "
-        f"FROM fk_orders WHERE status='paid' AND pack LIKE 'shop:%' AND paid_at >= {since_sql} "
+        f"FROM fk_orders WHERE status='paid' AND (pack LIKE 'shop:%' OR pack LIKE 'gft:%') AND paid_at >= {since_sql} "
         f"GROUP BY pack ORDER BY cnt DESC"
     )
 
@@ -2192,6 +2194,8 @@ async def _build_stat_text(conn, since_sql: str, label: str) -> str:
         svc_key = parts[1] if len(parts) > 1 else pack
         svc = SHOP_CATALOG.get(svc_key, {})
         svc_name = f"{svc.get('emoji','')}{svc.get('name', svc_key)}".strip()
+        if pack.startswith("gft:"):
+            svc_name = _fin_pack(pack)[1]
         if svc_name not in shop_by_svc:
             shop_by_svc[svc_name] = {"cnt": 0, "rev": 0}
         shop_by_svc[svc_name]["cnt"] += r["cnt"]
@@ -2519,11 +2523,11 @@ async def _show_payments_page(cb: CallbackQuery, page: int):
             # Разбивка кредиты vs магазин (из fk_orders)
             cat_cr = await conn.fetchrow(
                 "SELECT COUNT(*), COALESCE(SUM(amount_rub),0) FROM fk_orders "
-                "WHERE status='paid' AND (pack NOT LIKE 'shop:%' OR pack IS NULL)"
+                "WHERE status='paid' AND ((pack NOT LIKE 'shop:%' AND pack NOT LIKE 'gft:%') OR pack IS NULL)"
             )
             cat_sh = await conn.fetchrow(
                 "SELECT COUNT(*), COALESCE(SUM(amount_rub),0) FROM fk_orders "
-                "WHERE status='paid' AND pack LIKE 'shop:%'"
+                "WHERE status='paid' AND (pack LIKE 'shop:%' OR pack LIKE 'gft:%')"
             )
 
             max_page = max(0, (total_count - 1) // PAYMENTS_PAGE_SIZE)
@@ -3024,12 +3028,37 @@ async def _inject_recs(html: str, exclude_key: str) -> str:
     return out
 
 
+# Нетто-закупка подарка GiftAPI в $ (алиас g = giftapi_orders). Одна формула для
+# отчёта прибыли, дневной серии и _fin_collect:
+#  • полный возврат поставщика → 0;
+#  • поставщик списал (completed / supplier_refunded / refunded после его возврата)
+#    → cost_usd (или price_usd) минус частичный возврат из refund_json;
+#  • не выдан и поставщик не списывал → 0.
+GIFT_NET_COST_SQL = (
+    "(CASE WHEN g.refund_json->>'status' IN ('full','refunded') THEN 0 "
+    "WHEN g.status IN ('completed','supplier_refunded') OR (g.status='refunded' AND g.refund_json ? 'amount') "
+    "THEN GREATEST(COALESCE(g.cost_usd,g.price_usd) - "
+    "COALESCE(NULLIF(g.refund_json->>'amount','')::numeric,0),0) ELSE 0 END)")
+
+
 async def _inject_recs_build(html: str, exclude_key: str) -> str:
     """Вставляет window.__RECS__ / __CATALOG__ / __BOT__ в <head> мини-аппки."""
     import json as _json
     try:
         _recs = await _build_recs_payload(exclude_key=exclude_key)
         _cat = _build_catalog_payload()
+        # Автовыдачу GiftAPI умеет рисовать только магазин (shop_webapp: openTelegramGift).
+        # Мини-аппки ChatGPT/Claude показали бы карточку с пустыми plans — там
+        # такие сервисы просто убираем из каталога и ленты рекомендаций.
+        _gift_ui = "function openTelegramGift" in html
+        for product, key, name in (("stars", "tgstars", "Telegram Stars"), ("premium", "telegram", "Telegram Premium")):
+            if await gift_shop.enabled(product):
+                if _gift_ui:
+                    _cat[key] = {"name": name, "gift": product, "plans": [],
+                                 "desc": "Выдаётся автоматически за 1–2 минуты"}
+                else:
+                    _cat.pop(key, None)
+                    _recs = [_r for _r in _recs if _r.get("key") != key]
         # Скрытие и порядок сервисов (из админки)
         _hidden = await _shop_hidden_set()
         _order = await _shop_order_list()
@@ -3054,6 +3083,8 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
             # оставляем в категориях только видимые сервисы и сортируем по порядку
             _oidx2 = {_k: _i for _i, _k in enumerate(_order)} if _order else {}
             for _c in _cats:
+                if "telegram" in _c["keys"] and "tgstars" in _cat and "tgstars" not in _c["keys"]:
+                    _c["keys"].insert(_c["keys"].index("telegram"), "tgstars")
                 _c["keys"] = [k for k in _c["keys"] if k in _cat]
                 if _order:
                     _c["keys"].sort(key=lambda k: _oidx2.get(k, 10**6))
@@ -3657,10 +3688,15 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
             nsg = await conn.fetchrow(
                 "SELECT COUNT(*) AS cnt, COALESCE(SUM(price_rub),0) AS rev, COALESCE(SUM(price_usd),0) AS usd "
                 "FROM nsgifts_orders WHERE status='fulfilled' AND created_at>=$1 AND created_at<$2", since, until)
+            gifts = await conn.fetch(
+                "SELECT g.product,COUNT(*) AS cnt,SUM(f.amount_rub) AS rev,"
+                "SUM(" + GIFT_NET_COST_SQL + ") AS usd "
+                "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
+                "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2 GROUP BY g.product", since, until)
             cr = await conn.fetchrow(
                 "SELECT COUNT(*) AS cnt, COALESCE(SUM(amount_rub),0) AS rev FROM fk_orders "
                 "WHERE status='paid' AND paid_at>=$1 AND paid_at<$2 "
-                "AND (pack IS NULL OR (pack NOT LIKE 'shop:%' AND pack NOT LIKE 'nsg:%'))", since, until)
+                "AND (pack IS NULL OR (pack NOT LIKE 'shop:%' AND pack NOT LIKE 'nsg:%' AND pack NOT LIKE 'gft:%'))", since, until)
         by = {}; total_rev = 0; total_cost = 0
         for r in shop_rows:
             parts = (r["pack"] or "").split(":")
@@ -3690,6 +3726,14 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
             total_rev += nrev; total_cost += ncost
             services.append({"name": "App Store", "cnt": nsg["cnt"], "rev": nrev, "cost": ncost,
                              "profit": nrev - ncost, "missing": False, "plans": []})
+        gift_rate = await _nsg_usd_rate()
+        for gift in gifts:
+            rev = int(gift["rev"])
+            cost = round(float(gift["usd"]) * gift_rate)
+            total_rev += rev
+            total_cost += cost
+            services.append({"name": "Telegram " + gift["product"].title(), "cnt": gift["cnt"],
+                             "rev": rev, "cost": cost, "profit": rev-cost, "missing": False, "plans": []})
         credits = {"cnt": int(cr["cnt"] or 0), "rev": int(cr["rev"] or 0)}
         total_rev += credits["rev"]
 
@@ -3804,7 +3848,12 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
                 _crow2 = await conn2.fetch(
                     "SELECT date_trunc('day', paid_at) AS d, COALESCE(SUM(amount_rub),0) AS rev "
                     "FROM fk_orders WHERE status='paid' AND paid_at>=$1 AND paid_at<$2 "
-                    "AND (pack IS NULL OR (pack NOT LIKE 'shop:%' AND pack NOT LIKE 'nsg:%')) GROUP BY d", since, until)
+                    "AND (pack IS NULL OR (pack NOT LIKE 'shop:%' AND pack NOT LIKE 'nsg:%' AND pack NOT LIKE 'gft:%')) GROUP BY d", since, until)
+                _grow = await conn2.fetch(
+                    "SELECT date_trunc('day', f.paid_at) AS d, SUM(f.amount_rub) AS rev, "
+                    "SUM(" + GIFT_NET_COST_SQL + ") AS usd "
+                    "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
+                    "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2 GROUP BY d", since, until)
                 _nrow = await conn2.fetch(
                     "SELECT date_trunc('day', created_at) AS d, COALESCE(SUM(price_rub),0) AS rev, COALESCE(SUM(price_usd),0) AS usd "
                     "FROM nsgifts_orders WHERE status='fulfilled' AND created_at>=$1 AND created_at<$2 GROUP BY d", since, until)
@@ -3817,6 +3866,11 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
                 _dd = _dkey(r["d"])
                 if _dd in _rev_by:
                     _rev_by[_dd] += int(r["rev"] or 0)
+            for r in _grow:
+                _dd = _dkey(r["d"])
+                if _dd in _rev_by:
+                    _rev_by[_dd] += int(r["rev"])
+                    _cost_by[_dd] += round(float(r["usd"]) * gift_rate)
             for r in _nrow:
                 _dd = _dkey(r["d"])
                 if _dd in _rev_by:
@@ -4056,7 +4110,7 @@ async def _fin_cfg(conn) -> dict:
     соединений из пула (get_setting берёт своё соединение)."""
     rows = await conn.fetch(
         "SELECT key, value FROM settings WHERE key LIKE 'cost_usd%' OR key LIKE 'manual:%' "
-        "OR key IN ('fk_fee_pct','fin_stars_rub')")
+        "OR key IN ('fk_fee_pct','fin_stars_rub','nsgifts_usd_rate')")
     kv = {r["key"]: r["value"] for r in rows}
     rate = _fin_f(kv.get("cost_usd_rate")) or 90.0
     # Комиссия FreeKassa — ОДНА настройка на всю панель (та же, что в
@@ -4091,6 +4145,10 @@ def _fin_pack(pack, credits=0, nsg_name=""):
         snap = ":".join(pp[3:]).strip() if len(pp) > 3 else ""
         pn = snap or (plans[idx]["name"] if 0 <= idx < len(plans) else f"#{idx}")
         return k, cat.get("name", k or "Магазин"), cat.get("emoji", "🛍"), idx, pn
+    if p.startswith("gft:"):
+        stars = p.startswith("gft:stars:")
+        return ("tgstars" if stars else "telegram", "Telegram Stars" if stars else "Telegram Premium",
+                "⭐" if stars else "💎", 0, gift_orders.label(p, nsg_name))
     if p.startswith("nsg:"):
         return "appstore", "App Store", "🍎", 0, (nsg_name or "App Store")
     try:
@@ -4164,8 +4222,9 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         "SELECT f.order_id, f.user_id, f.pack, f.credits, f.amount_rub, "
         "       COALESCE(f.coins_spent,0) AS coins, LOWER(COALESCE(f.payment_method,'')) AS pm, "
         "       f.paid_at, n.status AS nst, n.price_rub AS nprice, n.price_usd AS nusd, "
-        "       n.service_name AS nname "
+        "       COALESCE(n.service_name,g.fields_json->>'username') AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd "
         "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
+        "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
         "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2", A, B)
     ids_all = [r["order_id"] for r in rows]
     ids_by = {"chatgpt": [], "claude": [], "perplexity": []}
@@ -4309,7 +4368,10 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         # Закуп
         cost = 0
         miss = False
-        if k not in ("appstore", "credits"):
+        if (r["pack"] or "").startswith("gft:"):
+            if r["gst"]:  # gusd — уже нетто-закупка (общая SQL-формула выше)
+                cost = round(_fin_f(r["gusd"]) * _fin_f(cfg["kv"].get("nsgifts_usd_rate", 100)))
+        elif k not in ("appstore", "credits"):
             # Подписки магазина: по кодам, если они есть (ChatGPT/Claude/
             # Perplexity), иначе одна единица закупа по тарифу.
             codes = used.get(oid) or []
@@ -4850,6 +4912,13 @@ async def _adm_order_states(conn, rows, kv, off=None) -> dict:
         if st != "paid":
             out[oid] = {"key": "cancelled", "label": st or "отменён", "level": "off"}
             continue
+        if (r["pack"] or "").startswith("gft:"):
+            gst = _g(r, "gst")
+            if not gst:
+                gst = await conn.fetchval("SELECT status FROM giftapi_orders WHERE fk_order_id=$1", oid)
+            stage, label, level = gift_orders.stage(gst)
+            out[oid] = {"key": "gft_" + stage, "level": level, "label": label}
+            continue
         _lp = lp.get(oid)
         _done_flag = (flags.get(f"order_done:{oid}") or "").strip() == "1"
         if k in _ADM_CODE_SVC:
@@ -5004,10 +5073,11 @@ _ADM_FEED_SELECT = (
     "       LOWER(COALESCE(f.payment_method,'')) AS pm, f.promo_code, "
     "       COALESCE(f.coins_spent,0) AS coins, f.paid_at, f.created_at, f.fk_intid, "
     "       COALESCE(u.username,'') AS username, COALESCE(u.full_name,'') AS full_name, "
-    "       n.status AS nst, n.price_rub AS nprice, n.service_name AS nname, "
+    "       n.status AS nst, n.price_rub AS nprice, COALESCE(n.service_name,g.fields_json->>'username') AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, "
     "       n.delivered_at AS ndel "
     "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
-    "LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id ")
+    "LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
+    "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id ")
 
 
 def _adm_nick(username, full_name, uid) -> str:
@@ -5735,7 +5805,7 @@ async def _adm_delivery_rows(conn, svc, off):
         # Прочие сервисы магазина + пакеты кредитов, но кредиты — только
         # проблемные (не 'paid'): обычная покупка кредитов выдаётся сразу и
         # засоряла бы вкладку. Ревью 06.10.2026.
-        cond = ("((f.pack LIKE 'shop:%' AND f.pack NOT LIKE 'shop:chatgpt:%' "
+        cond = ("(f.pack LIKE 'gft:%' OR (f.pack LIKE 'shop:%' AND f.pack NOT LIKE 'shop:chatgpt:%' "
                 "AND f.pack NOT LIKE 'shop:claude:%' AND f.pack NOT LIKE 'shop:perplexity:%') "
                 "OR (COALESCE(f.pack,'') NOT LIKE 'shop:%' AND COALESCE(f.pack,'') NOT LIKE 'nsg:%' "
                 "    AND f.status<>'paid'))")
@@ -5747,10 +5817,11 @@ async def _adm_delivery_rows(conn, svc, off):
         "       LOWER(COALESCE(f.payment_method,'')) AS pm, COALESCE(f.coins_spent,0) AS coins, "
         "       f.paid_at, f.promo_code, COALESCE(u.username,'') AS username, "
         "       COALESCE(u.full_name,'') AS full_name, n.status AS nst, n.price_rub AS nprice, "
-        "       n.service_name AS nname, n.pins_json, n.delivered_at AS ndel, f.fk_intid, "
+        "       COALESCE(n.service_name,g.fields_json->>'username') AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, n.pins_json, n.delivered_at AS ndel, f.fk_intid, "
         "       f.payment_method "
         "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
         "LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
+        "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
         f"WHERE {cond} AND COALESCE(f.paid_at, f.created_at) >= $1 "
         "  AND (f.status='paid' "
         # монетки вернули, а рубли через FreeKassa остались
@@ -6669,6 +6740,9 @@ async def _web_pay_rollback(order_id: str, uid: int, coins: int, nsg: bool = Fal
                     "RETURNING 1", order_id)
                 if not _row:
                     return 0
+                if order_id.startswith("gft_"):
+                    await _c_rb.execute("UPDATE giftapi_orders SET status='cancelled' "
+                                        "WHERE fk_order_id=$1 AND status='pending'", order_id)
                 if nsg:
                     await _c_rb.execute(
                         "UPDATE nsgifts_orders SET status='cancelled' "
@@ -6710,6 +6784,8 @@ async def api_shop_pay_handler(request: web.Request) -> web.Response:
         s = SHOP_CATALOG.get(key)
         if not s or not s.get("plans") or idx < 0 or idx >= len(s["plans"]):
             return web.json_response({"ok": False, "error": "not_found"}, status=404)
+        if key == "telegram" and await gift_shop.enabled("premium"):
+            return web.json_response({"ok": False, "error": "stale", "msg": "Открой Premium заново."})
         # Снимок выбранного тарифа: имя уедет в заказ, чтобы выдача не
         # зависела от того, не сдвинулись ли индексы в каталоге до оплаты.
         _p_sel = s["plans"][idx]
@@ -7611,7 +7687,8 @@ async def api_admin_all_orders_handler(request: web.Request) -> web.Response:
         _status = "cancelled" if flt == "cancelled" else "paid"
         # «Активирован» вычисляем в SQL, чтобы работали фильтр + пагинация.
         _act_sql = (
-            "((f.pack NOT LIKE 'shop:%' AND f.pack NOT LIKE 'nsg:%') "
+            "((f.pack NOT LIKE 'shop:%' AND f.pack NOT LIKE 'nsg:%' AND f.pack NOT LIKE 'gft:%') "
+            "OR EXISTS(SELECT 1 FROM giftapi_orders g WHERE g.fk_order_id=f.order_id AND g.status='completed') "
             "OR EXISTS(SELECT 1 FROM gpt_codes g WHERE g.order_id=f.order_id AND g.used_at IS NOT NULL) "
             "OR EXISTS(SELECT 1 FROM claude_codes c WHERE c.order_id=f.order_id AND c.used_at IS NOT NULL) "
             "OR EXISTS(SELECT 1 FROM perplexity_codes p WHERE p.order_id=f.order_id AND p.used_at IS NOT NULL) "
@@ -7641,8 +7718,9 @@ async def api_admin_all_orders_handler(request: web.Request) -> web.Response:
             page = max(0, min(page, pages - 1))
             rows = await conn.fetch(
                 "SELECT f.order_id, f.user_id, f.amount_rub, f.pack, f.credits, "
-                "       f.paid_at, f.num, f.fk_intid, u.username "
+                "       f.paid_at, f.num, f.fk_intid, u.username, g.status AS gst, g.fields_json->>'username' AS recipient "
                 "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
+                "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
                 f"WHERE {where_sql} ORDER BY f.paid_at DESC LIMIT {PAGE} OFFSET {page * PAGE}", *args)
             ids = [r["order_id"] for r in rows]
             gpt_used, cl_used, px_used = set(), set(), set()
@@ -7696,6 +7774,8 @@ async def api_admin_all_orders_handler(request: web.Request) -> web.Response:
                 svc = scat.get("name", svc_key or "Заказ")
                 plans = scat.get("plans", [])
                 plan = plans[idx]["name"] if 0 <= idx < len(plans) else ""
+            elif pack.startswith("gft:"):
+                svc_key, svc, _, idx, plan = _fin_pack(pack, 0, r["recipient"])
             elif pack.startswith("nsg:"):
                 svc_key, svc, plan = "appstore", "App Store", ""
             else:
@@ -7709,6 +7789,9 @@ async def api_admin_all_orders_handler(request: web.Request) -> web.Response:
                     activated, stage, stageKey = True, "Активировано", "done"
                 elif f"manual:{svc_key}:{idx}" in man_set:
                     stage, stageKey = "В работе", "work"
+            elif pack.startswith("gft:"):
+                stageKey, stage, _ = gift_orders.stage(r["gst"])
+                activated = stageKey == "done"
             elif svc_key == "appstore":
                 if nsg_map.get(oid) == "fulfilled":
                     activated, stage, stageKey = True, "Выдано", "done"
@@ -7770,6 +7853,8 @@ async def api_admin_feed_order_action_handler(request: web.Request) -> web.Respo
         if action in ("manual", "resend") and (o["status"] or "") != "paid":
             return web.json_response({"ok": False, "msg": "Заказ не в статусе «оплачен» — это действие для него недоступно"})
         uid = o["user_id"]; pack = o["pack"] or ""
+        if pack.startswith("gft:"):
+            return web.json_response({"ok": False, "msg": "Управляй выдачей из карточки GiftAPI в чате бота."})
         svc_key = ""; idx = 0
         if pack.startswith("shop:"):
             parts = pack.split(":")
@@ -9706,6 +9791,13 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
         except Exception: body = {}
         if _admin_uid_from_body(body) != ADMIN_ID:
             return web.json_response({"ok": False}, status=403)
+        if body.get("kind") == "giftapi":
+            cfg = await gift_shop.settings()
+            try:
+                info = await gift_shop.diagnostics(body.get("action"))
+            except Exception:
+                info = "GiftAPI недоступен. Проверь подключение."
+            return web.json_response({"ok": True, "giftapi": cfg, "info": info})
         welcome = await get_setting("welcome_extra", "")
         from install_guides import settings_payload
         install_payload = await settings_payload(get_setting)
@@ -9751,9 +9843,14 @@ async def api_admin_setting_save_handler(request: web.Request) -> web.Response:
         elif kind == "maintenance":
             await set_setting("maintenance", "1" if body.get("on") else "0")
             maintenance_cache_reset()   # чтобы режим включился сразу, а не через 10 с
+        elif kind == "giftapi":
+            try:
+                await gift_shop.save_settings(body)
+            except ValueError as e:
+                return web.json_response({"ok": False, "msg": str(e)}, status=400)
         elif kind == "appstore":
             if body.get("rate") is not None:
-                await set_setting("nsgifts_usd_rate", str(int(float(body["rate"]))))
+                await set_setting("nsgifts_usd_rate", gift_shop.validate("rate", body["rate"]))
             if body.get("markup") is not None:
                 await set_setting("nsgifts_markup", str(int(float(body["markup"]))))
             if body.get("threshold") is not None:
@@ -16134,6 +16231,21 @@ async def deliver_coin_order(order_id: str, user_id: int, total_rub: int) -> boo
             pass
         return False
 
+async def _gift_payment_review(order_id: str, expected, received, provider: str) -> None:
+    """Подарок GiftAPI: оплата подтверждена, но сумма не та. Ставим «требует проверки»
+    и шлём владельцу ОДИН алерт; временные сбои проверки сюда не попадают."""
+    try:
+        _p = await get_pool()
+        if await _p.fetchval(
+                "UPDATE giftapi_orders SET payment_review_at=NOW() "
+                "WHERE fk_order_id=$1 AND payment_review_at IS NULL RETURNING 1", order_id):
+            await bot.send_message(
+                ADMIN_ID, f"⚠️ GiftAPI · {order_id} · проверь платёж {provider}. "
+                f"Получено {received:.0f} ₽, ожидали {float(expected):.0f} ₽. Выдача остановлена.")
+    except Exception as e:
+        logging.error(f"gift payment review {order_id}: {e}")
+
+
 async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webhook") -> bool:
     """Зачисляет кредиты по оплаченному заказу.
 
@@ -16169,6 +16281,10 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             _fkchk = await fk_check_order_status(order_id)
             _recv = float((_fkchk or {}).get("amount") or 0)
             _exp = float(amount_rub or 0)
+            if order_id.startswith("gft_") and (_recv != _exp or (_fkchk or {}).get("status") != "paid"):
+                if (_fkchk or {}).get("status") == "paid" and _recv != _exp:
+                    await _gift_payment_review(order_id, _exp, _recv, "FreeKassa")
+                return False
             if _recv and _exp and _recv < _exp - 1.0:
                 logging.error(f"FK AMOUNT MISMATCH ({source}) order={order_id} exp={_exp} recv={_recv}")
                 try:
@@ -16183,7 +16299,8 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                     pass
                 return False
         except Exception:
-            pass
+            if order_id.startswith("gft_"):
+                return False
 
     # 1. Атомарно помечаем заказ как paid - если уже было paid, mark_paid вернёт False
     # Отметка об оплате и начисление кредитов — ОДНОЙ транзакцией.
@@ -16199,6 +16316,14 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
         async with _pool_pay.acquire() as _c_pay:
             async with _c_pay.transaction():
                 was_marked = await fk_mark_paid(order_id, conn=_c_pay)
+                if was_marked and order_id.startswith("gft_"):
+                    marked = await _c_pay.fetchval(
+                        "UPDATE giftapi_orders g SET status='paid',updated_at=NOW() FROM fk_orders f "
+                        "WHERE g.fk_order_id=$1 AND f.order_id=$1 AND g.user_id=$2 AND g.status='pending' "
+                        "AND f.amount_rub=$3 RETURNING g.id", order_id, user_id,
+                        0 if source == "coins" else int(amount_rub))
+                    if not marked:
+                        raise ValueError("GiftAPI: заказ или сумма не совпадают")
                 if was_marked and int(credits or 0) > 0:
                     await add_credits_batch(user_id, int(credits),
                                             source="purchase", days_valid=0,
@@ -16364,6 +16489,9 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                                     parse_mode="HTML")
                 return True
             await _mark_order_fulfilled(order_id)
+            return True
+        if order_id.startswith("gft_"):
+            asyncio.create_task(gift_orders.giftapi_fulfill_after_payment(order_id))
             return True
         if order_id.startswith("nsg_"):
             await nsgifts_fulfill_after_payment(order_id, user_id)
@@ -17097,6 +17225,10 @@ async def fk_webhook_handler(request: web.Request) -> web.Response:
             expected_amount = float(amount_rub)
             is_shop_order = order_id.startswith("shop_")
 
+            if order_id.startswith("gft_") and received_amount != expected_amount:
+                await gift_orders.notify(ADMIN_ID, f"GiftAPI · {order_id} · сумма не совпадает. "
+                                         f"Получено {received_amount} ₽, счёт на {expected_amount} ₽. Проверь платёж.")
+                return web.Response(text="AMOUNT MISMATCH", status=400)
             if abs(received_amount - expected_amount) > 1.0:
                 # Определяем тип заказа для правильного сообщения и логики
                 db_order_for_check = await fk_get_order(order_id)
@@ -17155,6 +17287,8 @@ async def fk_webhook_handler(request: web.Request) -> web.Response:
                             pass
                         return web.Response(text="AMOUNT MISMATCH", status=400)
         except (ValueError, TypeError) as ve:
+            if order_id.startswith("gft_"):
+                return web.Response(text="AMOUNT MISMATCH", status=400)
             logging.warning(f"FK AMOUNT parse error: {ve}")
 
         # 5. Зачисляем кредиты
@@ -17328,6 +17462,9 @@ async def setup_webhook_server():
     app.router.add_post("/api/gen/video-status", api_gen_video_status_handler)
     app.router.add_post("/api/gen/edit", api_gen_edit_handler)
     app.router.add_post("/api/gen/anim", api_gen_anim_handler)
+    app.router.add_post("/api/tg/prices", gift_shop.tg_api)
+    app.router.add_post("/api/tg/pay", gift_shop.tg_api)
+    app.router.add_post("/giftapi/webhook", gift_orders.webhook)
     app.router.add_post("/api/appstore/regions", api_appstore_regions_handler)
     app.router.add_post("/api/appstore/denoms", api_appstore_denoms_handler)
     app.router.add_post("/api/appstore/promo", api_appstore_promo_handler)
@@ -23912,7 +24049,7 @@ async def api_activate_claude_status_handler(request: web.Request) -> web.Respon
 
 # ─── Callback: клиент переоткрывает WebApp сам ───────────────────────────────
 
-def _pack_label(pack: str) -> str:
+def _pack_label(pack: str, recipient="") -> str:
     """Человекочитаемое название заказа по значению pack в fk_orders."""
     pack = pack or ""
     try:
@@ -23925,6 +24062,8 @@ def _pack_label(pack: str) -> str:
             _pl = _s.get("plans", [])
             _plname = _pl[_idx]["name"] if 0 <= _idx < len(_pl) else ""
             return (_nm + (f" {_plname}" if _plname else "")).strip() or "Заказ"
+        if pack.startswith("gft:"):
+            return gift_orders.label(pack, recipient)
         if pack.startswith("nsg:"):
             return "iCloud / App Store"
         if pack.startswith("credits:") or pack.startswith("pack"):
@@ -24884,8 +25023,9 @@ _CAB_ORDER_SQL = (
     "SELECT f.order_id, f.num, f.user_id, f.amount_rub, f.pack, f.credits, f.status, "
     "       LOWER(COALESCE(f.payment_method,'')) AS pm, COALESCE(f.coins_spent,0) AS coins, "
     "       f.paid_at, f.fulfilled_at, f.promo_code, n.status AS nst, n.delivered_at AS ndel, "
-    "       f.fk_intid, f.payment_method "
+    "       f.fk_intid, f.payment_method, g.status AS gst, g.fields_json->>'username' AS recipient "
     "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
+    "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
     "WHERE f.user_id=$1 AND f.status IN ('paid','refunded','cancelled') AND f.paid_at IS NOT NULL ")
 
 # Ключи состояний _adm_order_states, при которых выдача ещё НЕ начиналась —
@@ -24898,6 +25038,8 @@ def _client_order_stage(state: dict) -> dict:
     без «проверь», «разберись» и прочих пометок для владельца."""
     s = state or {}
     level, key = s.get("level", ""), s.get("key", "")
+    if key.startswith("gft_"):
+        return {"stage": key[4:], "stageLabel": s["label"], "note": "Подробности в чате с ботом."}
     if level == "done":
         return {"stage": "done", "stageLabel": "Готово", "note": ""}
     if level == "off":
@@ -24971,7 +25113,7 @@ async def api_cabinet_order_handler(request: web.Request) -> web.Response:
         pay = "Stars" if _pm == "stars" else ("монетками" if (int(row["coins"] or 0) > 0 and int(row["amount_rub"] or 0) == 0)
                                               else "картой / СБП")
         _uname = await _get_bot_uname()
-        out = {"ok": True, "id": oid, "num": row["num"], "label": _pack_label(row["pack"]),
+        out = {"ok": True, "id": oid, "num": row["num"], "label": _pack_label(row["pack"], row.get("recipient")),
                "svc": k, "amount": int(row["amount_rub"] or 0), "coins": int(row["coins"] or 0),
                "pay": pay, "promo": row["promo_code"] or "",
                "paidAt": _cab_dt(row["paid_at"], off),
@@ -25026,8 +25168,9 @@ async def api_cabinet_handler(request: web.Request) -> web.Response:
                     _dt = _r["paid_at"].strftime("%d.%m.%Y") if _r["paid_at"] else ""
                 except Exception:
                     _dt = ""
-                _o = {"num": _r["num"], "label": _pack_label(_r["pack"]),
-                      "amount": int(_r["amount_rub"] or 0), "date": _dt,
+                _o = {"num": _r["num"], "label": _pack_label(_r["pack"], _r.get("recipient")),
+                      "amount": int(_r["amount_rub"] or 0) + (int(_r["coins"] or 0) if _r.get("gst") else 0),
+                      "date": _dt,
                       "id": _r["order_id"], "svc": _fin_pack(_r["pack"])[0]}
                 if _r["order_id"] in _states:
                     _o.update(_client_order_stage(_states[_r["order_id"]]))

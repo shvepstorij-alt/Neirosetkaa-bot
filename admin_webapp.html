@@ -774,7 +774,7 @@ var SCREENS={};
 const groups=[
  ['Продажи','Деньги|Заказы|Выдача|Оплата по ссылке|Вход в аккаунт|Аналитика Каталога|Аналитика','wallet orders box jump user chart spark'],
  ['VPN','VPN-подборка','shield'],
- ['Каталог','Редактор цен|Модели|NS Gifts каталог|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift phone user photo grid bag board edit star'],
+ ['Каталог','Редактор цен|Модели|NS Gifts каталог|GiftAPI|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift star phone user photo grid bag board edit star'],
  ['Маркетинг','Баннеры|Промокоды|Розыгрыш|Рассылка|Промо активации|Приветствие','photo gift star chat spark user'],
  ['Клиенты','Найти по ID|Балансы|Блокировки|Рефералы|Премиум-рефералка|Партнёры','search wallet shield user star board'],
  ['Система','ChatGPT Mini App|Claude Mini App|Perplexity Mini App|Время активации|Медиа активации|Техобслуживание','spark chat search clock video gear']
@@ -800,7 +800,7 @@ SCREENS['Разделы']=function(){
 SCREENS['Настройки']=function(){
   return studioHeader('Настройки','back()')+studioScene('admin-settings','Управление','Нейросетка','Магазин и бот')+
     '<div class="wrap"><h2>Работа бота</h2><div class="panel list">'+
-    [['Техобслуживание','tune'],['Приветствие','chat'],['Время активации','clock'],['Модели','spark']].map(sectionLink).join('')+
+    [['Техобслуживание','tune'],['Приветствие','chat'],['Время активации','clock'],['Модели','spark'],['GiftAPI','star']].map(sectionLink).join('')+
     '</div><h2>Оформление</h2><div class="panel list">'+
     [['Шапка магазина','photo'],['Баннеры','board'],['Медиа активации','video'],['Промо активации','gift'],['Витрина магазина','bag']].map(sectionLink).join('')+'</div></div>';
 };
@@ -3112,6 +3112,56 @@ function orderAction(id,action){toast('…');api('/api/admin/order-action',{id:i
 function orderClarify(id){var t=(document.getElementById('ow_msg')||{}).value;if(!t){toast('Введи текст');return;}toast('Отправляю…');api('/api/admin/order-action',{id:id,action:'clarify',text:t}).then(function(d){toast(d.ok?'Отправлено ✓':'Ошибка');if(d.ok){var m=document.getElementById('ow_msg');if(m)m.value='';loadThread(id);}});}
 function delOrder(id){_gwConfirm2('Убрать ручной заказ?','Удалю ручной заказ и переписку по нему безвозвратно. Сама оплата останется в «Заказах» и «Деньгах».','Да, убрать',function(){api('/api/admin/order-delete',{id:id}).then(function(d){toast(d.ok?'Удалён':'Ошибка');if(d.ok)back();});});}
 function planLabel(svc,plan){var m={chatgpt:{plus:'Plus',pro_5x:'Pro 5×',go:'Go'},claude:{pro:'Pro',max_5x:'Max 5×',max_20x:'Max 20×'},perplexity:{pro:'Pro'}};return (m[svc]||{})[plan]||plan;}
+
+
+SCREENS["GiftAPI"]=function(){
+  setTimeout(giftSettings,0);
+  return hdr("⭐ GiftAPI","Telegram Stars и Premium")+'<div class="wrap" id="gift-settings"><div class="note">Проверяем баланс…</div></div>';
+};
+async function giftSettings(){
+  const box=document.getElementById('gift-settings');
+  if(!box)return;
+  const d=await api('/api/admin/settings',{kind:'giftapi'});
+  if(!d.ok){box.textContent='Не удалось получить настройки. Открой раздел заново.';return;}
+  const cfg=d.giftapi;
+  const fields=[['rate','Курс доллара · общий с NS.Gifts, ₽',50,500],
+    ['markup','Общая наценка, %',0,100],['stars','Наценка Stars, %',0,100],
+    ['premium','Наценка Premium, %',0,100],['threshold','Порог уведомления о балансе, $',0,999999999]];
+  box.innerHTML='<div class="panel list"><div class="line">'+adminPiece('wallet','mint')+esc(d.info)+'</div>'+
+    ['stars','premium'].map(k=>'<label class="line">'+adminPiece(k==='stars'?'star':'gift',k==='stars'?'peach':'lilac')+
+      '<span class="grow">'+(k==='stars'?'Telegram Stars':'Автовыдача Premium')+'</span>'+
+      '<input style="width:24px;height:24px;accent-color:var(--cta)" type="checkbox" id="g-'+k+'On" '+(cfg[k+'On']==='1'?'checked':'')+'></label>').join('')+
+    '</div><div class="note">Когда автовыдача Premium выключена, остаётся ручное оформление.</div>'+
+    '<form>'+fields.map(([key,title,min,max])=>'<label class="fl" for="g-'+key+'">'+title+'</label>'+
+      '<input class="f" type="number" inputmode="decimal" step="any" min="'+min+'" max="'+max+'" id="g-'+key+'" value="'+esc(cfg[key])+'" '+
+      (key==='stars'||key==='premium'?'placeholder="Общая наценка"':'required')+'>').join('')+
+    '<div class="note">Наценки от 0 до 100 %. Оставь поле товара пустым для общей наценки.</div>'+
+    '<button class="btn">Сохранить</button></form><button class="btn sec" data-gift="check">Проверка связи</button>'+
+    '<button class="btn sec" data-gift="catalog">Каталог GiftAPI</button><div class="block" style="white-space:pre-wrap;overflow-wrap:anywhere" hidden></div>';
+  box.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();
+    const body={kind:'giftapi'};
+    for(const k of Object.keys(cfg)){
+      const input=box.querySelector('#g-'+k);
+      const v=input.type==='checkbox'?input.checked:input.value;
+      if((typeof v==='boolean'?String(+v):v)!==cfg[k])body[k]=v;
+    }
+    if(Object.keys(body).length===1)return toast('Нет изменений');
+    const button=box.querySelector('form button');
+    button.disabled=true;
+    const r=await api('/api/admin/setting-save',body);
+    button.disabled=false;
+    if(r.ok)Object.keys(cfg).forEach(k=>{if(k in body)cfg[k]=typeof body[k]==='boolean'?String(+body[k]):body[k];});
+    toast(r.ok?'Сохранено ✓':r.msg||'Не удалось сохранить настройки');
+  };
+  box.querySelectorAll('[data-gift]').forEach(b=>b.onclick=async()=>{
+    const out=box.lastElementChild;
+    out.hidden=false;
+    out.textContent='Загружаем…';
+    const result=await api('/api/admin/settings',{kind:'giftapi',action:b.dataset.gift});
+    out.textContent=result.info||'Проверь подключение и попробуй снова.';
+  });
+}
 
 /* Управление */
 SCREENS["Приветствие"]=function(){

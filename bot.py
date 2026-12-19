@@ -57,6 +57,7 @@ import handlers_perplexity
 import handlers_giveaway
 import handlers_linkpay
 import handlers_nsgifts
+import handlers_giftapi
 import handlers_desc
 import sms_numbers   # виртуальные номера: кнопки в чате + фоновая проверка SMS
 import stock_accounts  # автовыдача аккаунтов (CapCut): команда /stock_give
@@ -423,6 +424,11 @@ async def main():
     from payment_receipt import loop as receipts_loop
     _spawn_bg(service_cards_loop, "service_order_cards")
     _spawn_bg(receipts_loop, "payment_receipts")
+    from giftapi import client as gift_client
+    if gift_client.ready:
+        from background import giftapi_stuck_orders_loop, giftapi_balance_alert_loop
+        _spawn_bg(giftapi_stuck_orders_loop, "giftapi_stuck_orders_loop")
+        _spawn_bg(giftapi_balance_alert_loop, "giftapi_balance_alert_loop")
     # NS Gifts: инициализируем клиент и фоновые задачи
 
     if NSGIFTS_USER_ID and NSGIFTS_LOGIN and NSGIFTS_API_SECRET:

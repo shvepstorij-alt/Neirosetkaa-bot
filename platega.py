@@ -227,8 +227,12 @@ async def create_tx(order_id: str, amount: float, user_id: int, username: str = 
     return d
 
 
-async def tx_status(tx_id: str) -> str:
+async def tx_status(tx_id: str, expected=None) -> str:
     st, d = await _api("GET", f"/transaction/{tx_id}")
+    if expected is not None and st == 200 and str(d.get("status")).upper() == "CONFIRMED":
+        details = d.get("paymentDetails") or d
+        if details.get("currency", "RUB") != "RUB" or float(details.get("amount") or 0) != float(expected):
+            return "MISMATCH"
     return str(d.get("status") or "").upper() if st == 200 else ""
 
 
@@ -245,6 +249,8 @@ async def _choose_and_redirect(order_id: str, amount: float):
         r = await c.fetchrow("SELECT * FROM pay_route WHERE order_id=$1", order_id)
     if r:
         r = dict(r)
+        if order_id.startswith("gft_") and r["status"] == "MISMATCH":
+            return None, "mismatch"
         if r["provider"] == "platega" and r.get("redirect") and float(r["amount"]) == float(amount) \
                 and r["status"] == "PENDING" and time.time() - r["created_at"].timestamp() < 14 * 60:
             return r["redirect"], "platega"
@@ -310,11 +316,23 @@ async def _serve(order_id: str, amount_str: str):
         if o and str(o.get("status")) == "paid":
             return web.Response(text="✅ Этот заказ уже оплачен. Вернитесь в бота.",
                                 content_type="text/plain", charset="utf-8")
+        # Подарки GiftAPI: принимаем оплату только по живому счёту. Просроченный
+        # заказ (монетки уже вернул фоновый возврат) или отменённый — не к оплате.
+        if order_id.startswith("gft_") and o and str(o.get("status") or "pending") != "pending":
+            return web.Response(text="Этот счёт закрыт. Вернитесь в бота и оформите заказ заново.",
+                                status=410, content_type="text/plain", charset="utf-8")
         url, prov = await _choose_and_redirect(order_id, float(amount_str))
     except Exception as e:
         logging.error(f"/pay {order_id}: {e}", exc_info=True)
+        if order_id.startswith("gft_"):
+            # Не уводим в FreeKassa вслепую: можно обойти удержание MISMATCH и взять оплату дважды.
+            return web.Response(text="Не удалось проверить счёт. Обновите страницу через минуту.",
+                                status=503, content_type="text/plain", charset="utf-8")
         from config import fk_pay_url_direct
-        url = fk_pay_url_direct(float(amount_str), order_id)
+        url, prov = fk_pay_url_direct(float(amount_str), order_id), "fk"
+    if prov == "mismatch" and not url:
+        return web.Response(text="Платёж на проверке. Не платите повторно, свяжитесь с поддержкой.",
+                            status=409, content_type="text/plain", charset="utf-8")
     if not url:
         return web.Response(text="Заказ не найден. Вернитесь в бота и оформите оплату заново.",
                             status=404, content_type="text/plain", charset="utf-8")
@@ -325,15 +343,39 @@ async def _serve(order_id: str, amount_str: str):
 _locks: dict = {}
 
 
-async def _confirm(order_id: str, tx_id: str, amount: float, source: str) -> None:
+async def _mismatch(pool, order_id, expected, amount=None):
+    changed = await pool.fetchval(
+        "UPDATE pay_route SET status='MISMATCH',updated_at=NOW() "
+        "WHERE order_id=$1 AND status<>'MISMATCH' RETURNING 1", order_id)
+    try:
+        await pool.execute("UPDATE giftapi_orders SET payment_review_at=COALESCE(payment_review_at,NOW()) "
+                           "WHERE fk_order_id=$1", order_id)
+    except Exception as exc:
+        logging.warning("Platega review flag %s: %s", order_id, type(exc).__name__)
+    if changed:
+        detail = f"Получено {amount} ₽" if amount is not None else "Сумма или валюта не совпадает"
+        try:
+            await bot.send_message(ADMIN_ID, f"⚠️ GiftAPI · {order_id} · проверь платёж Platega. "
+                                   f"{detail}, ожидали {expected} ₽.")
+        except Exception as exc:
+            logging.warning("Platega mismatch alert %s: %s", order_id, type(exc).__name__)
+
+
+async def _confirm(order_id: str, tx_id: str, amount: float, source: str) -> bool | None:
     """Оплата в Platega подтверждена → обычная выдача, как после FreeKassa."""
     lock = _locks.setdefault(order_id, asyncio.Lock())
     async with lock:
         from db import fk_get_order
         p = await _pool()
-        async with p.acquire() as c:
-            await c.execute("UPDATE pay_route SET status='CONFIRMED', updated_at=NOW() "
-                            "WHERE order_id=$1", order_id)
+        if order_id.startswith("gft_"):
+            expected = await p.fetchval("SELECT amount_rub FROM fk_orders WHERE order_id=$1", order_id)
+            if not expected or amount != expected:
+                await _mismatch(p, order_id, expected, amount)
+                return False
+        changed = await p.execute("UPDATE pay_route SET status='CONFIRMED', updated_at=NOW() "
+                                  "WHERE order_id=$1 AND status<>'MISMATCH'", order_id)
+        if order_id.startswith("gft_") and changed == "UPDATE 0":
+            return False
         o = await fk_get_order(order_id)
         if not o:
             logging.warning(f"platega: заказ {order_id} не найден")
@@ -391,7 +433,10 @@ async def callback_handler(request):
         return web.Response(text="ok")
     try:
         if status == "CONFIRMED":
-            await _confirm(order_id, tx_id, float(d.get("amount") or 0), "callback")
+            amount = float(d.get("amount") or 0)
+            if order_id.startswith("gft_") and d.get("currency", "RUB") != "RUB":
+                amount = 0
+            await _confirm(order_id, tx_id, amount, "callback")
         elif status in ("CANCELED", "CHARGEBACKED", "DISPUTED", "PARTIALLY_REFUNDED"):
             p = await _pool()
             async with p.acquire() as c:
@@ -420,9 +465,11 @@ async def poll_loop():
                         "AND created_at > NOW() - INTERVAL '40 minutes'")
                 for r in rows:
                     try:
-                        st = await tx_status(r["tx_id"])
+                        st = await tx_status(r["tx_id"], r["amount"] if r["order_id"].startswith("gft_") else None)
                         if st == "CONFIRMED":
                             await _confirm(r["order_id"], r["tx_id"], float(r["amount"]), "poll")
+                        elif st == "MISMATCH" and r["order_id"].startswith("gft_"):
+                            await _mismatch(p, r["order_id"], r["amount"])
                         elif st in ("CANCELED", "CHARGEBACKED"):
                             async with p.acquire() as c:
                                 await c.execute("UPDATE pay_route SET status=$2, updated_at=NOW() "
@@ -447,7 +494,7 @@ async def pay_redirect_legacy_handler(request):
 
 async def check_order(order_id: str):
     """Для кнопок «Проверить оплату» и автосверки: если заказ ушёл в Platega —
-    спрашиваем Platega. → {"status": "paid"|"new", "amount": …} или None
+    спрашиваем Platega. → {"status": "paid"|"new"|"failed", "amount": …} или None
     (заказ не через Platega — проверяйте FreeKassa)."""
     if not configured():
         return None
@@ -456,17 +503,23 @@ async def check_order(order_id: str):
         r = await c.fetchrow("SELECT * FROM pay_route WHERE order_id=$1", order_id)
     if not r or r["provider"] != "platega" or not r["tx_id"]:
         return None
+    if r["status"] == "MISMATCH":
+        return {"status": "failed"}
     if r["status"] == "CONFIRMED":
         return {"status": "paid", "amount": float(r["amount"])}
     try:
-        st = await tx_status(r["tx_id"])
+        st = await tx_status(r["tx_id"], r["amount"] if order_id.startswith("gft_") else None)
     except Exception as e:
         logging.warning(f"platega check {order_id}: {e}")
         return {"status": "new", "amount": float(r["amount"])}
+    if st == "MISMATCH" and order_id.startswith("gft_"):
+        await _mismatch(p, order_id, r["amount"])
+        return {"status": "failed"}
     if st == "CONFIRMED":
         lock = _locks.get(order_id)
         if not (lock and lock.locked()):          # не входим повторно в ту же выдачу
-            await _confirm(order_id, r["tx_id"], float(r["amount"]), "check")
+            if await _confirm(order_id, r["tx_id"], float(r["amount"]), "check") is False:
+                return {"status": "failed"}
         return {"status": "paid", "amount": float(r["amount"])}
     return {"status": "new", "amount": float(r["amount"])}
 

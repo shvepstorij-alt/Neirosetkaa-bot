@@ -273,7 +273,7 @@ async def cmd_start(message: Message, state: FSMContext):
         _svc_key = parts[1][5:]
         try:
             from handlers_shop import build_service_screen
-            _t, _kb = await build_service_screen(_svc_key, uid)
+            _t, _kb = await build_service_screen(_svc_key, uid, message.from_user.username)
             if _t:
                 await message.answer(_t, reply_markup=_kb, parse_mode="HTML")
         except Exception as _e:
@@ -759,7 +759,10 @@ _PURCHASE_PAY = {"sbp": "СБП", "card": "карта", "stars": "Telegram Stars
 def _purchase_card(p) -> str:
     """Карточка одного заказа для клиента: номер, товар, дата, сумма, оплата, выдача."""
     pack = p["pack"] or ""
-    if pack.startswith("shop:"):
+    if pack.startswith("gft:"):
+        import gift_orders
+        title = gift_orders.label(pack, p.get("recipient"))
+    elif pack.startswith("shop:"):
         parts = pack.split(":")
         svc_key = parts[1] if len(parts) > 1 else pack
         svc = SHOP_CATALOG.get(svc_key, {}) or {}
@@ -780,6 +783,8 @@ def _purchase_card(p) -> str:
         pay_state = status or "—"
     if status == "refunded":
         give_state = ""
+    elif pack.startswith("gft:"):
+        give_state = gift_orders.stage(p.get("gst"))[1]
     elif not pack.startswith("shop:"):
         give_state = ""  # кредиты зачисляются сразу, отметки выдачи у них нет
     elif p["fulfilled_at"]:
@@ -810,11 +815,12 @@ async def profile_history(cb: CallbackQuery):
         pool = await get_pool()
         async with pool.acquire() as conn:
             rows = await conn.fetch(
-                """SELECT num, order_id, pack, amount_rub, credits, status, paid_at, created_at,
-                          fulfilled_at, fk_intid, payment_method, promo_code
-                   FROM fk_orders
-                   WHERE user_id=$1 AND status IN ('paid','refunded')
-                   ORDER BY COALESCE(paid_at, created_at) DESC NULLS LAST, num DESC
+                """SELECT num, order_id, pack, COALESCE(g.price_rub,f.amount_rub) AS amount_rub,
+                          credits, f.status, paid_at, f.created_at, fulfilled_at, fk_intid, payment_method,
+                          promo_code, g.status AS gst, g.fields_json->>'username' AS recipient
+                   FROM fk_orders f LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id
+                   WHERE f.user_id=$1 AND f.status IN ('paid','refunded')
+                   ORDER BY COALESCE(paid_at, f.created_at) DESC NULLS LAST, num DESC
                    LIMIT $2 OFFSET $3""",
                 uid, PURCHASES_PAGE + 1, offset
             )

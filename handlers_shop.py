@@ -1,3 +1,4 @@
+import gift_shop
 from gpt_order_card import send as service_card_send
 from payment_receipt import safe_send as send_payment_receipt
 # -*- coding: utf-8 -*-
@@ -114,6 +115,11 @@ async def shop_renew(cb: CallbackQuery):
             if isinstance(_v, dict) and (_k.lower() == _kl or _kl in _v.get("name", "").lower()):
                 key, s = _k, _v
                 break
+    if key == "telegram" and await gift_shop.enabled("premium"):
+        from handlers_giftapi import start_screen
+        text, kb = start_screen("premium", cb.from_user.username)
+        await cb.message.answer(text, reply_markup=kb)
+        return
     _shop_kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🛍 Магазин", callback_data="menu_shop")]])
     try:
@@ -159,7 +165,7 @@ async def shop_renew(cb: CallbackQuery):
             pass
 
 
-def _build_shop_menu():
+async def _build_shop_menu():
     """Строит (text, kb) магазина. Используется и inline-кнопкой, и нижней reply-кнопкой."""
     text = (
         "🛍 <b>Магазин подписок Neirosetka</b>\n\n"
@@ -221,6 +227,8 @@ def _build_shop_menu():
             row = []
     if row:
         rows.append(row)
+    if await gift_shop.enabled("stars"):
+        rows.insert(0, [InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="gft:start:stars")])
     # Каталог NS Gifts: гифт-карты игр и сервисов (Battle.net, EA, Nintendo, PS, Roblox…)
     rows.append([InlineKeyboardButton(
         text="🎁 Гифт-карты и игры",
@@ -237,7 +245,7 @@ def _build_shop_menu():
 
 @dp.callback_query(F.data == "menu_shop")
 async def menu_shop(cb: CallbackQuery):
-    text, kb = _build_shop_menu()
+    text, kb = await _build_shop_menu()
     try:
         await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:
@@ -249,7 +257,7 @@ async def menu_shop(cb: CallbackQuery):
 async def reply_shop(message: Message, state: FSMContext):
     """Нижняя reply-кнопка «🛍️ Магазин» — открывает каталог новым сообщением."""
     await state.clear()
-    text, kb = _build_shop_menu()
+    text, kb = await _build_shop_menu()
     await message.answer(text, reply_markup=kb, parse_mode="HTML")
 
 
@@ -359,13 +367,18 @@ async def sub_renew(cb: CallbackQuery, state: FSMContext):
             pass
 
 
-async def build_service_screen(key: str, uid: int = 0):
+async def build_service_screen(key: str, uid: int = 0, username=None):
     """Строит экран сервиса магазина (текст + клавиатура).
     Возвращает (text, kb) либо (None, None), если сервис/тарифы не найдены.
     Используется и в callback shop_svc, и в deep-link /start shop_<key>.
 
     uid нужен для партнёрских цен: клиент партнёра видит каталог с наценкой,
     и показ обязан совпадать с тем, что спишется при оплате."""
+    if key in ("telegram", "tgstars"):
+        product = "premium" if key == "telegram" else "stars"
+        if await gift_shop.enabled(product):
+            from handlers_giftapi import start_screen
+            return start_screen(product, username)
     s = SHOP_CATALOG.get(key)
     if not s or not s.get("plans"):
         return None, None
@@ -492,6 +505,12 @@ async def shop_service(cb: CallbackQuery):
     if not s:
         await cb.answer("Сервис не найден", show_alert=True)
         return
+    if key == "telegram" and await gift_shop.enabled("premium"):
+        from handlers_giftapi import start_screen
+        text, kb = start_screen("premium", cb.from_user.username)
+        await cb.answer()
+        await cb.message.answer(text, reply_markup=kb)
+        return
     if is_sms_service(key, s.get("name", "")):
         await _sms_redirect(cb, key)
         return
@@ -499,7 +518,7 @@ async def shop_service(cb: CallbackQuery):
         logging.warning(f"shop_service: no plans for key={key!r}")
         await cb.answer("У этого сервиса пока нет тарифов. Напишите Александру.", show_alert=True)
         return
-    text, kb = await build_service_screen(key, cb.from_user.id)
+    text, kb = await build_service_screen(key, cb.from_user.id, cb.from_user.username)
     try:
         await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
     except Exception:
@@ -563,6 +582,8 @@ async def shop_confirm(cb: CallbackQuery, state: FSMContext):
     parts = cb.data.split(":")
     key = parts[1]
     plan_idx = int(parts[2])
+    if key == "telegram" and await gift_shop.enabled("premium"):
+        return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s["plans"]):
         await cb.answer("Ошибка", show_alert=True)
@@ -724,6 +745,8 @@ async def shop_pay_sbp(cb: CallbackQuery, state: FSMContext):
     parts = cb.data.split(":")
     key = parts[1]
     plan_idx = int(parts[2])
+    if key == "telegram" and await gift_shop.enabled("premium"):
+        return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s.get("plans", [])):
         await cb.answer("Ошибка", show_alert=True)
@@ -1108,6 +1131,8 @@ async def pay_coins_credits(cb: CallbackQuery, state: FSMContext):
 async def shop_full_coins(cb: CallbackQuery, state: FSMContext):
     parts = cb.data.split(":")
     key, plan_idx = parts[1], int(parts[2])
+    if key == "telegram" and await gift_shop.enabled("premium"):
+        return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s.get("plans", [])):
         await cb.answer("Ошибка", show_alert=True)
@@ -1225,6 +1250,8 @@ async def shop_full_coins(cb: CallbackQuery, state: FSMContext):
 async def shop_coins_sbp(cb: CallbackQuery, state: FSMContext):
     parts = cb.data.split(":")
     key, plan_idx = parts[1], int(parts[2])
+    if key == "telegram" and await gift_shop.enabled("premium"):
+        return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s.get("plans", [])):
         await cb.answer("Ошибка", show_alert=True)
@@ -2174,6 +2201,10 @@ async def check_pay_handler(cb: CallbackQuery):
         if db_order["user_id"] != uid:
             await cb.message.answer("⚠️ Этот заказ принадлежит другому аккаунту.")
             return
+
+        if order_id.startswith("gft_"):
+            from handlers_giftapi import payment_status
+            return await payment_status(cb, db_order, order_id)
 
         # 3. Уже оплачен?
         if db_order["status"] == "paid":

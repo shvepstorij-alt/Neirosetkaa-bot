@@ -560,6 +560,7 @@ def kb_admin_panel():
         [InlineKeyboardButton(text="ChatGPT Mini App",    callback_data="adm_gpt_webapp", **_gpt)],
         [InlineKeyboardButton(text="Claude Mini App",     callback_data="adm_claude_webapp", **_cl)],
         [InlineKeyboardButton(text="Perplexity Mini App", callback_data="adm_perplexity_webapp", **_px)],
+        [InlineKeyboardButton(text="⭐ GiftAPI", callback_data="adm_gft:menu")],
         [InlineKeyboardButton(text="Настройка App Store", callback_data="adm_nsgifts", **_ap)],
         *([[InlineKeyboardButton(text="🧠 Сообщество (тест)", web_app=WebAppInfo(url=webapp_url("/webapp/community")))]] if WEBAPP_BASE_URL else []),
         *([[InlineKeyboardButton(text="🎛️ Mini App (бета)", web_app=WebAppInfo(url=webapp_url("/webapp/admin")))]] if WEBAPP_BASE_URL else []),

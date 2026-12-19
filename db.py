@@ -941,6 +941,54 @@ async def init_db():
             )
         """)
         await conn.execute("""
+            CREATE TABLE IF NOT EXISTS giftapi_orders (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL,
+                fk_order_id TEXT UNIQUE NOT NULL,
+                external_id TEXT UNIQUE NOT NULL,
+                product TEXT NOT NULL CHECK (product IN ('stars','premium')),
+                sku_id TEXT NOT NULL,
+                fields_json JSONB NOT NULL,
+                quantity INTEGER NOT NULL,
+                price_usd NUMERIC NOT NULL,
+                price_rub INTEGER NOT NULL,
+                giftapi_uuid TEXT UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                delivery_json JSONB, refund_json JSONB, error_msg TEXT,
+                created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+                completed_at TIMESTAMPTZ, delivered_at TIMESTAMPTZ
+            );
+            CREATE INDEX IF NOT EXISTS giftapi_queue ON giftapi_orders(status, updated_at);
+            CREATE TABLE IF NOT EXISTS giftapi_events (
+                idempotency_key TEXT PRIMARY KEY, event TEXT NOT NULL, order_uuid TEXT NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW(), handled_at TIMESTAMPTZ
+            );
+            ALTER TABLE giftapi_orders
+                ADD COLUMN IF NOT EXISTS checkout_id UUID,
+                ADD COLUMN IF NOT EXISTS checkout_url TEXT,
+                ADD COLUMN IF NOT EXISTS cost_usd NUMERIC,
+                ADD COLUMN IF NOT EXISTS admin_notified_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0,
+                ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                ADD COLUMN IF NOT EXISTS payment_review_at TIMESTAMPTZ;
+            CREATE UNIQUE INDEX IF NOT EXISTS giftapi_checkout ON giftapi_orders(user_id, checkout_id);
+            ALTER TABLE giftapi_events
+                ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0,
+                ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+            CREATE INDEX IF NOT EXISTS giftapi_pending_events ON giftapi_events(next_retry_at)
+                WHERE handled_at IS NULL;
+            CREATE INDEX IF NOT EXISTS giftapi_retries ON giftapi_orders(status, next_retry_at);
+            -- Older supplier refunds had no client compensation marker.
+            WITH reopened AS (
+                UPDATE giftapi_orders SET status='supplier_refunded', admin_notified_at=NULL,
+                    attempts=0, next_retry_at=NOW(), updated_at=NOW()
+                WHERE status='refunded' AND refund_json->>'method' IS DISTINCT FROM 'coins'
+                    AND (refund_json->>'status' IN ('full','partial') OR refund_json ? 'amount')
+                RETURNING fk_order_id
+            )
+            UPDATE fk_orders SET fulfilled_at=NULL WHERE order_id IN (SELECT fk_order_id FROM reopened);
+        """)
+        await conn.execute("""
             CREATE TABLE IF NOT EXISTS nsgifts_orders (
                 id            SERIAL PRIMARY KEY,
                 user_id       BIGINT NOT NULL,
@@ -1005,6 +1053,10 @@ async def init_db():
                 pass
         for _k, _v in [
             ("nsgifts_usd_rate",          "100"),
+            ("giftapi_markup", "12"),
+            ("giftapi_balance_threshold", "20"),
+            ("giftapi:enabled:stars", "0"),
+            ("giftapi:enabled:premium", "0"),
             ("nsgifts_markup",            "15"),
             ("nsgifts_balance_threshold", "30"),
         ]:

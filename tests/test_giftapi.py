@@ -1,0 +1,545 @@
+import asyncio
+import inspect
+import json
+from uuid import uuid4
+import os
+import time
+import unittest
+from decimal import Decimal
+from unittest.mock import AsyncMock, Mock, patch
+
+os.environ.setdefault("BOT_TOKEN", "123:test")
+with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
+    import common
+    import config
+    import giftapi
+    import gift_orders
+    import gift_shop
+    import handlers_shop
+    import handlers_giftapi as chat
+    import background
+    import platega
+    import db
+
+
+def mock_pool():
+    pool, conn = AsyncMock(), AsyncMock()
+    pool.acquire = Mock(return_value=Mock(__aenter__=AsyncMock(return_value=conn),
+                                          __aexit__=AsyncMock(return_value=False)))
+    conn.transaction = Mock(return_value=Mock(__aenter__=AsyncMock(), __aexit__=AsyncMock(return_value=False)))
+    pool.fetchrow.return_value = None
+    return pool, conn
+
+
+def problem(status):
+    return dict(id=1, fk_order_id="gft_test", user_id=123, product="stars", quantity=500, price_rub=800,
+                fields_json='{"username":"alice"}', status=status, error_msg=None,
+                refund_json='{"status":"full","amount":7}' if status == "supplier_refunded" else None)
+
+
+class GiftTests(unittest.IsolatedAsyncioTestCase):
+    def test_documented_message(self):
+        self.assertEqual(giftapi.signature("example", 1768478058,
+                         "019bc0dd-8562-7173-afd9-a5cc534fafb7", "ORD-12345"),
+                         "32434365ded90c965a9d242281382e5889c2350c2bd2c6757eaa8453e5f9b892")
+
+    def test_validation(self):
+        for name in ("x"*32, "name_2", "12345"):
+            self.assertEqual(giftapi.username("@"+name), name)
+        for bad in ("abcd", "a"*33, "@@hello", "имя123", "a b c", None, "user.name"):
+            with self.assertRaises(ValueError):
+                giftapi.username(bad)
+        for n in [50, 51, 10000, *giftapi.PRESETS["stars"]]:
+            self.assertEqual(giftapi.quantity("stars", n), n)
+        for n in (49, 10001, True, 55.5, "50.0", -50):
+            with self.assertRaises(ValueError):
+                giftapi.quantity("stars", n)
+        with self.assertRaises(ValueError):
+            giftapi.quantity("premium", 4)
+        for v in ("-1", "100.01", "NaN", "inf", ""):
+            with self.assertRaises(ValueError):
+                gift_shop.validate("markup", v)
+        self.assertEqual(gift_shop.validate("stars", ""), "")
+        self.assertEqual(gift_shop.validate("premium", 0), "0")
+        self.assertEqual(gift_shop.validate("markup", 100), "100")
+
+    async def test_prices_and_override(self):
+        products = [{"name": "Telegram Stars", "denomination_type": "custom",
+                     "fields": [{"code": "tg_login", "name": "Telegram Username"}, {"code": "amount"}],
+                     "skus": [{"id": "s"}]}]
+        prices = [{"sku_id": "s", "stock": 5, "currency": "STARS", "rate": 0.015}]
+        cfg = {k: v[1] for k, v in gift_shop.SETTINGS.items()}
+        with patch.object(gift_shop, "enabled", AsyncMock(return_value=True)), \
+                patch.object(gift_shop, "settings", AsyncMock(return_value=cfg)), \
+                patch.object(gift_shop.client, "products", AsyncMock(return_value=products)), \
+                patch.object(gift_shop.client, "pricelist", AsyncMock(return_value=prices)):
+            offers = await gift_shop.offers("stars", "abcde")
+            self.assertEqual(offers[50][:3], (90, "s", {"tg_login": "abcde", "amount": 50}))
+            self.assertEqual(offers[1000][0], 1700)
+            cfg["stars"] = "0"
+            self.assertEqual((await gift_shop.offers("stars", "abcde"))[1000][0], 1500)
+            self.assertEqual((await gift_shop.offers("stars", "abcde", 9999))[9999][0], 15000)
+
+    async def test_stale_price_cannot_debit_coins(self):
+        body = dict(product="premium", username="@alice", quantity=3, expPrice=1200, method="coins",
+                    checkout_id=str(uuid4()), expCoins=1200)
+        with patch.dict("sys.modules", common=common, config=config), \
+                patch.object(gift_shop, "get_pool", AsyncMock(return_value=mock_pool()[0])), \
+                patch.object(gift_shop, "offers", AsyncMock(return_value={3: (1400, "sku", {}, 12)})), \
+                patch.object(gift_shop, "deduct_coins", AsyncMock()) as debit:
+            self.assertEqual((await gift_shop.checkout(1, body))["error"], "stale")
+            debit.assert_not_called()
+
+    async def test_premium_sku(self):
+        products = [{"name": "Telegram Premium", "denomination_type": "fixed",
+                     "fields": [{"code": "telegram_username", "required": True}],
+                     "skus": [{"id": str(n), "name": f"{n} months"} for n in (3, 6, 12)]}]
+        prices = {"6": {"stock": 100, "currency": "USD", "price": 16.48}}
+        self.assertEqual(giftapi.resolve_offer(products, prices, "premium", 6, "alice"),
+                         ("6", {"telegram_username": "alice"}, Decimal("16.48")))
+
+    async def test_catalog_pagination_and_stale_cache(self):
+        api = giftapi.GiftAPI()
+        api._request = AsyncMock(side_effect=[
+            {"data": [1], "meta": {"next_cursor": "next"}}, {"data": [2]}, giftapi.GiftError(503)])
+        with patch.object(giftapi, "time", Mock(monotonic=Mock(side_effect=[0, 599, 601]))):
+            for _ in range(3):
+                self.assertEqual(await api.products(), [1, 2])
+        self.assertEqual(api._request.await_count, 3)
+
+    async def test_refund_from_authoritative_get(self):
+        pool, conn = mock_pool()
+        conn.fetchrow.return_value = problem("supplier_refunded")
+        order = dict(id="uuid", external_id="gft_test", status="completed", refund=dict(status="full", amount=7))
+        with patch.object(gift_orders, "get_pool", AsyncMock(return_value=pool)), \
+                patch.object(gift_orders.client, "get_order", AsyncMock(return_value=order)), \
+                patch.object(gift_orders, "notify", AsyncMock()) as notice:
+            await gift_orders.process_event("key", "order.refunded", "uuid")
+            self.assertEqual(conn.fetchrow.call_args.args[3], "supplier_refunded")
+            self.assertEqual(json.loads(conn.fetchrow.call_args.args[5]), order["refund"])
+            self.assertIn("fulfilled_at=NULL", conn.execute.call_args.args[0])
+            self.assertEqual(notice.await_count, 1)
+            self.assertEqual(notice.call_args.args[0], gift_orders.ADMIN_ID)
+            buttons = notice.call_args.kwargs["reply_markup"].inline_keyboard
+            self.assertEqual([r[0].text for r in buttons], ["Вернуть монетами", "Закрыть вручную"])
+
+    async def test_disabled_manual(self):
+        svc = {"name": "Telegram Premium", "emoji": "💎", "plans": [{"name": "3 месяца", "price": 1090}]}
+        with patch.object(handlers_shop, "gift_shop", gift_shop), \
+                patch.object(gift_shop, "get_setting", AsyncMock(side_effect=lambda key, default: default)), \
+                patch.dict(handlers_shop.SHOP_CATALOG, telegram=svc, clear=True):
+            text, kb = await handlers_shop.build_service_screen("telegram")
+            self.assertIn("3 месяца", text)
+            self.assertEqual(kb.inline_keyboard[0][0].callback_data, "shop_confirm:telegram:0")
+            self.assertNotIn("gft:", str((await handlers_shop._build_shop_menu())[1]))
+
+    def test_labels_and_stages(self):
+        self.assertEqual(common._pack_label("gft:stars:500", "alice"), "⭐ 500 Telegram Stars для @alice")
+        self.assertIn("@alice", common._fin_pack("gft:premium:6", 0, "alice")[4])
+        for status, expected in (("completed", "done"), ("processing", "delivering"),
+                                 ("refunded", "refunded"), ("failed", "delivering"),
+                                 ("supplier_refunded", "delivering")):
+            stage, label, level = gift_orders.stage(status)
+            self.assertEqual(common._client_order_stage(
+                {"key": "gft_"+stage, "label": label, "level": level})["stage"], expected)
+
+    async def test_webhook(self):
+        ts = str(int(time.time()))
+        event, key = "order.status_changed", "770e8400-e29b-41d4-a716-446655440002"
+        order_id = "32161770-8560-4377-9795-e8a70aaceb09"
+        req = Mock(headers={"X-Timestamp": ts, "X-Signature": "bad"})
+        req.json = AsyncMock(return_value={"event": event, "idempotency_key": key,
+                                           "data": {"order": {"id": order_id}}})
+        pool = AsyncMock()
+        pool.fetchval.side_effect = [1, None]
+        with patch.object(gift_orders.client, "secret", "test"), \
+                patch.object(gift_orders, "get_pool", AsyncMock(return_value=pool)), \
+                patch.object(gift_orders, "process_event", AsyncMock()) as process:
+            self.assertEqual((await gift_orders.webhook(req)).status, 401)
+            req.headers["X-Signature"] = giftapi.signature("test", ts, event, key)
+            for _ in range(2):
+                self.assertEqual((await gift_orders.webhook(req)).status, 204)
+            await asyncio.sleep(0)
+            process.assert_awaited_once_with(key, event, order_id)
+
+
+class FulfillmentTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.row = dict(paid=100, price_rub=100, price_usd=Decimal("1"), sku_id="sku",
+                        giftapi_uuid=None, fields_json=json.dumps({"fields": {"username": "alice"}}))
+        self.pool = AsyncMock()
+        self.pool.fetchrow.side_effect = [self.row, None]
+        self.api = AsyncMock()
+        self.api.quote.return_value = {"currency": "USD", "total_amount": 1.05, "quote_id": "q"}
+        self.api.create_order.return_value = {"id": "uuid", "external_id": "gft_test"}
+        self.apply = AsyncMock()
+        self.fail_order = AsyncMock()
+        self.enterContext(patch.multiple(gift_orders, get_pool=AsyncMock(return_value=self.pool),
+                                         client=self.api, apply_result=self.apply, fail=self.fail_order))
+
+    async def test_double_call(self):
+        await asyncio.gather(*(gift_orders.giftapi_fulfill_after_payment("gft_test") for _ in range(2)))
+        self.assertIn("g.status='paid'", self.pool.fetchrow.call_args.args[0])
+        self.api.create_order.assert_awaited_once_with("gft_test", "sku", {"username": "alice"}, "q")
+        self.apply.assert_awaited_once()
+
+    async def test_cost_from_delivery_quote_and_report_fallback(self):
+        await gift_orders.giftapi_fulfill_after_payment("gft_test")
+        sql, oid, cost = self.pool.execute.call_args.args
+        self.assertIn("cost_usd", sql)
+        self.assertEqual((oid, cost), ("gft_test", Decimal("1.05")))
+        for fn, count in ((common._fin_collect, 1), (common.api_admin_profit_handler, 2)):
+            self.assertEqual(inspect.getsource(fn).count("GIFT_NET_COST_SQL"), count)
+        self.assertIn("COALESCE(g.cost_usd,g.price_usd)", common.GIFT_NET_COST_SQL)
+
+    async def test_conflict(self):
+        self.api.create_order.side_effect = giftapi.GiftError(409)
+        self.api.list_orders.return_value = [self.api.create_order.return_value]
+        self.api.get_order.return_value = self.api.create_order.return_value
+        await gift_orders.giftapi_fulfill_after_payment("gft_test")
+        self.api.list_orders.assert_awaited_once_with("gft_test")
+        self.api.get_order.assert_awaited_once_with("uuid")
+        self.api.create_order.assert_awaited_once()
+        self.apply.assert_awaited_once()
+
+    async def test_timeout_after_submission_is_not_a_failure_or_retry(self):
+        self.api.create_order.side_effect = asyncio.TimeoutError()
+        with patch.object(gift_orders, "notify", AsyncMock()):
+            await gift_orders.giftapi_fulfill_after_payment("gft_test")
+        self.api.create_order.assert_awaited_once()
+        self.fail_order.assert_not_called()
+
+    async def test_expensive_quote(self):
+        self.api.quote.return_value["total_amount"] = 1.051
+        await gift_orders.giftapi_fulfill_after_payment("gft_test")
+        self.api.create_order.assert_not_called()
+        self.fail_order.assert_awaited_once()
+
+    async def test_underpaid(self):
+        self.row["paid"] = 99
+        await gift_orders.giftapi_fulfill_after_payment("gft_test")
+        self.api.quote.assert_not_called()
+        self.fail_order.assert_awaited_once()
+
+
+class CheckoutTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.body = dict(product="stars", username="alice", quantity=50, method="coins",
+                         expPrice=90, expCoins=90, checkout_id=str(uuid4()))
+        self.pool, self.conn = mock_pool()
+        self.debit, self.deliver = AsyncMock(return_value=True), AsyncMock(return_value=True)
+        self.offers = AsyncMock(return_value={50: (90, "sku", {}, Decimal("0.8"))})
+        self.enterContext(patch.dict("sys.modules", common=common, config=config))
+        self.enterContext(patch.object(common, "deliver_coin_order", self.deliver))
+        self.enterContext(patch.multiple(gift_shop, get_pool=AsyncMock(return_value=self.pool),
+                                         offers=self.offers, deduct_coins=self.debit))
+
+    async def test_checkout_replay_and_concurrent_conflict(self):
+        self.conn.fetchval.side_effect = [1, 120, None]
+        result = await gift_shop.checkout(123, self.body)
+        row = dict(fk_order_id=result["orderId"], price_rub=90, checkout_url=None, amount_rub=0, status="paid")
+        self.conn.fetchrow.return_value = row
+        # Lost the INSERT race after the first SELECT saw no matching order.
+        raced = await gift_shop.checkout(123, self.body)
+        self.pool.fetchrow.return_value = row
+        replay = await gift_shop.checkout(123, self.body)
+        for r in (raced, replay):
+            self.assertEqual(r["orderId"], result["orderId"])
+            self.assertEqual(r["coinsUsed"], 90)
+        self.debit.assert_awaited_once()
+        self.deliver.assert_awaited_once()
+        self.assertEqual(self.offers.await_count, 2)
+        self.assertIn("ON CONFLICT", self.conn.fetchval.call_args.args[0])
+
+    async def test_repeat_returns_original_payment_link(self):
+        self.pool.fetchrow.return_value = dict(fk_order_id="gft_old", price_rub=90, checkout_url="https://pay",
+                                               amount_rub=40, status="pending")
+        result = await gift_shop.checkout(123, dict(self.body, method="sbp", useCoins=True, expCoins=50))
+        self.assertEqual((result["url"], result["coinsUsed"], result["rest"]), ("https://pay", 50, 40))
+        self.offers.assert_not_called()
+        self.debit.assert_not_called()
+
+    async def test_changed_coin_split_is_rejected_before_debit(self):
+        for balance, expected in ((55, 45), (35, 45), (40, 90), (100, 45), (45, None)):
+            self.conn.fetchval.side_effect = [1, balance]
+            body = dict(self.body, useCoins=True, method="coins" if expected == 90 else "sbp", expCoins=expected)
+            result = await gift_shop.checkout(123, body)
+            self.assertEqual(result["error"], "price_changed")
+            self.assertIn("FOR UPDATE", self.conn.fetchval.call_args.args[0])
+        self.debit.assert_not_called()
+        self.conn.execute.assert_not_called()
+
+    async def test_checkout_requires_uuid(self):
+        with self.assertRaises(ValueError):
+            await gift_shop.checkout(123, dict(self.body, checkout_id="invalid"))
+        self.debit.assert_not_called()
+
+
+class ChatTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.state = AsyncMock()
+        self.state.key = "user"
+        self.message = AsyncMock()
+        self.data = dict(product="stars", username="alice", token="selection")
+        self.state.get_data.side_effect = lambda: self.data.copy()
+        self.state.set_data.side_effect = lambda data: setattr(self, "data", data)
+        self.enterContext(patch.multiple(chat, get_coins=AsyncMock(return_value=30),
+                                         is_blocked=AsyncMock(return_value=False)))
+        self.offers = AsyncMock(return_value={50: (90,)})
+        self.enterContext(patch.multiple(chat.gift_shop, offers=self.offers, enabled=AsyncMock(return_value=True)))
+
+    async def test_choose_during_quote_rejects_old_recipient(self):
+        async def quote(product, name, *args, **kwargs):
+            if name == "alice":
+                await chat.choose(self.message, self.state, product, "bobby")
+            return {50: (90,)}
+        self.offers.side_effect = quote
+        with self.assertRaisesRegex(ValueError, "устарел"):
+            await chat.confirm(self.message, 123, self.state, self.data.copy(), 50)
+        self.assertEqual(self.data["username"], "bobby")
+        self.assertNotIn("checkout_id", self.data)
+
+    async def test_changed_confirmation_cannot_reuse_token(self):
+        await chat.confirm(self.message, 123, self.state, self.data.copy(), 50)
+        cb = AsyncMock(message=self.message, data=f"gft:pay:stars:{self.data['token']}:mixed")
+        cb.from_user.id = 123
+        original = self.data.copy()
+        with patch.object(chat.gift_shop, "checkout", AsyncMock()) as checkout:
+            for key, value in (("username", "bobby"), ("quantity", 60), ("expPrice", 100), ("expCoins", 50)):
+                self.data = dict(original, **{key: value})
+                await chat.gift_callback(cb, self.state)
+                self.assertIn("устарел", self.message.answer.call_args.args[0])
+            checkout.assert_not_awaited()
+
+    async def test_chat_one_use_and_fresh_confirmation_on_coin_change(self):
+        await chat.confirm(self.message, 123, self.state, self.data.copy(), 50)
+        token = self.data["token"]
+        cb = AsyncMock(message=self.message, data=f"gft:pay:stars:{token}:mixed")
+        cb.from_user.id = 123
+        chat.get_coins.return_value = 40
+        checkout = AsyncMock(return_value=dict(ok=False, error="price_changed", msg="Баланс изменился"))
+        with patch.object(chat.gift_shop, "checkout", checkout):
+            await chat.gift_callback(cb, self.state)
+            await chat.gift_callback(cb, self.state)
+        checkout.assert_awaited_once()
+        body = checkout.call_args.args[1]
+        self.assertEqual((body["username"], body["quantity"], body["expPrice"], body["expCoins"],
+                          body["checkout_id"]), ("alice", 50, 90, 30, token))
+        self.assertNotEqual(token, self.data["token"])
+        self.assertEqual(self.data["expCoins"], 40)
+        self.assertIn("устарел", self.message.answer.call_args.args[0])
+
+
+class RecoveryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.pool, self.conn = mock_pool()
+        self.notice = AsyncMock(return_value=True)
+        self.enterContext(patch.dict("sys.modules", gift_orders=gift_orders))
+        self.enterContext(patch.multiple(gift_orders, get_pool=AsyncMock(return_value=self.pool), notify=self.notice))
+        self.pool.fetchrow.return_value = problem("failed")
+        self.supplier = Mock(list_orders=AsyncMock(return_value=[]), get_order=AsyncMock())
+        self.enterContext(patch.object(gift_orders, "client", self.supplier))
+
+    async def test_compensation_once_in_same_transaction(self):
+        self.conn.fetchrow.side_effect = [problem("refunded"), None]
+        with patch.object(gift_orders, "add_coins", AsyncMock()) as credit:
+            await gift_orders.owner_action("gft_test", "refund")
+            await gift_orders.owner_action("gft_test", "refund")
+        _, oid, target, allowed = self.conn.fetchrow.call_args.args
+        self.assertEqual(target, "refunded")
+        self.assertIn("supplier_refunded", allowed)
+        credit.assert_awaited_once_with(123, 800, reason=f"Возврат {oid}", conn=self.conn)
+        self.notice.assert_awaited_once()
+
+    async def test_manual_close_without_compensation(self):
+        self.conn.fetchrow.return_value = problem("completed")
+        with patch.object(gift_orders, "add_coins", AsyncMock()) as credit:
+            await gift_orders.owner_action("gft_test", "close")
+        self.assertEqual(self.conn.fetchrow.call_args.args[2], "completed")
+        self.assertIn("supplier_refunded", self.conn.fetchrow.call_args.args[3])
+        credit.assert_not_called()
+
+    async def test_retry_only_undelivered_admin_card(self):
+        row = problem("partially_completed")
+        self.notice.side_effect = [False, True, True]
+        await gift_orders.manual_card(row)
+        self.pool.execute.assert_not_called()
+        self.pool.fetch.side_effect = [[], [row], []]
+        await background._giftapi_sync(self.pool)
+        self.assertIn("admin_notified_at IS NULL", self.pool.fetch.await_args_list[1].args[0])
+        self.assertIn("admin_notified_at=NOW()", self.pool.execute.call_args.args[0])
+        self.assertEqual([call.args[0] for call in self.notice.await_args_list],
+                         [gift_orders.ADMIN_ID, 123, gift_orders.ADMIN_ID])
+
+    async def test_problem_menu_offers_same_actions(self):
+        cb = AsyncMock(data="adm_gft:problems")
+        cb.from_user.id = chat.ADMIN_ID
+        self.pool.fetch.return_value = [problem(s) for s in gift_orders.PROBLEM_STATUSES]
+        with patch.object(chat, "get_pool", AsyncMock(return_value=self.pool)):
+            await chat.gift_admin(cb, AsyncMock())
+        self.assertEqual(self.notice.await_count, 3)
+        for call in self.notice.await_args_list:
+            buttons = call.kwargs["reply_markup"].inline_keyboard
+            self.assertIn("adm_gft:refund:gft_test", [r[0].callback_data for r in buttons])
+
+    async def test_backoff_on_failed_events_and_orders(self):
+        event = dict(idempotency_key="key", event="order.refunded", order_uuid="uuid")
+        rows = [dict(fk_order_id=oid, status="processing", giftapi_uuid=oid) for oid in ("gft_a", "gft_b")]
+        self.pool.fetch.side_effect = [[event], [], rows]
+        with patch.object(gift_orders.client, "get_order", AsyncMock(side_effect=TimeoutError)), \
+                patch.object(gift_orders, "reconcile", AsyncMock(side_effect=[TimeoutError, True])) as sync:
+            await background._giftapi_sync(self.pool)
+        self.assertEqual(sync.await_count, 2)
+        for call in self.pool.fetch.await_args_list[:3]:
+            self.assertIn("next_retry_at<=NOW()", call.args[0])
+        self.assertEqual(self.pool.fetchval.await_count, 3)
+        for call in self.pool.fetchval.await_args_list:
+            self.assertIn("attempts=attempts+1", call.args[0])
+            self.assertIn("next_retry_at=NOW()+", call.args[0])
+        self.pool.execute.assert_awaited_once()
+        self.assertEqual(self.pool.execute.call_args.args[1], "gft_b")
+
+
+class PlategaTests(unittest.IsolatedAsyncioTestCase):
+    async def test_poll_manual_and_callback_mismatch_alert_once(self):
+        pool, conn = mock_pool()
+        row = dict(order_id="gft_test", tx_id="tx", provider="platega", amount=90, status="PENDING")
+        conn.fetch.return_value = [row]
+        conn.fetchrow.return_value = row
+        # Simulate stale reads racing the first conditional UPDATE.
+        pool.fetchval.side_effect = [1, None, 90, None]
+        api = AsyncMock(return_value=(200, {"status": "CONFIRMED", "paymentDetails": {"amount": 80}}))
+        notice = AsyncMock()
+        with patch.dict("sys.modules", db=db), \
+                patch.multiple(platega, configured=Mock(return_value=True), _pool=AsyncMock(return_value=pool),
+                               _api=api, bot=Mock(send_message=notice)), \
+                patch.object(platega.asyncio, "sleep", AsyncMock(side_effect=[None, asyncio.CancelledError])):
+            with self.assertRaises(asyncio.CancelledError):
+                await platega.poll_loop()
+            notice.assert_awaited_once()
+            self.assertEqual(await platega.check_order("gft_test"), {"status": "failed"})
+            await platega._confirm("gft_test", "tx", 80, "callback")
+            row["status"] = "MISMATCH"
+            self.assertEqual(await platega.check_order("gft_test"), {"status": "failed"})
+        notice.assert_awaited_once()
+        self.assertEqual(api.await_count, 2)
+        updates = [call.args[0] for call in pool.fetchval.await_args_list if "UPDATE" in call.args[0]]
+        self.assertEqual(len(updates), 3)
+        self.assertTrue(all("status<>'MISMATCH'" in q for q in updates))
+
+
+class Round2Tests(unittest.IsolatedAsyncioTestCase):
+    def pending(self, rest, url=None, method="coins"):
+        return dict(fk_order_id="gft_r", checkout_url=url, price_rub=800, amount_rub=rest,
+                    status="pending", payment_method=method)
+
+    async def test_coin_checkout_interrupted_after_debit_is_finished_once(self):
+        pool, _ = mock_pool()
+        pool.fetchrow.return_value = self.pending(0)
+        pool.fetchval.return_value = "paid"
+        with patch.object(gift_shop, "recover_coin_order", AsyncMock(return_value=True)) as deliver:
+            r = await gift_shop._existing_checkout(pool, 1, uuid4(), recover=True)
+        deliver.assert_awaited_once_with("gft_r", 1, 800)
+        self.assertTrue(r["paidByCoins"] and r["paid"])
+
+    async def test_unfinished_coin_checkout_is_not_reported_paid(self):
+        pool, _ = mock_pool()
+        pool.fetchrow.return_value = self.pending(0)
+        pool.fetchval.return_value = "pending"
+        with patch.object(gift_shop, "recover_coin_order", AsyncMock(return_value=False)):
+            r = await gift_shop._existing_checkout(pool, 1, uuid4(), recover=True)
+        self.assertFalse(r["paidByCoins"] or r["paid"])
+        self.assertIn("Не плати повторно", r["msg"])
+
+    async def test_mixed_checkout_without_link_gets_link_without_new_debit(self):
+        pool, _ = mock_pool()
+        pool.fetchrow.return_value = self.pending(300, method="sbp")
+        with patch.object(gift_shop, "_payment_link", AsyncMock(return_value="https://pay")) as link, \
+                patch.object(gift_shop, "deduct_coins", AsyncMock()) as debit:
+            r = await gift_shop._existing_checkout(pool, 1, uuid4(), recover=True)
+        link.assert_awaited_once_with("gft_r", 1, 300, "sbp")
+        debit.assert_not_called()
+        self.assertEqual((r["url"], r["paidByCoins"]), ("https://pay", False))
+
+    async def test_background_recovers_stuck_coin_orders(self):
+        pool, _ = mock_pool()
+        pool.fetch.return_value = [dict(fk_order_id="gft_r", user_id=1, price_rub=800)]
+        with patch.object(gift_shop, "recover_coin_order", AsyncMock()) as deliver:
+            await gift_shop.recover_stuck_checkouts(pool)
+        deliver.assert_awaited_once_with("gft_r", 1, 800)
+        self.assertIn("amount_rub=0", pool.fetch.call_args.args[0])
+
+
+class SupplierLiveTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.pool, self.conn = mock_pool()
+        self.notice = AsyncMock(return_value=True)
+        self.enterContext(patch.multiple(gift_orders, get_pool=AsyncMock(return_value=self.pool), notify=self.notice))
+
+    async def test_live_supplier_order_revives_local_failure(self):
+        self.pool.fetchrow.return_value = problem("processing")
+        await gift_orders.apply_result("gft_test", {"id": "u1", "external_id": "gft_test", "status": "processing"})
+        sql = self.pool.fetchrow.call_args.args[0]
+        self.assertIn("status='processing'", sql)
+        self.assertIn("status='failed'", sql)
+        self.assertIn("ещё выполняется", self.notice.call_args.args[1])
+
+    async def test_no_compensation_while_supplier_still_delivering(self):
+        row = dict(problem("failed"), giftapi_uuid="u1")
+        self.pool.fetchrow.return_value = row
+        live = {"id": "u1", "external_id": "gft_test", "status": "processing"}
+        supplier = Mock(get_order=AsyncMock(return_value=live), list_orders=AsyncMock())
+        with patch.object(gift_orders, "client", supplier), \
+                patch.object(gift_orders, "apply_result", AsyncMock()) as apply, \
+                patch.object(gift_orders, "add_coins", AsyncMock()) as credit:
+            msg = await gift_orders.owner_action("gft_test", "refund")
+        self.assertIn("выполняется", msg)
+        apply.assert_awaited_once()
+        credit.assert_not_called()
+        self.conn.fetchrow.assert_not_called()
+
+    async def test_no_compensation_when_supplier_check_fails(self):
+        self.pool.fetchrow.return_value = problem("failed")
+        supplier = Mock(list_orders=AsyncMock(side_effect=TimeoutError))
+        with patch.object(gift_orders, "client", supplier):
+            msg = await gift_orders.owner_action("gft_test", "close")
+        self.assertIn("Не удалось сверить", msg)
+        self.conn.fetchrow.assert_not_called()
+
+
+class PaymentGuardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_closed_gift_order_is_not_payable(self):
+        with patch.dict("sys.modules", db=db), \
+                patch.object(db, "fk_get_order", AsyncMock(return_value={"status": "refunded"})), \
+                patch.object(platega, "_choose_and_redirect", AsyncMock()) as route:
+            r = await platega._serve("gft_x", "300")
+        self.assertEqual(r.status, 410)
+        route.assert_not_called()
+
+    async def test_gift_check_error_never_falls_back_to_freekassa(self):
+        with patch.dict("sys.modules", db=db), \
+                patch.object(db, "fk_get_order", AsyncMock(side_effect=OSError)):
+            r = await platega._serve("gft_x", "300")
+        self.assertEqual(r.status, 503)
+
+    async def test_freekassa_mismatch_alerts_once(self):
+        pool, _ = mock_pool()
+        pool.fetchval.side_effect = [1, None]
+        notice = AsyncMock()
+        with patch.object(common, "get_pool", AsyncMock(return_value=pool)), \
+                patch.object(common, "bot", Mock(send_message=notice)):
+            await common._gift_payment_review("gft_x", 300, 250, "FreeKassa")
+            await common._gift_payment_review("gft_x", 300, 250, "FreeKassa")
+        notice.assert_awaited_once()
+        self.assertIn("payment_review_at IS NULL", pool.fetchval.call_args.args[0])
+
+    def test_net_cost_subtracts_partial_supplier_refund(self):
+        sql = common.GIFT_NET_COST_SQL
+        self.assertIn("refund_json->>'amount'", sql)
+        self.assertIn("'supplier_refunded'", sql)
+        self.assertIn("GREATEST(", sql)
+
+    def test_recs_without_gift_ui_drop_auto_services(self):
+        src = inspect.getsource(common._inject_recs_build)
+        self.assertIn("function openTelegramGift", src)
+        self.assertIn("_cat.pop(key, None)", src)

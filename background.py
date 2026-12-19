@@ -120,6 +120,76 @@ async def webgen_lost_jobs_loop():
         await asyncio.sleep(300)
 
 
+async def _giftapi_sync(pool):
+    import gift_orders as gifts
+
+    events = await pool.fetch(
+        "SELECT * FROM giftapi_events WHERE handled_at IS NULL AND next_retry_at<=NOW() "
+        "AND created_at<NOW()-INTERVAL '1 minute' ORDER BY next_retry_at,created_at LIMIT 30")
+    for event in events:
+        await gifts.process_event(event["idempotency_key"], event["event"], event["order_uuid"])
+
+    cards = await pool.fetch(
+        "SELECT * FROM giftapi_orders WHERE status=ANY($1::text[]) AND admin_notified_at IS NULL "
+        "AND next_retry_at<=NOW() ORDER BY next_retry_at,id LIMIT 20", gifts.PROBLEM_STATUSES)
+    orders = await pool.fetch(
+        "SELECT * FROM giftapi_orders WHERE status IN ('paid','processing') AND next_retry_at<=NOW() "
+        "AND updated_at<NOW()-INTERVAL '5 minutes' ORDER BY next_retry_at,id LIMIT 40")
+    for row in [*cards, *orders]:
+        oid, status = row["fk_order_id"], row["status"]
+        try:
+            if not await pool.fetchval(
+                    f"UPDATE giftapi_orders SET {gifts.RETRY_SQL} WHERE fk_order_id=$1 "
+                    "AND status=$2 AND next_retry_at<=NOW() "
+                    "AND (status IN ('paid','processing') OR admin_notified_at IS NULL) RETURNING 1",
+                    oid, status):
+                continue
+            if status in gifts.PROBLEM_STATUSES:
+                await gifts.admin_card(row)
+            elif status == "paid":
+                await gifts.giftapi_fulfill_after_payment(oid)
+            elif not await gifts.reconcile(oid, row["giftapi_uuid"]):
+                await gifts.fail(oid, "Заказ не найден у поставщика. Проверь перед повтором.")
+            else:
+                await pool.execute("UPDATE giftapi_orders SET updated_at=NOW(), attempts=0, "
+                                   "next_retry_at=NOW()+INTERVAL '5 minutes' "
+                                   "WHERE fk_order_id=$1 AND status='processing'", oid)
+        except Exception as e:
+            logging.warning("GiftAPI sync %s: %s", oid, type(e).__name__)
+    try:
+        await gifts.gift_shop.recover_stuck_checkouts(pool)
+    except Exception as e:
+        logging.warning("GiftAPI checkout recovery: %s", type(e).__name__)
+
+
+async def giftapi_stuck_orders_loop():
+    while True:
+        try:
+            await _giftapi_sync(await get_pool())
+        except Exception as e:
+            logging.warning("GiftAPI queue: %s", type(e).__name__)
+        await asyncio.sleep(60)
+
+
+async def giftapi_balance_alert_loop():
+    from giftapi import client
+    alerted = False
+    while True:
+        try:
+            b = await client.balance()
+            threshold = float(await get_setting("giftapi_balance_threshold", "20"))
+            balance = float(b["balance"])
+            if balance < threshold and not alerted:
+                await bot.send_message(ADMIN_ID, f"⚠️ GiftAPI · баланс {balance:.2f} $ ниже порога "
+                                       f"{threshold:g} $. Пополни счёт поставщика.")
+                alerted = True
+            elif balance >= threshold:
+                alerted = False
+        except Exception as e:
+            logging.warning("GiftAPI balance: %s", type(e).__name__)
+        await asyncio.sleep(3600)
+
+
 async def nsgifts_stuck_orders_loop():
     """Раз в 5 минут разбирает заказы App Store, застрявшие в 'processing'.
 
@@ -402,6 +472,8 @@ async def fk_auto_check_loop():
                     _nofill = await conn.fetch(
                         "SELECT order_id, user_id, amount_rub, pack FROM fk_orders "
                         "WHERE status='paid' AND fulfilled_at IS NULL "
+                        "  AND NOT EXISTS (SELECT 1 FROM giftapi_orders g WHERE g.fk_order_id=fk_orders.order_id "
+                        "                  AND g.status IN ('failed','partially_completed','supplier_refunded')) "
                         "  AND paid_at < NOW() - INTERVAL '15 minutes' "
                         "  AND paid_at > NOW() - INTERVAL '7 days' "
                         # Отсев уже разобранных — в SQL, а НЕ в Python после
