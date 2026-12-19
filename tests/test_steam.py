@@ -224,6 +224,11 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
                 _web_access_denied=AsyncMock(return_value=(False, ""))):
             return json.loads((await gift_shop.tg_api(request)).text)
 
+    def test_currency_hint_in_mini_app(self):
+        page = open("shop_webapp.html", encoding="utf-8").read()
+        self.assertIn("Валюта цены (₽, ₸, ₴ или $) и есть валюта твоего кошелька", page)
+        self.assertIn("Валюта цены (₽, ₸, ₴ или $) и есть валюта твоего кошелька", gift_shop.STEAM_CURRENCY_HINT)
+
     def test_line_formats_by_account_currency(self):
         line = gift_shop.steam_line
         self.assertEqual(line(300, 340, 3.6, "1 $ ≈ 464 ₸", currency="KZT", estimate="≈ 1 667 ₸"),

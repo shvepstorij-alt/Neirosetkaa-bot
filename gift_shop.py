@@ -264,6 +264,10 @@ def steam_amount(rub, currency, rates, adjustment, low, high, step):
     return float(usd), approx
 
 
+STEAM_CURRENCY_HINT = ("💡 Как узнать валюту: открой любую игру в Steam. "
+                       "Валюта цены (₽, ₸, ₴ или $) и есть валюта твоего кошелька.")
+
+
 def _num(value, digits=0):
     text = f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
     return text

@@ -103,7 +103,7 @@ async def choose(message, state, product, name, *, selection=None):
             await state.set_data(dict(product=product, username=name, token=token, **(selection or {})))
         buttons = [(text, f"gft:currency:steam:{token}:{code}") for code, text in (
             ("RUB", "₽ Рубль"), ("KZT", "₸ Тенге"), ("UAH", "₴ Гривна"), ("USD", "$ Доллар"))]
-        return await message.answer(f"Логин Steam · {name}\nВыбери валюту кошелька.",
+        return await message.answer(f"Логин Steam · {name}\nВыбери валюту кошелька.\n\n{gift_shop.STEAM_CURRENCY_HINT}",
                                     reply_markup=kb(buttons[:2], buttons[2:], [("Изменить логин", "gft:start:steam")]))
     offers = await gift_shop.offers(product, name)
     token = uuid4().hex
