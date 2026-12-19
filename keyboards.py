@@ -83,6 +83,29 @@ def set_learn_button(on: bool) -> None:
     _LEARN_BTN["on"] = bool(on)
 
 
+# Кнопки Stars / Premium в главном меню: видны, только когда услуга включена
+# в админке GiftAPI (флаги обновляет gift_shop.sync_menu). Открывают магазин
+# сразу на экране заказа (?svc=tgstars / ?svc=telegram).
+_GIFT_BTNS = {"stars": False, "premium": False}
+
+
+def set_gift_buttons(stars: bool, premium: bool) -> None:
+    _GIFT_BTNS["stars"], _GIFT_BTNS["premium"] = bool(stars), bool(premium)
+
+
+def _gift_row():
+    if not WEBAPP_BASE_URL:
+        return []
+    row = []
+    if _GIFT_BTNS["stars"]:
+        row.append(InlineKeyboardButton(text="⭐ Telegram Stars",
+                                        web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="tgstars"))))
+    if _GIFT_BTNS["premium"]:
+        row.append(InlineKeyboardButton(text="💎 Telegram Premium",
+                                        web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="telegram"))))
+    return [row] if row else []
+
+
 def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyboardButton":
     """Кнопка меню: если для неё задана премиум-иконка в UI_EMOJI_IDS — иконка,
     иначе обычное эмодзи в тексте (чтобы не было двух значков сразу)."""
@@ -99,6 +122,7 @@ def kb_main():
         *([[InlineKeyboardButton(text=_GW_BTN["text"], url=_GW_BTN["url"])]]
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
+        *_gift_row(),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
         *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
            [_eib("Вопрос Александру", "menu_chat"), _eib("Мой профиль", "menu_profile")]]

@@ -73,17 +73,53 @@ async def admin_card(row):
     return sent
 
 
+async def client_card(row, head, status, footer=""):
+    """Сообщение клиенту с полной информацией о заказе. → True, если доставлено."""
+    oid = row["fk_order_id"]
+    try:
+        from common import _order_ref_line
+        ref = await _order_ref_line(oid)
+    except Exception:
+        ref = f"🧾 Заказ {oid}"
+    try:
+        name = json.loads(row["fields_json"]).get("username") or ""
+    except Exception:
+        name = ""
+    what = (f"⭐ {row['quantity']} Telegram Stars" if row["product"] == "stars"
+            else f"💎 Telegram Premium · {row['quantity']} мес.")
+    text = (f"{head}\n\n{ref}\n{what}\n"
+            + (f"👤 Получатель: @{name}\n" if name else "")
+            + f"💳 Сумма: {row['price_rub']} ₽\n📍 Статус: {status}"
+            + (f"\n\n{footer}" if footer else ""))
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📦 Мои покупки", callback_data="profile_history")]])
+    return await notify(row["user_id"], text, reply_markup=markup)
+
+
+async def paid_card(row):
+    # Уведомление не должно мешать выдаче: любые сбои здесь только логируем.
+    try:
+        await client_card(row, "✅ Оплата получена", "Отправляем подарок",
+                          "Обычно это занимает 1–2 минуты. Мы напишем сюда, как только всё будет готово.")
+    except Exception as e:
+        logging.warning("GiftAPI paid card: %s", type(e).__name__)
+
+
 async def manual_card(row):
     await admin_card(row)
     if row["status"] != "supplier_refunded":
-        await notify(row["user_id"], f"{title(row)}\nОформим вручную, не переживайте. "
-                     "Мы напишем сюда, когда всё будет готово. Повторно платить не нужно.")
+        await client_card(row, "⏳ Заказ задерживается", "Оформляем вручную",
+                          "Автоматическая выдача не прошла, поэтому заказ оформит менеджер. "
+                          "Деньги не потеряются, повторно платить не нужно. Мы напишем сюда, "
+                          "когда всё будет готово.")
 
 
 async def complete(row):
     oid = row["fk_order_id"]
-    msg = "Звёзды отправлены ✅" if row["product"] == "stars" else "Premium отправлен ✅"
-    if await notify(row["user_id"], f"{msg}\n{title(row)}\nПроверьте подарок в Telegram."):
+    head = "🎉 Звёзды отправлены" if row["product"] == "stars" else "🎉 Telegram Premium подключён"
+    footer = ("Звёзды уже на балансе получателя в Telegram." if row["product"] == "stars"
+              else "Подписка активна на аккаунте получателя. Проверьте значок Premium в Telegram.")
+    if await client_card(row, head, "Доставлено ✅", footer):
         await (await get_pool()).execute(
             "UPDATE giftapi_orders SET delivered_at=NOW() WHERE fk_order_id=$1", oid)
     else:
@@ -178,6 +214,8 @@ async def giftapi_fulfill_after_payment(order_id):
         return
     if row["paid"] != row["price_rub"]:
         return await fail(order_id, "Сумма с монетками не совпадает с ценой. Проверь оплату.")
+    if not row["giftapi_uuid"]:
+        await paid_card(row)
     sku = row["sku_id"]
     fields = json.loads(row["fields_json"])["fields"]
     submitted = False
@@ -194,6 +232,8 @@ async def giftapi_fulfill_after_payment(order_id):
         submitted = True
         order = await client.create_order(order_id, sku, fields, q["quote_id"])
         await apply_result(order_id, order)
+        if order.get("status") in ("created", "processing") and order.get("id"):
+            asyncio.create_task(follow_up(order_id, order["id"]))
     except Exception as e:
         code = getattr(e, "status", 0)
         if submitted and code == 409:
@@ -208,6 +248,23 @@ async def giftapi_fulfill_after_payment(order_id):
                          "Проверим автоматически, не выдавай повторно.")
             return
         await fail(order_id, f"Не удалось подтвердить заказ ({code or type(e).__name__}).")
+
+
+FOLLOW_UP_DELAYS = (5, 10, 15, 30, 60)  # 5 / 15 / 30 / 60 / 120 s after submission
+
+
+async def follow_up(oid, uuid):
+    """Telegram gifts usually land in seconds: poll briefly so the client's status
+    does not wait for the webhook or the 5-minute background reconciliation."""
+    pool = await get_pool()
+    for delay in FOLLOW_UP_DELAYS:
+        await asyncio.sleep(delay)
+        try:
+            if await pool.fetchval("SELECT status FROM giftapi_orders WHERE fk_order_id=$1", oid) != "processing":
+                return
+            await reconcile(oid, uuid)
+        except Exception as e:
+            logging.warning("GiftAPI follow-up %s: %s", oid, type(e).__name__)
 
 
 async def owner_action(oid, action):
@@ -262,8 +319,9 @@ async def owner_action(oid, action):
             await add_coins(row["user_id"], row["price_rub"], reason=f"Возврат {oid}", conn=conn)
         await conn.execute("UPDATE fk_orders SET fulfilled_at=NOW() WHERE order_id=$1", oid)
     if refund:
-        await notify(row["user_id"], f"{title(row)}\nВернули {row['price_rub']} ₽ монетками. "
-                     "Баланс можно посмотреть в профиле.")
+        await client_card(row, "↩️ Средства возвращены", f"Возврат {row['price_rub']} ₽ монетками",
+                          "Монетки уже на вашем балансе, ими можно оплатить любую покупку в боте. "
+                          "Баланс видно в «Моём профиле».")
     else:
         await complete(row)
     return "Возврат зачислен." if refund else "Заказ закрыт."

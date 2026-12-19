@@ -174,8 +174,10 @@ class FulfillmentTests(unittest.IsolatedAsyncioTestCase):
         self.api.create_order.return_value = {"id": "uuid", "external_id": "gft_test"}
         self.apply = AsyncMock()
         self.fail_order = AsyncMock()
+        self.paid_notice = AsyncMock()
         self.enterContext(patch.multiple(gift_orders, get_pool=AsyncMock(return_value=self.pool),
-                                         client=self.api, apply_result=self.apply, fail=self.fail_order))
+                                         client=self.api, apply_result=self.apply, fail=self.fail_order,
+                                         paid_card=self.paid_notice))
 
     async def test_double_call(self):
         await asyncio.gather(*(gift_orders.giftapi_fulfill_after_payment("gft_test") for _ in range(2)))
@@ -543,3 +545,33 @@ class PaymentGuardTests(unittest.IsolatedAsyncioTestCase):
         src = inspect.getsource(common._inject_recs_build)
         self.assertIn("function openTelegramGift", src)
         self.assertIn("_cat.pop(key, None)", src)
+
+
+class FollowUpTests(unittest.IsolatedAsyncioTestCase):
+    async def test_follow_up_stops_once_order_leaves_processing(self):
+        pool, _ = mock_pool()
+        pool.fetchval.side_effect = ["processing", "processing", "completed"]
+        with patch.object(gift_orders, "get_pool", AsyncMock(return_value=pool)), \
+                patch.object(gift_orders.asyncio, "sleep", AsyncMock()), \
+                patch.object(gift_orders, "reconcile", AsyncMock(side_effect=[TimeoutError, True])) as sync:
+            await gift_orders.follow_up("gft_test", "u1")
+        self.assertEqual(sync.await_count, 2)
+        sync.assert_awaited_with("gft_test", "u1")
+
+
+class ClientMessageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_client_card_has_full_order_details(self):
+        notice = AsyncMock(return_value=True)
+        row = dict(fk_order_id="gft_m", user_id=7, product="stars", quantity=500, price_rub=800,
+                   fields_json='{"username":"alice"}')
+        with patch.dict("sys.modules", common=common), patch.object(gift_orders, "notify", notice), \
+                patch.object(common, "_order_ref_line", AsyncMock(return_value="🧾 Заказ #42")):
+            await gift_orders.client_card(row, "🎉 Звёзды отправлены", "Доставлено ✅", "Готово")
+        text = notice.call_args.args[1]
+        for part in ("🎉 Звёзды отправлены", "Заказ #42", "500 Telegram Stars", "@alice", "800 ₽", "Доставлено"):
+            self.assertIn(part, text)
+        self.assertIn("reply_markup", notice.call_args.kwargs)
+
+    async def test_paid_notice_never_blocks_delivery(self):
+        with patch.object(gift_orders, "client_card", AsyncMock(side_effect=KeyError("x"))):
+            await gift_orders.paid_card({})

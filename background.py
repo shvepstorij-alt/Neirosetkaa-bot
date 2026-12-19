@@ -163,7 +163,12 @@ async def _giftapi_sync(pool):
 
 
 async def giftapi_stuck_orders_loop():
+    import gift_shop
     while True:
+        try:
+            await gift_shop.sync_menu()  # кнопки Stars/Premium в главном меню
+        except Exception as e:
+            logging.warning("GiftAPI menu: %s", type(e).__name__)
         try:
             await _giftapi_sync(await get_pool())
         except Exception as e:

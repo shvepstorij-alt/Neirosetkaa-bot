@@ -265,6 +265,9 @@
 .gift-head .card-ic img.tg-official,.product .ic img.tg-official{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#211c38}
 .gift-head .card-ic img.tg-stars,.product .ic img.tg-stars{object-fit:cover}
 .gift-form label{font-size:16px;font-weight:650}
+.gift-steps{margin:12px 0 0;padding:0 0 0 20px;display:grid;gap:6px;font-size:14px;line-height:1.4;color:var(--tg-theme-hint-color,#9a98b0)}
+.gift-steps li::marker{color:var(--tg-theme-button-color,#8b7cff);font-weight:700}
+.gift-note{margin-top:10px;font-size:13px;color:var(--tg-theme-hint-color,#9a98b0)}
 .gift-form small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:4px}
 .gift-line{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:10px 0}
 .gift-form input,.gift-form button{font:inherit;color:var(--ink);min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:12px}
@@ -2076,7 +2079,14 @@ async function openTelegramGift(product){
   const body=document.getElementById('card-body');
   const own=tg?.initDataUnsafe?.user?.username||'';
   body.innerHTML='<div class="product-info gift-head"><div class="card-head"><div class="card-ic">'+giftIcon(product,true)+
-    '</div><div class="card-name">'+_h(item.name)+'</div></div><div class="card-desc">Выдаётся автоматически за 1–2 минуты</div></div>'+
+    '</div><div class="card-name">'+_h(item.name)+'</div></div><div class="card-desc">Выдаётся автоматически за 1–2 минуты</div>'+
+    '<ol class="gift-steps">'+
+      '<li>Укажите @username получателя: себя или друга</li>'+
+      '<li>'+(stars?'Выберите количество звёзд':'Выберите срок подписки')+'</li>'+
+      '<li>Оплатите удобным способом: СБП, картой или монетками</li>'+
+      '<li>'+(stars?'Звёзды придут получателю':'Premium подключится получателю')+' за 1–2 минуты. Статус заказа видно здесь и в «Мои покупки», а бот пришлёт сообщение</li>'+
+    '</ol>'+
+    '<div class="gift-note">Пароль и вход в аккаунт не нужны: достаточно @username.</div></div>'+
     '<div class="block gift-form"><label for="gift-name">Получатель</label>'+
     '<div class="gift-line"><input id="gift-name" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33">'+
     (own?'<button type="button" id="gift-self">Себе</button>':'')+'</div>'+

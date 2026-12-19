@@ -27,6 +27,12 @@ async def enabled(product):
     return product in PRESETS and await get_setting("giftapi:enabled:" + product, "0") == "1"
 
 
+async def sync_menu():
+    """Показывает или прячет кнопки Stars/Premium в главном меню по флагам из админки."""
+    from keyboards import set_gift_buttons
+    set_gift_buttons(await enabled("stars"), await enabled("premium"))
+
+
 async def settings():
     return {k: await get_setting(*pair) for k, pair in SETTINGS.items()}
 
@@ -59,6 +65,10 @@ async def save_settings(body):
                                "ON CONFLICT(key) DO UPDATE SET value=excluded.value", changes)
     from common import _INJECT_CACHE
     _INJECT_CACHE.clear()
+    try:
+        await sync_menu()
+    except Exception as e:
+        logging.warning("GiftAPI menu sync: %s", type(e).__name__)
 
 
 async def diagnostics(action):
