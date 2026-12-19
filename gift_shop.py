@@ -131,8 +131,13 @@ async def steam_diagnostics():
         verdict = "Автоподбор: OK · " + json.dumps(steam_sku(products, index)[0], ensure_ascii=False)
     except Exception as e:
         verdict = f"Автоподбор: позиция НЕ подобрана ({type(e).__name__})"
-    parts = [verdict, f"Найдено похожих позиций: {len(found)}"]
-    for p in found[:4]:
+    # Пополнение по логину (Top Up) — первым; коды регионов (fixed) нам здесь не нужны.
+    top = [p for p in found if re.search(r"top[\s-]*up", p.get("name", ""), re.I)
+           or p.get("denomination_type") == "custom"]
+    parts = [verdict, f"Похожих позиций: {len(found)}, из них пополнение по логину: {len(top)}",
+             "Пополнение: " + (", ".join(p.get("name", "?") for p in top) or "не найдено"),
+             "Прочие: " + ", ".join(p.get("name", "?") for p in found if p not in top)]
+    for p in (top or found)[:3]:
         skus = p.get("skus") or []
         parts.append(json.dumps({"product": _diag_trim(p),
                                  "pricelist": [_diag_trim(index.get(s.get("id"), {})) for s in skus[:6]]},
