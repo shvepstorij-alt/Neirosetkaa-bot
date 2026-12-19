@@ -661,6 +661,73 @@ body.kb-open .tabbar{display:none}
 .pm-err:before,.model-error{background-image:url(/webapp/assets/2587c881ca87.webp)}
 .model-success{background-image:url(/webapp/assets/967a7ade0522.webp)}
 .model-cart{background-image:url(/webapp/assets/51489a741a91.webp)}
+
+/* ── Новогоднее оформление (сезон). Включается классом html.ny, который ставит
+   сервер по настройке season_ny. Выключить — тумблер в админке «Техобслуживание». ── */
+html.ny body{background-color:transparent}
+#ny-scene{display:none}
+html.ny #ny-scene{display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
+ background:linear-gradient(#f0edff 0%,#e4d9ff 46%,#f3eeff 78%)}
+html.ny[data-theme=dark] #ny-scene{background:radial-gradient(90% 40% at 70% 100%,#3a2878,transparent),linear-gradient(#19112e 0%,#1d1440 55%,#2a1e58)}
+#ny-scene svg{position:absolute;left:0;bottom:0;width:100%;height:min(34vh,300px)}
+#ny-scene .sky{position:absolute;inset:0 0 40% 0;display:none}
+html.ny[data-theme=dark] #ny-scene .sky{display:block}
+#ny-scene .sky i{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:nyTw 3.2s ease-in-out infinite}
+@keyframes nyTw{50%{opacity:.15}}
+/* сугробы: светлая тема */
+#ny-scene .d1{fill:#fff}#ny-scene .d2{fill:#ece5ff}#ny-scene .d3{fill:#d8ccff}
+#ny-scene .tr{fill:#8a71e6}#ny-scene .tr2{fill:#6d55d8}#ny-scene .cap{fill:#fff}
+#ny-scene .house{fill:#b9a6ff}#ny-scene .roof{fill:#fff}#ny-scene .pipe{fill:#9a84ee}
+#ny-scene .win{fill:#ffd36e;animation:nyGlow 3.4s ease-in-out infinite}
+@keyframes nyGlow{50%{opacity:.55}}
+/* сугробы: тёмная тема — ночной снег с лиловым отсветом */
+html.ny[data-theme=dark] #ny-scene .d1{fill:#4b3d86}html.ny[data-theme=dark] #ny-scene .d2{fill:#3a2f6c}html.ny[data-theme=dark] #ny-scene .d3{fill:#2d2456}
+html.ny[data-theme=dark] #ny-scene .tr{fill:#5b45b8}html.ny[data-theme=dark] #ny-scene .tr2{fill:#4a379c}html.ny[data-theme=dark] #ny-scene .cap{fill:#d9ccff}
+html.ny[data-theme=dark] #ny-scene .house{fill:#5d4aa8}html.ny[data-theme=dark] #ny-scene .roof{fill:#d9ccff}html.ny[data-theme=dark] #ny-scene .pipe{fill:#4a3a8c}
+html.ny[data-theme=dark] #ny-scene .win{filter:drop-shadow(0 0 6px #ffcf5a)}
+
+/* снег и гирлянда */
+#ny-snow,#ny-garland{display:none}
+html.ny #ny-snow{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:35;pointer-events:none}
+html.ny #ny-garland{display:block;position:fixed;left:0;right:0;top:var(--top,0px);height:22px;z-index:36;pointer-events:none}
+#ny-garland svg{width:100%;height:100%;overflow:visible}
+#ny-garland .wire{fill:none;stroke:#8f7ad6;stroke-width:1.2}
+html.ny[data-theme=dark] #ny-garland .wire{stroke:#6a58b0}
+#ny-garland .b{animation:nyBulb 2.6s ease-in-out infinite}
+@keyframes nyBulb{50%{opacity:.4}}
+html.ny[data-theme=dark] #ny-garland .b{filter:drop-shadow(0 0 3px currentColor)}
+
+/* снежные шапки на карточках */
+html.ny .grid .tile:before{content:"";position:absolute;z-index:3;left:12%;width:46%;top:-5px;height:11px;border-radius:10px 12px 6px 6px;pointer-events:none;
+ background:#fff;box-shadow:inset 0 -2px 3px #d8ccff,0 2px 4px #6241a422}
+html.ny .grid .tile:nth-child(even):before{left:auto;right:14%;width:40%}
+html.ny[data-theme=dark] .grid .tile:before{background:#e9e2ff;box-shadow:inset 0 -2px 3px #b9a6ff,0 2px 8px #0008}
+
+/* плавные отклики кнопок: наведение мышью и нажатие пальцем */
+html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.plan,.plan-buy,.quick,.circle:not(.mark),.find,.scene){transition:transform .35s cubic-bezier(.2,.9,.3,1.25),box-shadow .35s}
+html.ny .product .ic{transition:transform .45s cubic-bezier(.2,.9,.3,1.4)}
+html.ny :is(.plan-buy,.primary){position:relative;overflow:hidden}
+html.ny :is(.plan-buy,.primary):after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff59,transparent);transform:skewX(-18deg)}
+@keyframes nyShine{to{left:130%}}
+@media (hover:hover){
+ html.ny :is(.grid .tile,#vpnTile .vpn-tile):hover{transform:translateY(-4px)}
+ html.ny .grid .tile:hover .product .ic{transform:translateY(-2px) rotate(-12deg) scale(1.06)}
+ html.ny .grid .tile:nth-child(even):hover .product .ic{transform:translateY(-2px) rotate(12deg) scale(1.06)}
+ html.ny :is(#chips button,.quick,.circle:not(.mark)):hover{transform:translateY(-2px)}
+ html.ny .plan:hover{transform:translateX(3px)}
+ html.ny :is(.plan-buy,.scene):hover{transform:translateY(-2px)}
+ html.ny :is(.plan-buy,.primary):hover:after{animation:nyShine .8s ease}
+}
+html.ny :is(.grid .tile,#vpnTile .vpn-tile,.plan-buy,#chips button,.quick,.circle:not(.mark),.scene):active{transform:scale(.96);transition-duration:.1s}
+
+/* новогодние образы персонажа */
+html.ny .model-welcome{background-image:url(/webapp/assets/8ab90abd9a18.webp)}
+html.ny .model-promo{background-image:url(/webapp/assets/9a573f281922.webp)}
+html.ny .model-empty{background-image:url(/webapp/assets/d7ee4d8aac3c.webp)}
+html.ny .art{animation:nyBreathe 5s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes nyBreathe{50%{transform:translateY(-3px)}}
+
+@media (prefers-reduced-motion:reduce){html.ny #ny-snow{display:none}}
 </style>
 <script>
 const studioIcon = (() => {
@@ -2764,6 +2831,71 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
   }, true);
 })();
 
+</script>
+
+<script>
+/* Новогоднее оформление: сугробы, гирлянда и снег. Работает только при html.ny. */
+(function(){
+  var root=document.documentElement;
+  if(!root.classList.contains('ny')) return;
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Фон: небо, звёзды (видны в тёмной теме), сугробы, ёлки и домик
+  var trees=[[40,112,.8],[78,104,1.05],[300,92,.9],[334,102,.7]].map(function(t){
+    return '<g transform="translate('+t[0]+' '+t[1]+') scale('+t[2]+')"><path class="tr" d="M0 -58 L22 -18 H12 L28 6 H-28 L-12 -18 H-22z"/>'+
+      '<path class="tr2" d="M0 -58 L22 -18 H12 L28 6 H0z" opacity=".35"/>'+
+      '<path class="cap" d="M0 -58 L9 -42 Q0 -38 -9 -42z M-12 -18 Q0 -13 12 -18 L16 -12 Q0 -6 -16 -12z"/><rect class="tr2" x="-4" y="6" width="8" height="9" rx="2"/></g>';
+  }).join('');
+  var stars='';
+  for(var i=0;i<34;i++) stars+='<i style="top:'+(Math.random()*100).toFixed(1)+'%;left:'+(Math.random()*100).toFixed(1)+'%;animation-delay:-'+(Math.random()*3).toFixed(2)+'s;opacity:'+(.35+Math.random()*.6).toFixed(2)+'"></i>';
+  var scene=document.createElement('div');
+  scene.id='ny-scene'; scene.setAttribute('aria-hidden','true');
+  scene.innerHTML='<div class="sky">'+stars+'</div><svg viewBox="0 0 360 300" preserveAspectRatio="xMidYMax slice">'+
+    '<g transform="translate(0 78)"><path class="d3" d="M0 120 C60 80 120 95 170 110 S280 70 360 100 V300 H0z"/>'+trees+
+    '<g transform="translate(200 72)"><rect class="house" x="0" y="10" width="54" height="40" rx="8"/><path class="roof" d="M-6 14 L27 -14 L60 14 Q27 6 -6 14z"/>'+
+    '<rect class="win" x="20" y="22" width="14" height="13" rx="3"/><rect class="pipe" x="40" y="-6" width="8" height="14" rx="2"/></g>'+
+    '<path class="d2" d="M0 175 C80 140 150 160 220 170 S320 140 360 160 V300 H0z"/><path class="d1" d="M0 235 C90 205 200 230 360 210 V300 H0z"/></g>'+
+    '<rect class="d1" y="290" width="360" height="20"/></svg>';
+  document.body.prepend(scene);
+
+  // Гирлянда по верхнему краю экрана
+  var cols=['#ffd36e','#ff9fc6','#8ee8d6','#c9b6ff'], g='<path class="wire" d="M0 2 Q30 20 60 6 T120 6 T180 6 T240 6 T300 6 T360 2"/>';
+  for(var k=0;k<12;k++){var x=8+k*31.5,y=k%2?14:9,c=cols[k%4];
+    g+='<g class="b" style="color:'+c+';animation-delay:-'+(k*.37).toFixed(2)+'s"><circle cx="'+x+'" cy="'+y+'" r="5" fill="'+c+'" opacity=".3"/><circle cx="'+x+'" cy="'+y+'" r="2.6" fill="'+c+'"/></g>';}
+  var gar=document.createElement('div');
+  gar.id='ny-garland'; gar.setAttribute('aria-hidden','true');
+  gar.innerHTML='<svg viewBox="0 0 360 22" preserveAspectRatio="none">'+g+'</svg>';
+  document.body.appendChild(gar);
+
+  // Снег: canvas, 30 кадров/с, пауза в фоне, выключен при «уменьшить движение»
+  if(reduce) return;
+  var cv=document.createElement('canvas'); cv.id='ny-snow'; cv.setAttribute('aria-hidden','true');
+  document.body.appendChild(cv);
+  var ctx=cv.getContext('2d'), d=Math.min(window.devicePixelRatio||1,1.5), W=0, H=0, fl=[], last=0, raf=0;
+  function size(){W=cv.width=Math.round(innerWidth*d);H=cv.height=Math.round(innerHeight*d);}
+  size(); addEventListener('resize',size);
+  var n=innerWidth<500?26:40;
+  for(var j=0;j<n;j++) fl.push({x:Math.random()*W,y:Math.random()*H,s:Math.random(),v:.35+Math.random()*.7});
+  function frame(t){
+    raf=requestAnimationFrame(frame);
+    if(t-last<33) return; last=t;
+    ctx.clearRect(0,0,W,H);
+    var dark=root.dataset.theme==='dark';
+    ctx.fillStyle=dark?'#ece6ff':'#ffffff';
+    for(var i=0;i<fl.length;i++){var p=fl[i];
+      p.y+=p.v*d*1.4; p.x+=Math.sin(t/1500+p.s*9)*.35*d;
+      if(p.y>H+6){p.y=-6;p.x=Math.random()*W;}
+      ctx.globalAlpha=(dark?.35:.6)+p.s*.35;
+      ctx.beginPath(); ctx.arc(p.x,p.y,(1+p.s*2.2)*d,0,6.283); ctx.fill();
+      if(!dark){ctx.globalAlpha=.25;ctx.strokeStyle='#b9a6ff';ctx.lineWidth=.6*d;ctx.stroke();}
+    }
+  }
+  raf=requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){cancelAnimationFrame(raf);raf=0;}
+    else if(!raf){raf=requestAnimationFrame(frame);}
+  });
+})();
 </script>
 </body>
 </html>

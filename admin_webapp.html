@@ -3309,9 +3309,10 @@ api('/api/admin/broadcast',{text:t,audience:_bcAud,partnerId:_bcPid}).then(funct
 });});}
 
 SCREENS["Техобслуживание"]=function(){
-  setTimeout(function(){loadSettings(function(d){var e=document.getElementById('maint_sw');if(e&&d.ok){if(d.maintenance)e.classList.add('on');else e.classList.remove('on');}})},0);
-  return hdr("Техобслуживание")+'<div class="wrap"><div class="row" style="cursor:default"><span class="ic">🛠️</span><div><div class="lbl2">Режим техработ</div><div class="sub">бот отвечает заглушкой</div></div><span class="sw" id="maint_sw" onclick="toggleMaint(this)"><b></b></span></div><div class="note">Включает/выключает режим техработ для всех, кроме тебя.</div></div>';
+  setTimeout(function(){loadSettings(function(d){var e=document.getElementById('maint_sw');if(e&&d.ok){if(d.maintenance)e.classList.add('on');else e.classList.remove('on');}var s=document.getElementById('season_sw');if(s&&d.ok){if(d.season_ny)s.classList.add('on');else s.classList.remove('on');}})},0);
+  return hdr("Техобслуживание")+'<div class="wrap"><div class="row" style="cursor:default"><span class="ic">🛠️</span><div><div class="lbl2">Режим техработ</div><div class="sub">бот отвечает заглушкой</div></div><span class="sw" id="maint_sw" onclick="toggleMaint(this)"><b></b></span></div><div class="note">Включает/выключает режим техработ для всех, кроме тебя.</div><div class="row" style="cursor:default"><span class="ic">🎄</span><div><div class="lbl2">Новогоднее оформление</div><div class="sub">снег, гирлянда и зимний фон в магазине</div></div><span class="sw" id="season_sw" onclick="toggleSeason(this)"><b></b></span></div><div class="note">После праздников выключи — магазин вернётся к обычному виду.</div></div>';
 };
+function toggleSeason(elm){var on=!elm.classList.contains('on');elm.classList.toggle('on');api('/api/admin/setting-save',{kind:'season_ny',on:on}).then(function(d){if(!d.ok){elm.classList.toggle('on');toast('Ошибка');}else{toast(on?'Новогоднее оформление включено':'Новогоднее оформление выключено');}});}
 function toggleMaint(elm){var on=!elm.classList.contains('on');elm.classList.toggle('on');api('/api/admin/setting-save',{kind:'maintenance',on:on}).then(function(d){if(!d.ok){elm.classList.toggle('on');toast('Ошибка');}else{toast(on?'Техработы включены':'Техработы выключены');}});}
 
 /* Mini Apps */

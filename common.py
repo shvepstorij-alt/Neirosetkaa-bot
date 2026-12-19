@@ -3204,6 +3204,22 @@ async def webapp_chatgpt_handler(request: web.Request) -> web.Response:
         return web.Response(text="Mini App not found", status=404)
 
 
+def season_html(html: str, on: bool) -> str:
+    """Новогоднее оформление магазина: класс ny на <html> включает фон со
+    сугробами, снег, гирлянду и новогодние образы персонажа. 20.12.2026"""
+    if not on:
+        return html
+    return html.replace('<html lang="ru"', '<html lang="ru" class="ny"', 1)
+
+
+async def _apply_season(html: str) -> str:
+    try:
+        on = (await get_setting("season_ny", "1")) == "1"
+    except Exception:
+        on = False
+    return season_html(html, on)
+
+
 _SHOP_WEBAPP_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shop_webapp.html")
 async def webapp_shop_handler(request: web.Request) -> web.Response:
     """Мини-аппка «Магазин»: каталог → сервисы → карточка → оплата."""
@@ -3211,6 +3227,7 @@ async def webapp_shop_handler(request: web.Request) -> web.Response:
         with open(_SHOP_WEBAPP_HTML_PATH, "r", encoding="utf-8") as _f:
             _html = _f.read()
         _html = await _inject_recs(_html, exclude_key="")
+        _html = await _apply_season(_html)
         _resp = web.Response(text=_html, content_type="text/html", charset="utf-8",
                              headers=_NO_CACHE_HEADERS)
         try:
@@ -9808,6 +9825,7 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
         from install_guides import settings_payload
         install_payload = await settings_payload(get_setting)
         maint = (await get_setting("maintenance", "0")) == "1"
+        season_ny = (await get_setting("season_ny", "1")) == "1"
         pool = await get_pool()
         async with pool.acquire() as conn:
             gpt = await conn.fetchval("SELECT COUNT(*) FROM gpt_codes WHERE is_used=FALSE") or 0
@@ -9823,6 +9841,7 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
         ]
         return web.json_response({"ok": True, "welcome": welcome, **install_payload,
                                   "maintenance": maint,
+                                  "season_ny": season_ny,
                                   "miniapps": miniapps,
                                   "appstore": {"rate": rate, "markup": markup, "threshold": thr}})
     except Exception as _e:
@@ -9849,6 +9868,8 @@ async def api_admin_setting_save_handler(request: web.Request) -> web.Response:
         elif kind == "maintenance":
             await set_setting("maintenance", "1" if body.get("on") else "0")
             maintenance_cache_reset()   # чтобы режим включился сразу, а не через 10 с
+        elif kind == "season_ny":
+            await set_setting("season_ny", "1" if body.get("on") else "0")
         elif kind == "giftapi":
             try:
                 await gift_shop.save_settings(body)
