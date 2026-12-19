@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import hmac
+import logging
 import os
 import re
 import time
@@ -12,13 +13,18 @@ from urllib.parse import quote as urlquote
 import aiohttp
 
 BASE = "https://api.giftapi.io/v1/partner"
-PRESETS = {"stars": (50, 100, 250, 500, 1000, 2500), "premium": (3, 6, 12)}
+PRESETS = {"stars": (50, 100, 250, 500, 1000, 2500), "premium": (3, 6, 12),
+           "steam": (300, 500, 1000, 2000)}
 
 
 class GiftError(Exception):
     def __init__(self, status=0):
         self.status = status
         super().__init__(f"GiftAPI HTTP {status}")
+
+
+class InvalidSteamAmount(ValueError):
+    """The requested amount cannot be purchased at the current limits or rate."""
 
 
 def signature(secret, timestamp, first, second):
@@ -32,7 +38,17 @@ def username(value):
     return name
 
 
-def quantity(product, value):
+def steam_login(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_]{2,64}", value):
+        raise ValueError("Введи логин Steam из 2–64 латинских букв, цифр или знаков _. Ник и почта не подходят.")
+    return value
+
+
+def quantity(product, value, minimum=100, maximum=15000):
+    if product == "steam":
+        if re.fullmatch("[0-9]{1,9}", str(value)) and minimum <= int(value) <= maximum:
+            return int(value)
+        raise InvalidSteamAmount(f"Введи целую сумму от {minimum} до {maximum} ₽.")
     n = int(value) if re.fullmatch("[0-9]{1,5}", str(value)) else 0
     if (product == "stars" and 50 <= n <= 10000) or (product == "premium" and n in PRESETS["premium"]):
         return n
@@ -144,6 +160,107 @@ class GiftAPI:
 
     async def list_orders(self, external_id):
         return (await self._request("/orders", {"external_id": external_id}))["data"]
+
+
+_REGION_EXCLUSION = re.compile(
+    r"\b(?:non|no|not|except\w*|excl(?:ud\w*|usion)?|outside|without|minus|"
+    r"restricted|unsupported|unavailable|blocked|кроме|без|не|вне|исключ\w*|недоступ\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _steam_region(item):
+    """True for CIS, None for neutral, False for conflicting or unknown regions."""
+    name = (item.get("name") or "").lower().replace("_", " ")
+    if _REGION_EXCLUSION.search(name):
+        return False
+    cis = bool(re.search(r"\b(?:cis|снг)\b", name))
+    for source in (item, item.get("attributes") or {}):
+        for key in ("region", "country"):
+            if source.get(key):
+                if str(source[key]).strip().lower() not in ("cis", "снг"):
+                    return False
+                cis = True
+    neutral = re.sub(
+        r"\b(?:steam|wallet|top[\s-]*ups?|games?|gaming|usd|custom|denomination|amount|variable|balance|"
+        r"account|recharge|region|only|for|регион|только|для|пополнение|кошелька|сумма|cis|снг)\b",
+        "", name)
+    if re.search(r"[^\W\d_]", neutral):
+        return False
+    return True if cis else None
+
+
+def _steam_limits(amount, sources):
+    limits = {"min": [], "max": [], "step": []}
+    for source in (*sources, amount, amount.get("validation") or {}):
+        for key, values in limits.items():
+            if key in source:
+                value = Decimal(str(source[key]))
+                if not value.is_finite() or value < 0 or (key == "step" and not value):
+                    raise ValueError
+                values.append(value)
+    low, high = max(limits["min"]), min(limits["max"])
+    if low > high:
+        raise ValueError
+    default_step = Decimal("1" if amount.get("type") == "integer" else "0.01")
+    return low, high, max(limits["step"], default=default_step)
+
+
+def steam_denomination(*currencies):
+    values = [value for value in currencies if value is not None and value != ""]
+    if not values or any(value != "USD" for value in values):
+        logging.warning("Steam denomination currency missing or conflicting: %r", values)
+        raise ValueError("Пополнение Steam временно недоступно. Не удалось подтвердить номинал в USD.")
+    return "USD"
+
+
+def steam_sku(products, prices):
+    """Only the CIS custom USD wallet, never regional vouchers or a guessed SKU."""
+    matches = []
+    for p in products:
+        category = p.get("category") or {}
+        title = (p["name"] + " " + (category.get("name") or "")).lower()
+        if not (re.search(r"\bsteam\b", title) and re.search(r"\btop[\s-]*up\b", title)
+                and p.get("denomination_type") == "custom"):
+            continue
+        fields = {f["code"]: f for f in p.get("fields", [])}
+        accounts = [k for k, f in fields.items() if k.lower() == "account"
+                    or (f.get("name") or "").strip().lower() == "account"]
+        if len(accounts) != 1 or any(f.get("required") and k not in (*accounts, "quantity", "amount")
+                                     for k, f in fields.items()):
+            continue
+        regions = (_steam_region(p), _steam_region(category))
+        for sku in p.get("skus", []):
+            assertions = (*regions, _steam_region(sku))
+            if False in assertions or True not in assertions:
+                continue
+            price = prices.get(sku["id"], {})
+            if (price.get("stock", 0) <= 0
+                    or price.get("denomination_type", "custom") != "custom"):
+                continue
+            rules = [sku, price]
+            currencies = []
+            for source in (p, sku, price):
+                currencies.extend((source.get("denomination_currency"),
+                                   (source.get("attributes") or {}).get("denomination_currency")))
+                denomination = source.get("custom_denomination")
+                if isinstance(denomination, dict):
+                    rules.append(denomination)
+                    currencies.extend((denomination.get("currency"), denomination.get("denomination_currency")))
+            # PricelistItemCustom.currency is the denomination, unlike quote.currency.
+            currencies.append(sku.get("currency"))
+            if price.get("denomination_type") == "custom" or price.get("currency") != "USD":
+                # An untyped USD price alone does not establish the denomination.
+                currencies.append(price.get("currency"))
+            try:
+                currency = steam_denomination(*currencies)
+                low, high, step = _steam_limits(fields.get("amount", {}), rules)
+            except (ValueError, ArithmeticError):
+                continue
+            matches.append((sku["id"], accounts[0], "quantity" in fields, low, high, step, currency))
+    if len(matches) != 1:
+        raise GiftError()
+    return matches[0]
 
 
 def resolve_offer(products, prices, product, count, recipient):

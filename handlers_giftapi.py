@@ -12,7 +12,7 @@ from config import ADMIN_ID, dp
 from db import get_coins, get_pool, is_blocked
 import gift_orders
 import gift_shop
-from giftapi import username, quantity
+from giftapi import username, quantity, steam_login, PRESETS
 
 
 class GiftInput(StatesGroup):
@@ -27,6 +27,11 @@ def kb(*rows):
 
 
 def start_screen(product, name):
+    if product == "steam":
+        return ("🎮 Пополнить Steam · СНГ\n\nОткрой Steam → Профиль → Об аккаунте. "
+                "Скопируй логин для входа. Ник и почта не подходят. Пароль не нужен.\n\n"
+                "Деньги поступят на кошелёк Steam за 1–5 минут после оплаты.",
+                kb([("Ввести логин", "gft:other:steam")], [("← Магазин", "menu_shop")]))
     title = "⭐ Telegram Stars" if product == "stars" else "💎 Telegram Premium"
     rows = []
     try:
@@ -47,6 +52,17 @@ def _state_lock(state):
 
 
 async def choose(message, state, product, name):
+    if product == "steam":
+        if not await gift_shop.enabled(product):
+            raise ValueError("Пополнение Steam временно недоступно.")
+        token = uuid4().hex
+        async with _state_lock(state):
+            await state.set_state(None)
+            await state.set_data(dict(product=product, username=name, token=token))
+        buttons = [(text, f"gft:currency:steam:{token}:{code}") for code, text in (
+            ("RUB", "₽ Рубль"), ("KZT", "₸ Тенге"), ("UAH", "₴ Гривна"), ("USD", "$ Доллар"))]
+        return await message.answer(f"Логин Steam · {name}\nВыбери валюту кошелька.",
+                                    reply_markup=kb(buttons[:2], buttons[2:], [("Изменить логин", "gft:start:steam")]))
     offers = await gift_shop.offers(product, name)
     token = uuid4().hex
     async with _state_lock(state):
@@ -64,9 +80,17 @@ async def choose(message, state, product, name):
                          else "На какой срок подарить Premium?"), reply_markup=kb(*rows))
 
 
-async def confirm(message, uid, state, data, n):
+async def confirm(message, uid, state, data, n, *, refreshed=None):
     product, name = data["product"], data["username"]
-    price = (await gift_shop.offers(product, name, n, exact=True))[n][0]
+    if refreshed is None:
+        options = {"currency": data["currency"]} if product == "steam" else {}
+        items = await gift_shop.offers(product, name, n, exact=True, **options)
+        n, offer = next(iter(items.items()))
+        price = offer[0]
+        if product == "steam":
+            amount, estimate = offer[2]["amount"], gift_shop.steam_estimate(offer[2])
+    else:
+        price, amount, estimate = refreshed["price"], refreshed["amount"], refreshed["estimate"]
     coins = min(price, int(await get_coins(uid)))
     token = uuid4().hex
     async with _state_lock(state):
@@ -76,6 +100,8 @@ async def confirm(message, uid, state, data, n):
         await state.set_state(None)
         snapshot = dict(product=product, username=name, quantity=n, expPrice=price,
                         expCoins=coins, checkout_id=token)
+        if product == "steam":
+            snapshot.update(currency=data["currency"], amount=amount, expEstimate=estimate)
         await state.set_data(dict(token=token, confirmation=snapshot, **snapshot))
     prefix = f"gft:pay:{product}:{token}:"
     rows = [[("⚡ СБП", prefix+"sbp"), ("💳 Картой", prefix+"card")]]
@@ -83,6 +109,11 @@ async def confirm(message, uid, state, data, n):
         text = f"🪙 {coins} монеток" + (f" + СБП {price-coins} ₽" if price > coins else "")
         rows.append([(text, prefix+("mixed" if price > coins else "coins"))])
     rows.append([("Изменить заказ", f"gft:start:{product}")])
+    if product == "steam":
+        return await message.answer(
+            f"🎮 Steam · логин {name}\nПополнение на {n} ₽\nНа Steam придёт {snapshot['expEstimate']}\n"
+            f"{gift_shop.STEAM_NOTE}\n\nК оплате {price} ₽. Проверь логин и выбери способ оплаты.",
+            reply_markup=kb(*rows))
     item = f"{n} ⭐" if product == "stars" else f"Premium {n} мес."
     await message.answer(f"Получатель @{name} · {item} · {price} ₽\n\n"
                          "Проверь имя получателя и выбери способ оплаты.", reply_markup=kb(*rows))
@@ -106,19 +137,39 @@ async def gift_callback(cb, state):
             async with _state_lock(state):
                 await state.set_state(GiftInput.recipient)
                 await state.set_data(dict(product=product))
-            return await message.answer("Пришли @username получателя одним сообщением.",
+            prompt = "Пришли логин Steam без пароля." if product == "steam" else "Пришли @username получателя одним сообщением."
+            return await message.answer(prompt,
                                         reply_markup=kb([("← Назад", f"gft:start:{product}")]))
-        if action == "self":
+        if action == "self" and product != "steam":
             return await choose(message, state, product, username(cb.from_user.username))
         data = await state.get_data()
         if not args or data.get("token") != args[0] or data.get("product") != product:
             raise ValueError(_STALE)
+        if action == "currency" and product == "steam":
+            low, high = gift_shop.steam_limits(await gift_shop.settings())
+            token = uuid4().hex
+            if args[1] not in gift_shop.CURRENCIES:
+                raise ValueError(_STALE)
+            async with _state_lock(state):
+                if await state.get_data() != data:
+                    raise ValueError(_STALE)
+                await state.set_data(dict(data, currency=args[1], token=token))
+            buttons = [(f"{n} ₽", f"gft:pick:steam:{token}:{n}") for n in PRESETS["steam"] if low <= n <= high]
+            rows = [buttons[i:i+2] for i in range(0, len(buttons), 2)]
+            rows.extend([[("Своя сумма", f"gft:custom:steam:{token}")], [("Начать заново", "gft:start:steam")]])
+            return await message.answer(f"🎮 {data['username']} · {args[1]}\nНа сколько пополнить Steam? "
+                                        f"От {low} до {high} ₽.", reply_markup=kb(*rows))
         if action == "custom":
             await state.set_state(GiftInput.number)
+            if product == "steam":
+                low, high = gift_shop.steam_limits(await gift_shop.settings())
+                return await message.answer(f"Введи целую сумму пополнения от {low} до {high} ₽.",
+                                            reply_markup=kb([("Начать заново", "gft:start:steam")]))
             return await message.answer("Сколько звёзд отправить? Введи число от 50 до 10 000.",
                                         reply_markup=kb([("← Назад", f"gft:start:{product}")]))
         if action == "pick":
-            return await confirm(message, uid, state, data, quantity(product, args[1]))
+            n = args[1] if product == "steam" else quantity(product, args[1])
+            return await confirm(message, uid, state, data, n)
         if action == "pay":
             method = args[1]
             use_coins = method in ("mixed", "coins")
@@ -130,15 +181,26 @@ async def gift_callback(cb, state):
                     raise ValueError(_STALE)
                 # Consume before any payment I/O. Only this marker may be replaced on repricing.
                 marker = dict(product=product, username=data["username"], token=uuid4().hex)
+                if product == "steam":
+                    marker["currency"] = data["currency"]
                 await state.set_data(marker)
             result = await gift_shop.checkout(uid, dict(
                 snapshot, method="sbp" if method == "mixed" else method, useCoins=use_coins,
                 expCoins=snapshot["expCoins"] if use_coins else 0))
             if not result["ok"]:
+                if product == "steam" and result.get("error") == "invalid_amount":
+                    async with _state_lock(state):
+                        if await state.get_data() != marker:
+                            raise ValueError(_STALE)
+                        await state.set_state(GiftInput.number)
+                    return await message.answer(
+                        f"{result['msg']}\nПришли сумму пополнения от {result['min']} до {result['max']} ₽.",
+                        reply_markup=kb([("Начать заново", "gft:start:steam")]))
                 if result.get("error") not in ("price_changed", "stale"):
                     raise ValueError(result["msg"])
                 await message.answer(result["msg"])
-                return await confirm(message, uid, state, marker, data["quantity"])
+                return await confirm(message, uid, state, marker, data["quantity"],
+                                     refreshed=result if product == "steam" else None)
             if result["paidByCoins"] or result.get("paid"):
                 return
             if not result["url"]:
@@ -147,7 +209,11 @@ async def gift_callback(cb, state):
             markup = InlineKeyboardMarkup(inline_keyboard=[
                 [Button(text=f"Оплатить {result['rest']} ₽", url=result["url"])],
                 [Button(text="Проверить оплату", callback_data=f"check_pay:{oid}")]])
-            sent = await message.answer(f"Получатель @{data['username']}\nОплати счёт по кнопке. "
+            target = f"Получатель @{data['username']}"
+            if product == "steam":
+                target = (f"🎮 Steam · логин {data['username']} · пополнение на {data['quantity']} ₽ "
+                          f"({snapshot['expEstimate']})\n{gift_shop.STEAM_NOTE}\nК оплате {snapshot['expPrice']} ₽.")
+            sent = await message.answer(f"{target}\nОплати счёт по кнопке. "
                                         "После оплаты пришлём статус сюда.", reply_markup=markup)
             await (await get_pool()).execute("UPDATE fk_orders SET client_msg_id=$2 WHERE order_id=$1",
                                             oid, sent.message_id)
@@ -168,9 +234,11 @@ async def gift_input(message, state):
         return
     try:
         if await state.get_state() == GiftInput.recipient.state:
-            await choose(message, state, data["product"], username(message.text))
+            parse = steam_login if data["product"] == "steam" else username
+            await choose(message, state, data["product"], parse(message.text))
         else:
-            await confirm(message, uid, state, data, quantity(data["product"], message.text.strip()))
+            n = message.text.strip()
+            await confirm(message, uid, state, data, n if data["product"] == "steam" else quantity(data["product"], n))
     except ValueError as e:
         await message.answer(str(e))
     except Exception:
@@ -199,11 +267,15 @@ async def payment_status(cb, order, oid):
             msg = "Платёж пока не виден. Проверь через минуту."
         else:
             msg = gift_orders.stage(status)[1]
+        if row["product"] == "steam":
+            return await gift_orders.client_card(row, "🎮 Пополнение Steam", msg)
         await cb.message.answer(f"{gift_orders.title(row)}\n{msg}", reply_markup=kb([("Мои покупки", "profile_history")]))
 
 
 FIELDS = {"rate": "Общий курс с NS.Gifts, ₽", "markup": "Общая наценка, %",
-          "stars": "Наценка Stars, %", "premium": "Наценка Premium, %", "threshold": "Порог баланса, $"}
+          "stars": "Наценка Stars, %", "premium": "Наценка Premium, %", "threshold": "Порог баланса, $",
+          "steam": "Наценка Steam, %", "steamAdj": "Поправка к курсу Steam, %",
+          "steamMin": "Минимум Steam, ₽", "steamMax": "Максимум Steam, ₽"}
 
 
 async def owner_menu(message):
@@ -213,14 +285,14 @@ async def owner_menu(message):
     except Exception:
         info = "Баланс недоступен. Проверь подключение."
     rows = [[(f"{text} · {cfg[k] or 'общая'}", "adm_gft:set:"+k)] for k, text in FIELDS.items()]
-    for key in ("stars", "premium"):
+    for key in PRESETS:
         on = cfg[key+"On"] == "1"
         rows.append([(key.title() + (" · 🟢 вкл" if on else " · ⚪ выкл"),
                       f"adm_gft:switch:{key}:{int(not on)}")])
     rows.extend([[("Проблемные заказы", "adm_gft:problems")],
                  [("Каталог GiftAPI", "adm_gft:catalog"), ("Проверка связи", "adm_gft:check")],
                  [("← Админка", "adm_back")]])
-    await message.answer(f"⭐ GiftAPI\n{info}\n\nНажми на параметр, чтобы изменить его.", reply_markup=kb(*rows))
+    await message.answer(f"⭐ GiftAPI\n{info}\n{await gift_shop.cbr_info()}\n\nНажми на параметр, чтобы изменить его.", reply_markup=kb(*rows))
 
 
 @dp.callback_query(F.data.startswith("adm_gft:"))
@@ -252,8 +324,10 @@ async def gift_admin(cb, state):
             key = args[0]
             await state.set_state(GiftInput.setting)
             await state.update_data(key=key)
-            hint = " От 0 до 100." if key in ("markup", "stars", "premium") else ""
-            if key in ("stars", "premium"):
+            hint = " От 0 до 100." if key in ("markup", *PRESETS) else ""
+            if key == "steamAdj":
+                hint = " От −20 до +20."
+            if key in PRESETS:
                 hint += " Пришли «-», чтобы использовать общую."
             return await cb.message.answer(FIELDS[key]+". Введи значение."+hint,
                                            reply_markup=kb([("Отмена", "adm_gft:menu")]))

@@ -83,13 +83,14 @@ def set_learn_button(on: bool) -> None:
     _LEARN_BTN["on"] = bool(on)
 
 
-# Кнопки Stars / Premium в главном меню: видны, только когда услуга включена
+# Кнопки GiftAPI в главном меню: видны, только когда услуга включена
 # в админке GiftAPI (флаги обновляет gift_shop.sync_menu). Открывают магазин
-# сразу на экране заказа (?svc=tgstars / ?svc=telegram).
-_GIFT_BTNS = {"stars": False, "premium": False}
+# сразу на экране заказа (?svc=tgstars / ?svc=telegram / ?svc=steam).
+_GIFT_BTNS = {"stars": False, "premium": False, "steam": False}
 
 
-def set_gift_buttons(stars: bool, premium: bool) -> None:
+def set_gift_buttons(stars: bool, premium: bool, steam: bool = False) -> None:
+    _GIFT_BTNS["steam"] = bool(steam)
     _GIFT_BTNS["stars"], _GIFT_BTNS["premium"] = bool(stars), bool(premium)
 
 
@@ -103,7 +104,11 @@ def _gift_row():
     if _GIFT_BTNS["premium"]:
         row.append(InlineKeyboardButton(text="💎 Telegram Premium",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="telegram"))))
-    return [row] if row else []
+    rows = [row] if row else []
+    if _GIFT_BTNS["steam"]:
+        rows.append([InlineKeyboardButton(text="🎮 Пополнить Steam",
+                                          web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="steam")))])
+    return rows
 
 
 def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyboardButton":

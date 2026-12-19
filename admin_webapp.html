@@ -3116,7 +3116,7 @@ function planLabel(svc,plan){var m={chatgpt:{plus:'Plus',pro_5x:'Pro 5×',go:'Go
 
 SCREENS["GiftAPI"]=function(){
   setTimeout(giftSettings,0);
-  return hdr("⭐ GiftAPI","Telegram Stars и Premium")+'<div class="wrap" id="gift-settings"><div class="note">Проверяем баланс…</div></div>';
+  return hdr("⭐ GiftAPI","Telegram Stars, Premium и Steam")+'<div class="wrap" id="gift-settings"><div class="note">Проверяем баланс…</div></div>';
 };
 async function giftSettings(){
   const box=document.getElementById('gift-settings');
@@ -3126,16 +3126,19 @@ async function giftSettings(){
   const cfg=d.giftapi;
   const fields=[['rate','Курс доллара · общий с NS.Gifts, ₽',50,500],
     ['markup','Общая наценка, %',0,100],['stars','Наценка Stars, %',0,100],
-    ['premium','Наценка Premium, %',0,100],['threshold','Порог уведомления о балансе, $',0,999999999]];
+    ['premium','Наценка Premium, %',0,100],['threshold','Порог уведомления о балансе, $',0,999999999],
+    ['steam','Наценка Steam, %',0,100],['steamAdj','Поправка к курсу Steam, %',-20,20],
+    ['steamMin','Минимум пополнения Steam, ₽',1,999999999],['steamMax','Максимум пополнения Steam, ₽',1,999999999]];
   box.innerHTML='<div class="panel list"><div class="line">'+adminPiece('wallet','mint')+esc(d.info)+'</div>'+
-    ['stars','premium'].map(k=>'<label class="line">'+adminPiece(k==='stars'?'star':'gift',k==='stars'?'peach':'lilac')+
-      '<span class="grow">'+(k==='stars'?'Telegram Stars':'Автовыдача Premium')+'</span>'+
+    '<div class="note">'+esc(d.cbr)+'</div>'+
+    ['stars','premium','steam'].map(k=>'<label class="line">'+adminPiece(k==='stars'?'star':'gift',k==='stars'?'peach':'lilac')+
+      '<span class="grow">'+(k==='stars'?'Telegram Stars':k==='steam'?'Пополнение Steam':'Автовыдача Premium')+'</span>'+
       '<input style="width:24px;height:24px;accent-color:var(--cta)" type="checkbox" id="g-'+k+'On" '+(cfg[k+'On']==='1'?'checked':'')+'></label>').join('')+
     '</div><div class="note">Когда автовыдача Premium выключена, остаётся ручное оформление.</div>'+
     '<form>'+fields.map(([key,title,min,max])=>'<label class="fl" for="g-'+key+'">'+title+'</label>'+
       '<input class="f" type="number" inputmode="decimal" step="any" min="'+min+'" max="'+max+'" id="g-'+key+'" value="'+esc(cfg[key])+'" '+
-      (key==='stars'||key==='premium'?'placeholder="Общая наценка"':'required')+'>').join('')+
-    '<div class="note">Наценки от 0 до 100 %. Оставь поле товара пустым для общей наценки.</div>'+
+      (key==='stars'||key==='premium'||key==='steam'?'placeholder="Общая наценка"':'required')+'>').join('')+
+    '<div class="note">Наценки от 0 до 100 %. Оставь поле товара пустым для общей наценки. Поправка Steam от −20 до +20 % влияет на номинал в долларах и примерное зачисление. Для цены используется котировка GiftAPI и общий курс.</div>'+
     '<button class="btn">Сохранить</button></form><button class="btn sec" data-gift="check">Проверка связи</button>'+
     '<button class="btn sec" data-gift="catalog">Каталог GiftAPI</button><div class="block" style="white-space:pre-wrap;overflow-wrap:anywhere" hidden></div>';
   box.querySelector('form').onsubmit=async e=>{

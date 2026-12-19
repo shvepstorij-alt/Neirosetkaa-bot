@@ -946,7 +946,7 @@ async def init_db():
                 user_id BIGINT NOT NULL,
                 fk_order_id TEXT UNIQUE NOT NULL,
                 external_id TEXT UNIQUE NOT NULL,
-                product TEXT NOT NULL CHECK (product IN ('stars','premium')),
+                product TEXT NOT NULL,
                 sku_id TEXT NOT NULL,
                 fields_json JSONB NOT NULL,
                 quantity INTEGER NOT NULL,
@@ -958,6 +958,14 @@ async def init_db():
                 created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
                 completed_at TIMESTAMPTZ, delivered_at TIMESTAMPTZ
             );
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='giftapi_orders'::regclass
+                               AND conname='giftapi_product_v2') THEN
+                    ALTER TABLE giftapi_orders DROP CONSTRAINT IF EXISTS giftapi_orders_product_check,
+                        ADD CONSTRAINT giftapi_product_v2 CHECK (product IN ('stars','premium','steam'));
+                END IF;
+            END $$;
             CREATE INDEX IF NOT EXISTS giftapi_queue ON giftapi_orders(status, updated_at);
             CREATE TABLE IF NOT EXISTS giftapi_events (
                 idempotency_key TEXT PRIMARY KEY, event TEXT NOT NULL, order_uuid TEXT NOT NULL,
@@ -1057,6 +1065,11 @@ async def init_db():
             ("giftapi_balance_threshold", "20"),
             ("giftapi:enabled:stars", "0"),
             ("giftapi:enabled:premium", "0"),
+            ("giftapi:enabled:steam", "0"),
+            ("giftapi_markup:steam", ""),
+            ("steam_adj", "0"),
+            ("steam_min_rub", "100"),
+            ("steam_max_rub", "15000"),
             ("nsgifts_markup",            "15"),
             ("nsgifts_balance_threshold", "30"),
         ]:

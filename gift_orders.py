@@ -23,6 +23,13 @@ RETRY_SQL = ("attempts=attempts+1, next_retry_at=NOW()+"
 
 def label(pack, name=""):
     _, product, n = pack.split(":")
+    if product == "steam":
+        text = f"🎮 Steam · пополнение на {n} ₽"
+        if name and name.startswith("{"):
+            details = json.loads(name)
+            text += f" ({gift_shop.steam_estimate(details)})"
+            name = details["account"]
+        return text + (f" · логин {name}" if name else "")
     title = f"⭐ {n} Telegram Stars" if product == "stars" else f"💎 Telegram Premium {n} мес."
     return title + (f" для @{name}" if name else "")
 
@@ -39,7 +46,10 @@ def stage(status):
 
 
 def title(row):
-    return label(f"gft:{row['product']}:{row['quantity']}", json.loads(row["fields_json"])["username"])
+    recipient = row["fields_json"]
+    if row["product"] != "steam":
+        recipient = json.loads(recipient)["username"]
+    return label(f"gft:{row['product']}:{row['quantity']}", recipient)
 
 
 async def notify(uid, text, **kwargs):
@@ -63,7 +73,11 @@ async def admin_card(row):
         refund = json.loads(row["refund_json"] or "{}")
         amount = f" · {refund['amount']} $" if refund.get("amount") else ""
         reason = f"Возврат поставщика{amount}. Клиенту ещё не вернули средства."
-    sent = await notify(ADMIN_ID, f"⚠️ GiftAPI · {oid}\n{title(row)} · {row['price_rub']} ₽\n"
+    item = title(row)
+    if row["product"] == "steam":
+        details = json.loads(row["fields_json"], parse_float=Decimal)
+        item += f"\nНоминал: {details['amount']} USD · валюта кошелька: {details['currency']}"
+    sent = await notify(ADMIN_ID, f"⚠️ GiftAPI · {oid}\n{item} · {row['price_rub']} ₽\n"
                         f"Покупатель {row['user_id']}\n{reason}",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
     if sent:
@@ -87,6 +101,8 @@ async def client_card(row, head, status, footer=""):
         name = ""
     what = (f"⭐ {row['quantity']} Telegram Stars" if row["product"] == "stars"
             else f"💎 Telegram Premium · {row['quantity']} мес.")
+    if row["product"] == "steam":
+        what = title(row) + "\n" + gift_shop.STEAM_NOTE
     text = (f"{head}\n\n{ref}\n{what}\n"
             + (f"👤 Получатель: @{name}\n" if name else "")
             + f"💳 Сумма: {row['price_rub']} ₽\n📍 Статус: {status}"
@@ -99,6 +115,9 @@ async def client_card(row, head, status, footer=""):
 async def paid_card(row):
     # Уведомление не должно мешать выдаче: любые сбои здесь только логируем.
     try:
+        if row["product"] == "steam":
+            return await client_card(row, "✅ Оплата получена", "Пополняем кошелёк Steam",
+                                     "Обычно деньги приходят за 1–5 минут. Мы сообщим о зачислении.")
         await client_card(row, "✅ Оплата получена", "Отправляем подарок",
                           "Обычно это занимает 1–2 минуты. Мы напишем сюда, как только всё будет готово.")
     except Exception as e:
@@ -119,6 +138,8 @@ async def complete(row):
     head = "🎉 Звёзды отправлены" if row["product"] == "stars" else "🎉 Telegram Premium подключён"
     footer = ("Звёзды уже на балансе получателя в Telegram." if row["product"] == "stars"
               else "Подписка активна на аккаунте получателя. Проверьте значок Premium в Telegram.")
+    if row["product"] == "steam":
+        head, footer = "🎉 Кошелёк Steam пополнен", "Проверь баланс кошелька в Steam."
     if await client_card(row, head, "Доставлено ✅", footer):
         await (await get_pool()).execute(
             "UPDATE giftapi_orders SET delivered_at=NOW() WHERE fk_order_id=$1", oid)
@@ -217,13 +238,15 @@ async def giftapi_fulfill_after_payment(order_id):
     if not row["giftapi_uuid"]:
         await paid_card(row)
     sku = row["sku_id"]
-    fields = json.loads(row["fields_json"])["fields"]
     submitted = False
     try:
         if row["giftapi_uuid"]:
             return await reconcile(order_id, row["giftapi_uuid"])
+        details = json.loads(row["fields_json"])
+        steam = row.get("product") == "steam"
+        fields = gift_shop.steam_fields(details) if steam else details["fields"]
         q = await client.quote(sku, fields)
-        cost = quote_cost(q, fields)
+        cost = quote_cost(q, fields, steam=steam, catalog_currency=details.get("denomination_currency"))
         if cost > row["price_usd"] * Decimal("1.05"):
             return await fail(order_id, f"Закупка выросла с {row['price_usd']} до {cost} $ (>5 %).")
         # Persist before POST: the supplier can charge even if its response is lost.

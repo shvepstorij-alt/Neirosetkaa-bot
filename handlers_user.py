@@ -817,7 +817,7 @@ async def profile_history(cb: CallbackQuery):
             rows = await conn.fetch(
                 """SELECT num, order_id, pack, COALESCE(g.price_rub,f.amount_rub) AS amount_rub,
                           credits, f.status, paid_at, f.created_at, fulfilled_at, fk_intid, payment_method,
-                          promo_code, g.status AS gst, g.fields_json->>'username' AS recipient
+                          promo_code, g.status AS gst, COALESCE(g.fields_json->>'username',g.fields_json::text) AS recipient
                    FROM fk_orders f LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id
                    WHERE f.user_id=$1 AND f.status IN ('paid','refunded')
                    ORDER BY COALESCE(paid_at, f.created_at) DESC NULLS LAST, num DESC

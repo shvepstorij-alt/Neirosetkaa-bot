@@ -82,7 +82,7 @@ async def send(oid):
             product = ''
             if str(o.get('pack') or '').startswith('gft:'):
                 from gift_orders import label
-                name = await conn.fetchval("SELECT fields_json->>'username' FROM giftapi_orders WHERE fk_order_id=$1", oid)
+                name = await conn.fetchval("SELECT COALESCE(fields_json->>'username',fields_json::text) FROM giftapi_orders WHERE fk_order_id=$1", oid)
                 product = label(o['pack'], name)
             if str(o.get('pack') or '').startswith('nsg:'):
                 product = await conn.fetchval('SELECT service_name FROM nsgifts_orders WHERE fk_order_id=$1', oid) or ''

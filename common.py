@@ -3051,11 +3051,13 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
         # Мини-аппки ChatGPT/Claude показали бы карточку с пустыми plans — там
         # такие сервисы просто убираем из каталога и ленты рекомендаций.
         _gift_ui = "function openTelegramGift" in html
-        for product, key, name in (("stars", "tgstars", "Telegram Stars"), ("premium", "telegram", "Telegram Premium")):
+        for product, key, name in (("stars", "tgstars", "Telegram Stars"), ("premium", "telegram", "Telegram Premium"),
+                                   ("steam", "steam", "Пополнить Steam")):
             if await gift_shop.enabled(product):
                 if _gift_ui:
                     _cat[key] = {"name": name, "gift": product, "plans": [],
-                                 "desc": "Выдаётся автоматически за 1–2 минуты"}
+                                 "desc": "Кошелёк Steam · СНГ · 1–5 минут" if product == "steam"
+                                 else "Выдаётся автоматически за 1–2 минуты"}
                 else:
                     _cat.pop(key, None)
                     _recs = [_r for _r in _recs if _r.get("key") != key]
@@ -3085,6 +3087,8 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
             for _c in _cats:
                 if "telegram" in _c["keys"] and "tgstars" in _cat and "tgstars" not in _c["keys"]:
                     _c["keys"].insert(_c["keys"].index("telegram"), "tgstars")
+                if "telegram" in _c["keys"] and "steam" in _cat and "steam" not in _c["keys"]:
+                    _c["keys"].insert(_c["keys"].index("telegram") + 1, "steam")
                 _c["keys"] = [k for k in _c["keys"] if k in _cat]
                 if _order:
                     _c["keys"].sort(key=lambda k: _oidx2.get(k, 10**6))
@@ -4146,6 +4150,8 @@ def _fin_pack(pack, credits=0, nsg_name=""):
         pn = snap or (plans[idx]["name"] if 0 <= idx < len(plans) else f"#{idx}")
         return k, cat.get("name", k or "Магазин"), cat.get("emoji", "🛍"), idx, pn
     if p.startswith("gft:"):
+        if p.startswith("gft:steam:"):
+            return "steam", "Steam", "🎮", 0, gift_orders.label(p, nsg_name)
         stars = p.startswith("gft:stars:")
         return ("tgstars" if stars else "telegram", "Telegram Stars" if stars else "Telegram Premium",
                 "⭐" if stars else "💎", 0, gift_orders.label(p, nsg_name))
@@ -4222,7 +4228,7 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         "SELECT f.order_id, f.user_id, f.pack, f.credits, f.amount_rub, "
         "       COALESCE(f.coins_spent,0) AS coins, LOWER(COALESCE(f.payment_method,'')) AS pm, "
         "       f.paid_at, n.status AS nst, n.price_rub AS nprice, n.price_usd AS nusd, "
-        "       COALESCE(n.service_name,g.fields_json->>'username') AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd "
+        "       COALESCE(n.service_name,g.fields_json->>'username',g.fields_json::text) AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd "
         "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
         "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
         "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2", A, B)
@@ -5073,7 +5079,7 @@ _ADM_FEED_SELECT = (
     "       LOWER(COALESCE(f.payment_method,'')) AS pm, f.promo_code, "
     "       COALESCE(f.coins_spent,0) AS coins, f.paid_at, f.created_at, f.fk_intid, "
     "       COALESCE(u.username,'') AS username, COALESCE(u.full_name,'') AS full_name, "
-    "       n.status AS nst, n.price_rub AS nprice, COALESCE(n.service_name,g.fields_json->>'username') AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, "
+    "       n.status AS nst, n.price_rub AS nprice, COALESCE(n.service_name,g.fields_json->>'username',g.fields_json::text) AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, "
     "       n.delivered_at AS ndel "
     "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
     "LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
@@ -5817,7 +5823,7 @@ async def _adm_delivery_rows(conn, svc, off):
         "       LOWER(COALESCE(f.payment_method,'')) AS pm, COALESCE(f.coins_spent,0) AS coins, "
         "       f.paid_at, f.promo_code, COALESCE(u.username,'') AS username, "
         "       COALESCE(u.full_name,'') AS full_name, n.status AS nst, n.price_rub AS nprice, "
-        "       COALESCE(n.service_name,g.fields_json->>'username') AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, n.pins_json, n.delivered_at AS ndel, f.fk_intid, "
+        "       COALESCE(n.service_name,g.fields_json->>'username',g.fields_json::text) AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, n.pins_json, n.delivered_at AS ndel, f.fk_intid, "
         "       f.payment_method "
         "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
         "LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
@@ -7718,7 +7724,7 @@ async def api_admin_all_orders_handler(request: web.Request) -> web.Response:
             page = max(0, min(page, pages - 1))
             rows = await conn.fetch(
                 "SELECT f.order_id, f.user_id, f.amount_rub, f.pack, f.credits, "
-                "       f.paid_at, f.num, f.fk_intid, u.username, g.status AS gst, g.fields_json->>'username' AS recipient "
+                "       f.paid_at, f.num, f.fk_intid, u.username, g.status AS gst, COALESCE(g.fields_json->>'username',g.fields_json::text) AS recipient "
                 "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
                 "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
                 f"WHERE {where_sql} ORDER BY f.paid_at DESC LIMIT {PAGE} OFFSET {page * PAGE}", *args)
@@ -9797,7 +9803,7 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
                 info = await gift_shop.diagnostics(body.get("action"))
             except Exception:
                 info = "GiftAPI недоступен. Проверь подключение."
-            return web.json_response({"ok": True, "giftapi": cfg, "info": info})
+            return web.json_response({"ok": True, "giftapi": cfg, "info": info, "cbr": await gift_shop.cbr_info()})
         welcome = await get_setting("welcome_extra", "")
         from install_guides import settings_payload
         install_payload = await settings_payload(get_setting)
@@ -25023,7 +25029,9 @@ _CAB_ORDER_SQL = (
     "SELECT f.order_id, f.num, f.user_id, f.amount_rub, f.pack, f.credits, f.status, "
     "       LOWER(COALESCE(f.payment_method,'')) AS pm, COALESCE(f.coins_spent,0) AS coins, "
     "       f.paid_at, f.fulfilled_at, f.promo_code, n.status AS nst, n.delivered_at AS ndel, "
-    "       f.fk_intid, f.payment_method, g.status AS gst, g.fields_json->>'username' AS recipient "
+    "       f.fk_intid, f.payment_method, g.status AS gst, "
+    "       CASE WHEN g.product='steam' THEN json_build_object('approx',g.fields_json->'approx', "
+    "            'currency',g.fields_json->'currency')::text ELSE g.fields_json->>'username' END AS recipient "
     "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
     "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
     "WHERE f.user_id=$1 AND f.status IN ('paid','refunded','cancelled') AND f.paid_at IS NOT NULL ")
@@ -25031,6 +25039,17 @@ _CAB_ORDER_SQL = (
 # Ключи состояний _adm_order_states, при которых выдача ещё НЕ начиналась —
 # для клиента это «Оплачен». Всё прочее незавершённое — «Выдаётся».
 _CAB_NOT_STARTED = ("work", "no_trace", "undelivered", "held")
+
+
+def _cabinet_label(row):
+    pack, recipient = row["pack"], row.get("recipient")
+    if not (pack or "").startswith("gft:steam:"):
+        return _pack_label(pack, recipient)
+    label = _pack_label(pack)
+    try:
+        return f"{label} ({gift_shop.steam_estimate(json.loads(recipient))})"
+    except (KeyError, TypeError, ValueError):
+        return label
 
 
 def _client_order_stage(state: dict) -> dict:
@@ -25113,7 +25132,7 @@ async def api_cabinet_order_handler(request: web.Request) -> web.Response:
         pay = "Stars" if _pm == "stars" else ("монетками" if (int(row["coins"] or 0) > 0 and int(row["amount_rub"] or 0) == 0)
                                               else "картой / СБП")
         _uname = await _get_bot_uname()
-        out = {"ok": True, "id": oid, "num": row["num"], "label": _pack_label(row["pack"], row.get("recipient")),
+        out = {"ok": True, "id": oid, "num": row["num"], "label": _cabinet_label(row),
                "svc": k, "amount": int(row["amount_rub"] or 0), "coins": int(row["coins"] or 0),
                "pay": pay, "promo": row["promo_code"] or "",
                "paidAt": _cab_dt(row["paid_at"], off),
@@ -25168,7 +25187,7 @@ async def api_cabinet_handler(request: web.Request) -> web.Response:
                     _dt = _r["paid_at"].strftime("%d.%m.%Y") if _r["paid_at"] else ""
                 except Exception:
                     _dt = ""
-                _o = {"num": _r["num"], "label": _pack_label(_r["pack"], _r.get("recipient")),
+                _o = {"num": _r["num"], "label": _cabinet_label(_r),
                       "amount": int(_r["amount_rub"] or 0) + (int(_r["coins"] or 0) if _r.get("gst") else 0),
                       "date": _dt,
                       "id": _r["order_id"], "svc": _fin_pack(_r["pack"])[0]}

@@ -4,12 +4,15 @@ import json
 import logging
 import re
 import secrets
-from decimal import Decimal
+import time
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
-from aiohttp import web
-from db import get_pool, get_setting, deduct_coins
-from giftapi import PRESETS, GiftError, client, quantity, resolve_offer, username
+from aiohttp import web, ClientSession, ClientTimeout, ClientError
+from db import get_pool, get_setting, set_setting, deduct_coins
+from giftapi import (PRESETS, GiftError, InvalidSteamAmount, client, quantity, resolve_offer,
+                     username, steam_denomination, steam_login, steam_sku)
 from ns_gifts import calc_price_rub
 
 SETTINGS = {
@@ -18,23 +21,33 @@ SETTINGS = {
     "stars": ("giftapi_markup:stars", ""),
     "premium": ("giftapi_markup:premium", ""),
     "threshold": ("giftapi_balance_threshold", "20"),
+    "steam": ("giftapi_markup:steam", ""),
     "starsOn": ("giftapi:enabled:stars", "0"),
     "premiumOn": ("giftapi:enabled:premium", "0"),
+    "steamOn": ("giftapi:enabled:steam", "0"),
+    "steamAdj": ("steam_adj", "0"),
+    "steamMin": ("steam_min_rub", "100"),
+    "steamMax": ("steam_max_rub", "15000"),
 }
 
 
-async def enabled(product):
+async def enabled(product, cfg=None):
+    if cfg is not None:
+        return product in PRESETS and cfg[product + "On"] == "1"
     return product in PRESETS and await get_setting("giftapi:enabled:" + product, "0") == "1"
 
 
 async def sync_menu():
-    """Показывает или прячет кнопки Stars/Premium в главном меню по флагам из админки."""
+    """Показывает или прячет кнопки GiftAPI в главном меню по флагам из админки."""
     from keyboards import set_gift_buttons
-    set_gift_buttons(await enabled("stars"), await enabled("premium"))
+    set_gift_buttons(await enabled("stars"), await enabled("premium"), await enabled("steam"))
 
 
 async def settings():
-    return {k: await get_setting(*pair) for k, pair in SETTINGS.items()}
+    rows = await (await get_pool()).fetch("SELECT key,value FROM settings WHERE key = ANY($1)",
+                                          [key for key, _ in SETTINGS.values()])
+    values = {row["key"]: row["value"] for row in rows}
+    return {k: values.get(key, default) for k, (key, default) in SETTINGS.items()}
 
 
 def validate(key, value):
@@ -43,6 +56,14 @@ def validate(key, value):
             raise ValueError("Выбери режим выдачи.")
         return str(int(value))
     raw = str(value).strip().replace(",", ".")
+    if key == "steamAdj":
+        if not re.fullmatch(r"[+-]?[0-9]{1,2}(?:\.[0-9]{1,6})?", raw) or abs(Decimal(raw)) > 20:
+            raise ValueError("Введи поправку от −20 до +20 %.")
+        return raw.lstrip("+")
+    if key in ("steamMin", "steamMax"):
+        if not re.fullmatch("[1-9][0-9]{0,8}", raw):
+            raise ValueError("Введи положительную целую сумму в рублях.")
+        return raw
     if key in PRESETS and raw == "":
         return ""
     if not re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,6})?", raw):
@@ -61,6 +82,13 @@ async def save_settings(body):
     if not client.ready and any(k.startswith("giftapi:enabled:") and v == "1" for k, v in changes):
         raise ValueError("Сначала задай GIFTAPI_TOKEN и GIFTAPI_SECRET.")
     async with (await get_pool()).acquire() as conn, conn.transaction():
+        if "steamMin" in body or "steamMax" in body:
+            limits = await conn.fetch("SELECT key,value FROM settings WHERE key IN "
+                                      "('steam_min_rub','steam_max_rub') ORDER BY key FOR UPDATE")
+            current = {r["key"]: r["value"] for r in limits}
+            current.update(changes)
+            if int(current["steam_min_rub"]) > int(current["steam_max_rub"]):
+                raise ValueError("Минимум пополнения Steam не может быть больше максимума.")
         await conn.executemany("INSERT INTO settings(key,value) VALUES($1,$2) "
                                "ON CONFLICT(key) DO UPDATE SET value=excluded.value", changes)
     from common import _INJECT_CACHE
@@ -84,12 +112,22 @@ async def diagnostics(action):
             if partner else "") + f"Баланс {b['balance']} {b['currency']} · доступно {b['available_balance']}"
 
 
-def quote_cost(q, fields):
+class _SteamDenominationChanged(GiftError):
+    def __str__(self):
+        return "Номинал Steam изменился. Выбери сумму заново."
+
+
+def quote_cost(q, fields, *, steam=False, catalog_currency=None):
+    amount_changed = fields.get("amount") is not None and q.get("amount") != fields["amount"]
+    if steam:
+        steam_denomination(catalog_currency, q.get("denomination_currency"))
+        if amount_changed:
+            raise _SteamDenominationChanged()
     if q.get("currency") != "USD" or not q.get("quote_id"):
         raise GiftError()
     if q.get("quantity", 1) != fields.get("quantity", 1):
         raise GiftError()
-    if fields.get("amount") is not None and q.get("amount") != fields["amount"]:
+    if amount_changed:
         raise GiftError()
     usd = Decimal(str(q["total_amount"]))
     if not usd.is_finite() or usd <= 0:
@@ -97,14 +135,136 @@ def quote_cost(q, fields):
     return usd
 
 
-async def offers(product, recipient="", count=None, *, exact=False):
-    if not await enabled(product):
+CURRENCIES = {"RUB": "₽", "KZT": "₸", "UAH": "₴", "USD": "$"}
+STEAM_NOTE = "Точную сумму зачислит Steam по своему курсу."
+_cbr_lock = asyncio.Lock()
+_cbr_retry_at = 0.0
+
+
+def _rates(data):
+    rates = {}
+    for code in ("USD", "KZT", "UAH"):
+        item = data["Valute"][code]
+        value = Decimal(str(item["Value"])) / Decimal(str(item["Nominal"]))
+        if not value.is_finite() or value <= 0:
+            raise ValueError
+        rates[code] = value
+    return rates
+
+
+async def _fetch_cbr():
+    async with ClientSession(timeout=ClientTimeout(total=5)) as session:
+        async with session.get("https://www.cbr-xml-daily.ru/daily_json.js") as response:
+            response.raise_for_status()
+            return await response.json(content_type=None)
+
+
+async def cbr_rates():
+    global _cbr_retry_at
+    async with _cbr_lock:
+        old = None
+        try:
+            cache = json.loads(await get_setting("steam_cbr_cache", "") or "{}")
+            old = _rates(cache), int(cache["ts"])
+            if 0 <= time.time() - old[1] < 3600:
+                return old
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            pass
+        if time.monotonic() >= _cbr_retry_at:
+            try:
+                data = await _fetch_cbr()
+                rates = _rates(data)
+            except (ClientError, OSError, asyncio.TimeoutError, ValueError, TypeError, KeyError, ArithmeticError):
+                _cbr_retry_at = time.monotonic() + 60
+            else:
+                ts = int(time.time())
+                await set_setting("steam_cbr_cache", json.dumps({"ts": ts, "Valute": {
+                    code: data["Valute"][code] for code in rates}}))
+                return rates, ts
+        if old:
+            return old
+        raise ValueError("Пополнение Steam временно недоступно. Не удалось получить курс ЦБ. Попробуй позже.")
+
+
+async def steam_rates():
+    """Extension point for steam-currency.ru when STEAM_CURRENCY_TOKEN is supported."""
+    return (await cbr_rates())[0]
+
+
+async def cbr_info():
+    try:
+        rates, ts = await cbr_rates()
+        stamp = datetime.fromtimestamp(ts, timezone(timedelta(hours=3)))
+        saved = " · сохранённый курс" if time.time() - ts >= 3600 else ""
+        return f"ЦБ · 1 $ = {rates['USD']} ₽ · обновлено {stamp:%d.%m.%Y %H:%M} МСК{saved}"
+    except ValueError:
+        return "Курс ЦБ временно недоступен."
+
+
+def steam_amount(rub, currency, rates, adjustment, low, high, step):
+    factor = 1 + Decimal(adjustment) / 100
+    units = Decimal(rub) / (rates["USD"] * factor * step)
+    usd = units.to_integral_value(rounding=ROUND_HALF_UP) * step
+    if usd <= 0 or not low <= usd <= high:
+        raise InvalidSteamAmount(f"Для Steam доступно от {low} до {high} $. После пересчёта выходит {usd} $. Измени сумму.")
+    if currency == "USD":
+        approx = float(usd)
+    else:
+        rub_per_unit = 1 if currency == "RUB" else rates[currency]
+        amount = usd * rates["USD"] / rub_per_unit * factor
+        approx = float(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return float(usd), approx
+
+
+def steam_estimate(details):
+    number = f"{details['approx']:,}".replace(",", " ").removesuffix(".0").replace(".", ",")
+    return f"≈ {number} {CURRENCIES[details['currency']]}"
+
+
+def steam_fields(details):
+    return details.get("fields") or {"account": details["account"], "amount": details["amount"]}
+
+
+def steam_limits(cfg):
+    return int(cfg["steamMin"]), int(cfg["steamMax"])
+
+
+def _steam_options(cfg, error=None):
+    low, high = steam_limits(cfg)
+    result = {"ok": error is None, "min": low, "max": high,
+              "presets": [n for n in PRESETS["steam"] if low <= n <= high]}
+    if error is not None:
+        result.update(error="invalid_amount", msg=str(error))
+    return result
+
+
+async def offers(product, recipient="", count=None, *, exact=False, currency="RUB", cfg=None):
+    if cfg is None:
+        cfg = await settings()
+    if not await enabled(product, cfg):
         raise ValueError("Услуга выключена. Открой магазин заново.")
-    cfg = await settings()
     rate = float(validate("rate", cfg["rate"]))
     markup = float(validate("markup", cfg[product] or cfg["markup"]))
+    if product == "steam":
+        steam_login(recipient)
+        count = quantity(product, count, *steam_limits(cfg))
+        if not isinstance(currency, str) or currency not in CURRENCIES:
+            raise ValueError("Выбери валюту кошелька Steam.")
     products, prices = await asyncio.gather(client.products(), client.pricelist())
     index = {p["sku_id"]: p for p in prices}
+    if product == "steam":
+        sku, code, has_qty, low, high, step, catalog_currency = steam_sku(products, index)
+        amount, approx = steam_amount(count, currency, await steam_rates(), cfg["steamAdj"], low, high, step)
+        details = dict(account=recipient, amount=amount, currency=currency, approx=approx)
+        if catalog_currency:
+            details["denomination_currency"] = catalog_currency
+        # Preserve the supplier's exact field codes across payment and recovery.
+        if code != "account" or has_qty:
+            details["fields"] = {code: recipient, "amount": amount, **({"quantity": 1} if has_qty else {})}
+        fields = steam_fields(details)
+        quote = await client.quote(sku, fields)
+        usd = quote_cost(quote, fields, steam=True, catalog_currency=catalog_currency)
+        return {count: (calc_price_rub(float(usd), rate, markup), sku, details, usd)}
     result = {}
     for n in ([count] if count is not None else PRESETS[product]):
         try:
@@ -186,8 +346,9 @@ class _BalanceChanged(Exception):
 async def checkout(uid, body):
     from common import deliver_coin_order, _web_pay_rollback
     product = body.get("product")
-    recipient = username(body.get("username"))
-    n = quantity(product, body.get("quantity"))
+    steam = product == "steam"
+    recipient = (steam_login if steam else username)(body.get("username"))
+    n = body.get("quantity") if steam else quantity(product, body.get("quantity"))
     method = body.get("method")
     if method not in ("coins", "sbp", "card"):
         raise ValueError("Выбери способ оплаты.")
@@ -199,14 +360,25 @@ async def checkout(uid, body):
     existing = await _existing_checkout(pool, uid, checkout_id, recover=True)
     if existing:
         return existing
-    price, sku, fields, usd = (await offers(product, recipient, n, exact=True))[n]
-    if body.get("expPrice") != price:
-        return {"ok": False, "error": "stale", "price": price,
-                "msg": f"Цена обновилась до {price} ₽. Проверь сумму и подтверди ещё раз."}
+    # Replays above must still work after the owner changes the ruble limits.
+    cfg = await settings() if steam else None
+    options = {"currency": body.get("currency"), "cfg": cfg} if steam else {}
+    try:
+        items = await offers(product, recipient, n, exact=True, **options)
+        n, (price, sku, fields, usd) = next(iter(items.items()))
+    except (InvalidSteamAmount, _SteamDenominationChanged) as e:
+        return _steam_options(cfg, e)
+    estimate = {"estimate": steam_estimate(fields), "amount": fields["amount"]} if steam else {}
+    if body.get("expPrice") != price or (steam and body.get("expEstimate") != estimate["estimate"]):
+        return {"ok": False, "error": "stale", "price": price, **estimate,
+                "msg": ("Расчёт Steam обновился. Проверь суммы и подтверди ещё раз." if steam else
+                        f"Цена обновилась до {price} ₽. Проверь сумму и подтверди ещё раз.")}
+    if steam and body.get("amount") != fields["amount"]:
+        return _steam_options(cfg, "Курс обновился. Выбери сумму заново.")
     use_coins = body.get("useCoins") is True or method == "coins"
     coins = body.get("expCoins", 0)
     oid = "gft_" + secrets.token_hex(12)
-    snapshot = json.dumps({"username": recipient, "fields": fields})
+    snapshot = json.dumps(fields if steam else {"username": recipient, "fields": fields})
     try:
         async with pool.acquire() as conn, conn.transaction():
             # A concurrent insert waits for the winner to commit before returning no row.
@@ -231,7 +403,7 @@ async def checkout(uid, body):
                 "INSERT INTO fk_orders(order_id,user_id,credits,amount_rub,pack,coins_spent,payment_method) "
                 "VALUES ($1,$2,0,$3,$4,$5,$6)", oid, uid, rest, f"gft:{product}:{n}", coins, method)
     except _BalanceChanged:
-        return {"ok": False, "error": "price_changed", "price": price, "balance": balance,
+        return {"ok": False, "error": "price_changed", "price": price, "balance": balance, **estimate,
                 "msg": "Баланс изменился. Проверь сумму монеток и подтверди ещё раз."}
     url = None
     if rest:
@@ -261,6 +433,20 @@ async def tg_api(request):
         if request.path.endswith("/pay"):
             return web.json_response(await checkout(int(uid), body))
         product = str(body.get("product"))
+        if product == "steam":
+            cfg = await settings()
+            if "quantity" not in body:
+                if not await enabled(product, cfg):
+                    raise ValueError("Услуга выключена. Открой магазин заново.")
+                return web.json_response(_steam_options(cfg))
+            try:
+                items = await offers(product, body.get("username"), body["quantity"],
+                                     currency=body.get("currency"), cfg=cfg)
+                n, offer = next(iter(items.items()))
+            except (InvalidSteamAmount, _SteamDenominationChanged) as e:
+                return web.json_response(_steam_options(cfg, e))
+            return web.json_response({"ok": True, "prices": {str(n): offer[0]},
+                                      "estimate": steam_estimate(offer[2]), "amount": offer[2]["amount"]})
         n = quantity(product, body["quantity"]) if "quantity" in body else None
         recipient = username(body["username"]) if body.get("username") else ""
         items = await offers(product, recipient, n, exact=bool(recipient and n))

@@ -227,6 +227,8 @@ async def _build_shop_menu():
             row = []
     if row:
         rows.append(row)
+    if await gift_shop.enabled("steam"):
+        rows.insert(0, [InlineKeyboardButton(text="🎮 Пополнить Steam", callback_data="gft:start:steam")])
     if await gift_shop.enabled("stars"):
         rows.insert(0, [InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="gft:start:stars")])
     # Каталог NS Gifts: гифт-карты игр и сервисов (Battle.net, EA, Nintendo, PS, Roblox…)
@@ -374,8 +376,8 @@ async def build_service_screen(key: str, uid: int = 0, username=None):
 
     uid нужен для партнёрских цен: клиент партнёра видит каталог с наценкой,
     и показ обязан совпадать с тем, что спишется при оплате."""
-    if key in ("telegram", "tgstars"):
-        product = "premium" if key == "telegram" else "stars"
+    if key in ("telegram", "tgstars", "steam"):
+        product = {"telegram": "premium", "tgstars": "stars", "steam": "steam"}[key]
         if await gift_shop.enabled(product):
             from handlers_giftapi import start_screen
             return start_screen(product, username)
