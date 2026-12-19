@@ -662,55 +662,65 @@ body.kb-open .tabbar{display:none}
 .model-success{background-image:url(/webapp/assets/967a7ade0522.webp)}
 .model-cart{background-image:url(/webapp/assets/51489a741a91.webp)}
 
-/* ── Новогоднее оформление (сезон). Включается классом html.ny, который ставит
-   сервер по настройке season_ny. Выключить — тумблер в админке «Техобслуживание». ── */
-html.ny body{background-color:transparent}
+/* ── Новогоднее оформление (сезон), стиль «бумажная аппликация». Включается классом
+   html.ny, который ставит сервер по настройке season_ny. Выключить — тумблер в админке
+   «Техобслуживание». ── */
+html.ny body{background-color:transparent;background-image:none}
 #ny-scene{display:none}
-html.ny #ny-scene{display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
- background:linear-gradient(#f0edff 0%,#e4d9ff 46%,#f3eeff 78%)}
-html.ny[data-theme=dark] #ny-scene{background:radial-gradient(90% 40% at 70% 100%,#3a2878,transparent),linear-gradient(#19112e 0%,#1d1440 55%,#2a1e58)}
+html.ny #ny-scene{display:block;position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),#f3eee4}
+html.ny[data-theme=dark] #ny-scene{background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),#17151f}
 #ny-scene svg{position:absolute;left:0;bottom:0;width:100%;height:min(34vh,300px)}
-#ny-scene .sky{position:absolute;inset:0 0 40% 0;display:none}
-html.ny[data-theme=dark] #ny-scene .sky{display:block}
-#ny-scene .sky i{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:nyTw 3.2s ease-in-out infinite}
-@keyframes nyTw{50%{opacity:.15}}
-/* сугробы: светлая тема */
-#ny-scene .d1{fill:#fff}#ny-scene .d2{fill:#ece5ff}#ny-scene .d3{fill:#d8ccff}
-#ny-scene .tr{fill:#8a71e6}#ny-scene .tr2{fill:#6d55d8}#ny-scene .cap{fill:#fff}
-#ny-scene .house{fill:#b9a6ff}#ny-scene .roof{fill:#fff}#ny-scene .pipe{fill:#9a84ee}
-#ny-scene .win{fill:#ffd36e;animation:nyGlow 3.4s ease-in-out infinite}
-@keyframes nyGlow{50%{opacity:.55}}
-/* сугробы: тёмная тема — ночной снег с лиловым отсветом */
-html.ny[data-theme=dark] #ny-scene .d1{fill:#4b3d86}html.ny[data-theme=dark] #ny-scene .d2{fill:#3a2f6c}html.ny[data-theme=dark] #ny-scene .d3{fill:#2d2456}
-html.ny[data-theme=dark] #ny-scene .tr{fill:#5b45b8}html.ny[data-theme=dark] #ny-scene .tr2{fill:#4a379c}html.ny[data-theme=dark] #ny-scene .cap{fill:#d9ccff}
-html.ny[data-theme=dark] #ny-scene .house{fill:#5d4aa8}html.ny[data-theme=dark] #ny-scene .roof{fill:#d9ccff}html.ny[data-theme=dark] #ny-scene .pipe{fill:#4a3a8c}
-html.ny[data-theme=dark] #ny-scene .win{filter:drop-shadow(0 0 6px #ffcf5a)}
+#ny-scene .sky{display:none}
+/* сугробы вырезаны из бумаги слоями */
+#ny-scene .d3{fill:#e4d9c6;filter:drop-shadow(0 -2px 0 #0000000f)}
+#ny-scene .d2{fill:#efe8da;filter:drop-shadow(0 -3px 0 #00000014)}
+#ny-scene .d1{fill:#fbf8f2;filter:drop-shadow(0 -3px 0 #00000014)}
+#ny-scene .tr{fill:#5b4bd6}#ny-scene .tr2{fill:#3a2c9e}#ny-scene .cap{fill:#fbf8f2}
+#ny-scene .house{fill:#e0715a}#ny-scene .roof{fill:#fbf8f2}#ny-scene .pipe{fill:#b8503c}
+#ny-scene .win{fill:#ffc94d;animation:nyGlow 3.4s ease-in-out infinite}
+@keyframes nyGlow{50%{opacity:.6}}
+html.ny[data-theme=dark] #ny-scene .d3{fill:#211e2b}html.ny[data-theme=dark] #ny-scene .d2{fill:#2b2737}html.ny[data-theme=dark] #ny-scene .d1{fill:#37324a}
+html.ny[data-theme=dark] #ny-scene .tr{fill:#7c6cf0}html.ny[data-theme=dark] #ny-scene .tr2{fill:#5b4bd6}
+html.ny[data-theme=dark] #ny-scene .cap,html.ny[data-theme=dark] #ny-scene .roof{fill:#efe9dc}
+html.ny[data-theme=dark] #ny-scene .win{filter:drop-shadow(0 0 6px #ffc94d)}
 
-/* снег и гирлянда */
+/* карточки как наклейки: чёткая обводка и жёсткая тень, без градиентов */
+html.ny .grid .tile,html.ny #vpnTile .vpn-tile{background:#fffdf8;border:1.5px solid #1f1b2e;box-shadow:3px 3px 0 #1f1b2e;border-radius:16px}
+html.ny :is(#chips button,.find){background:#fffdf8;border:1.5px solid #1f1b2e;box-shadow:none;backdrop-filter:none}
+html.ny #chips .on{background:#1f1b2e;color:#fffdf8}
+html.ny[data-theme=dark] .grid .tile,html.ny[data-theme=dark] #vpnTile .vpn-tile{background:#201d2a;border-color:#efe9dc;box-shadow:3px 3px 0 #efe9dc}
+html.ny[data-theme=dark] :is(#chips button,.find){background:#201d2a;border-color:#efe9dc;backdrop-filter:none}
+html.ny[data-theme=dark] #chips .on{background:#efe9dc;color:#17151f}
+
+/* снежная шапка на иконке сервиса: лежит сверху и наклоняется вместе с иконкой */
+html.ny .product .ic:not(:has(.tg-official)){position:relative;overflow:visible}
+html.ny .product .ic:not(:has(.tg-official)) img{border-radius:inherit}
+html.ny .product .ic:not(:has(.tg-official)):after{content:"";position:absolute;left:-6px;right:-6px;top:-14px;height:30px;pointer-events:none;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'%3E%3Cpath d='M3 20 C1 12 8 6 16 8 C20 2 30 0 37 5 C44 0 56 0 62 5 C69 1 80 2 84 8 C92 6 99 12 97 20 C97 24 94 26 90 25 C89 33 81 34 80 25 C74 26 68 26 63 25 C62 37 50 38 49 25 C42 26 34 26 28 25 C27 31 20 32 19 25 C12 26 4 26 3 20 Z' fill='%23ffffff' stroke='%231f1b2e' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M10 21 C30 23 60 22 90 21' fill='none' stroke='%23dcd4c4' stroke-width='2.4' stroke-linecap='round'/%3E%3Cellipse cx='30' cy='10' rx='6' ry='2.4' fill='%23fff' opacity='.9'/%3E%3C/svg%3E") center/100% 100% no-repeat;filter:drop-shadow(0 1px 0 #1f1b2e22)}
+html.ny[data-theme=dark] .product .ic:not(:has(.tg-official)):after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'%3E%3Cpath d='M3 20 C1 12 8 6 16 8 C20 2 30 0 37 5 C44 0 56 0 62 5 C69 1 80 2 84 8 C92 6 99 12 97 20 C97 24 94 26 90 25 C89 33 81 34 80 25 C74 26 68 26 63 25 C62 37 50 38 49 25 C42 26 34 26 28 25 C27 31 20 32 19 25 C12 26 4 26 3 20 Z' fill='%23f4f0e8' stroke='%2317151f' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M10 21 C30 23 60 22 90 21' fill='none' stroke='%23cfc6b4' stroke-width='2.4' stroke-linecap='round'/%3E%3Cellipse cx='30' cy='10' rx='6' ry='2.4' fill='%23fff' opacity='.9'/%3E%3C/svg%3E")}
+
+/* гирлянда: плоские бумажные лампочки */
 #ny-snow,#ny-garland{display:none}
 html.ny #ny-snow{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:35;pointer-events:none}
 html.ny #ny-garland{display:block;position:fixed;left:0;right:0;top:var(--top,0px);height:22px;z-index:36;pointer-events:none}
 #ny-garland svg{width:100%;height:100%;overflow:visible}
-#ny-garland .wire{fill:none;stroke:#8f7ad6;stroke-width:1.2}
-html.ny[data-theme=dark] #ny-garland .wire{stroke:#6a58b0}
+#ny-garland .wire{fill:none;stroke:#1f1b2e;stroke-width:1.2}
+html.ny[data-theme=dark] #ny-garland .wire{stroke:#efe9dc}
 #ny-garland .b{animation:nyBulb 2.6s ease-in-out infinite}
-@keyframes nyBulb{50%{opacity:.4}}
-html.ny[data-theme=dark] #ny-garland .b{filter:drop-shadow(0 0 3px currentColor)}
+#ny-garland .b circle{fill:currentColor}
+#ny-garland g:nth-of-type(3n+1){color:#e0715a}#ny-garland g:nth-of-type(3n+2){color:#ffc94d}#ny-garland g:nth-of-type(3n){color:#5b4bd6}
+html.ny[data-theme=dark] #ny-garland g:nth-of-type(3n){color:#9d90ff}
+@keyframes nyBulb{50%{opacity:.45}}
 
-/* снежные шапки на карточках */
-html.ny .grid .tile:before{content:"";position:absolute;z-index:3;left:12%;width:46%;top:-5px;height:11px;border-radius:10px 12px 6px 6px;pointer-events:none;
- background:#fff;box-shadow:inset 0 -2px 3px #d8ccff,0 2px 4px #6241a422}
-html.ny .grid .tile:nth-child(even):before{left:auto;right:14%;width:40%}
-html.ny[data-theme=dark] .grid .tile:before{background:#e9e2ff;box-shadow:inset 0 -2px 3px #b9a6ff,0 2px 8px #0008}
-
-/* плавные отклики кнопок: наведение мышью и нажатие пальцем */
-html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.plan,.plan-buy,.quick,.circle:not(.mark),.find,.scene){transition:transform .35s cubic-bezier(.2,.9,.3,1.25),box-shadow .35s}
+/* отклики: наклейка приподнимается при наведении и вдавливается при нажатии */
+html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.plan,.plan-buy,.quick,.circle:not(.mark),.scene){transition:transform .3s cubic-bezier(.2,.9,.3,1.25),box-shadow .3s}
 html.ny .product .ic{transition:transform .45s cubic-bezier(.2,.9,.3,1.4)}
 html.ny :is(.plan-buy,.primary){position:relative;overflow:hidden}
 html.ny :is(.plan-buy,.primary):after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;pointer-events:none;background:linear-gradient(100deg,transparent,#ffffff59,transparent);transform:skewX(-18deg)}
 @keyframes nyShine{to{left:130%}}
 @media (hover:hover){
- html.ny :is(.grid .tile,#vpnTile .vpn-tile):hover{transform:translateY(-4px)}
+ html.ny :is(.grid .tile,#vpnTile .vpn-tile):hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 #1f1b2e}
+ html.ny[data-theme=dark] :is(.grid .tile,#vpnTile .vpn-tile):hover{box-shadow:5px 5px 0 #efe9dc}
  html.ny .grid .tile:hover .product .ic{transform:translateY(-2px) rotate(-12deg) scale(1.06)}
  html.ny .grid .tile:nth-child(even):hover .product .ic{transform:translateY(-2px) rotate(12deg) scale(1.06)}
  html.ny :is(#chips button,.quick,.circle:not(.mark)):hover{transform:translateY(-2px)}
@@ -718,7 +728,9 @@ html.ny :is(.plan-buy,.primary):after{content:"";position:absolute;top:0;bottom:
  html.ny :is(.plan-buy,.scene):hover{transform:translateY(-2px)}
  html.ny :is(.plan-buy,.primary):hover:after{animation:nyShine .8s ease}
 }
-html.ny :is(.grid .tile,#vpnTile .vpn-tile,.plan-buy,#chips button,.quick,.circle:not(.mark),.scene):active{transform:scale(.96);transition-duration:.1s}
+html.ny :is(.grid .tile,#vpnTile .vpn-tile):active{transform:translate(2px,2px);box-shadow:1px 1px 0 #1f1b2e;transition-duration:.1s}
+html.ny[data-theme=dark] :is(.grid .tile,#vpnTile .vpn-tile):active{box-shadow:1px 1px 0 #efe9dc}
+html.ny :is(.plan-buy,#chips button,.quick,.circle:not(.mark),.scene):active{transform:scale(.96);transition-duration:.1s}
 
 /* новогодние образы персонажа */
 html.ny .model-welcome{background-image:url(/webapp/assets/8ab90abd9a18.webp)}
@@ -2887,7 +2899,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
       if(p.y>H+6){p.y=-6;p.x=Math.random()*W;}
       ctx.globalAlpha=(dark?.35:.6)+p.s*.35;
       ctx.beginPath(); ctx.arc(p.x,p.y,(1+p.s*2.2)*d,0,6.283); ctx.fill();
-      if(!dark){ctx.globalAlpha=.25;ctx.strokeStyle='#b9a6ff';ctx.lineWidth=.6*d;ctx.stroke();}
+      if(!dark){ctx.globalAlpha=.25;ctx.strokeStyle='#8f8575';ctx.lineWidth=.6*d;ctx.stroke();}
     }
   }
   raf=requestAnimationFrame(frame);
