@@ -478,3 +478,23 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Пополняем", notice.await_args_list[0].args[1])
         self.assertIn("Доставлено", notice.await_args_list[1].args[1])
         self.assertIn("adm_gft:retry", str(notice.call_args.kwargs))
+
+
+class RealCatalogTests(unittest.TestCase):
+    """Позиция из реального каталога GiftAPI (20.12.2026): step=null в validation."""
+    def test_real_cis_top_up_is_selected(self):
+        product = {
+            "id": "01a12738-ed8b-70f5-b950-510b68670786", "name": "Steam Wallet Top Up | CIS",
+            "type": "recharge", "denomination_type": "custom", "category": {"id": 24, "name": "Steam"},
+            "attributes": {"brand": "Steam", "continent": "CIS", "geo_scope": "continent"},
+            "fields": [
+                {"code": "amount", "name": "Amount", "type": "decimal", "required": True,
+                 "validation": {"max": 1000, "min": 0.1, "step": None}},
+                {"code": "account_number", "name": "Account", "type": "string", "required": True,
+                 "validation": {"max": 100, "min": 1, "regex": ".*"}}],
+            "skus": [{"id": "sku-cis", "name": "Steam Wallet Top Up | CIS", "attributes": {"direct_order": False}}]}
+        prices = {"sku-cis": {"sku_id": "sku-cis", "currency": "USD", "stock": 9999, "max_per_order": 99,
+                              "denomination_type": "custom"}}
+        sku, account, has_qty, low, high, step, currency = giftapi.steam_sku([product], prices)
+        self.assertEqual((sku, account, has_qty, currency), ("sku-cis", "account_number", False, "USD"))
+        self.assertEqual((low, high, step), (Decimal("0.1"), Decimal("1000"), Decimal("0.01")))

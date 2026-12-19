@@ -194,7 +194,8 @@ def _steam_limits(amount, sources):
     limits = {"min": [], "max": [], "step": []}
     for source in (*sources, amount, amount.get("validation") or {}):
         for key, values in limits.items():
-            if key in source:
+            # GiftAPI отдаёт "step": null, когда шага нет: это «не задано», а не ошибка.
+            if source.get(key) is not None:
                 value = Decimal(str(source[key]))
                 if not value.is_finite() or value < 0 or (key == "step" and not value):
                     raise ValueError
