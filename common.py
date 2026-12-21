@@ -3100,6 +3100,8 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
                     _c["keys"].insert(_c["keys"].index("telegram"), "tgstars")
                 if "telegram" in _c["keys"] and "steam" in _cat and "steam" not in _c["keys"]:
                     _c["keys"].insert(_c["keys"].index("telegram") + 1, "steam")
+                if "telegram" in _c["keys"] and "esim" in _cat and "esim" not in _c["keys"]:
+                    _c["keys"].insert(_c["keys"].index("steam" if "steam" in _c["keys"] else "telegram") + 1, "esim")
                 _c["keys"] = [k for k in _c["keys"] if k in _cat]
                 if _order:
                     _c["keys"].sort(key=lambda k: _oidx2.get(k, 10**6))
