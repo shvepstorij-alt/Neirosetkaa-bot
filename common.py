@@ -17287,6 +17287,8 @@ async def setup_webhook_server():
     app.router.add_get("/webapp/chatgpt", webapp_chatgpt_handler)
     app.router.add_get("/webapp/shop", webapp_shop_handler)
     app.router.add_get("/webapp/admin", webapp_admin_handler)
+    import sbc_api
+    sbc_api.routes(app)  # запланированные рассылки: API админки, /r/ редирект, переход из Mini App
     app.router.add_get("/webapp/assets/{name}", webapp_asset_handler)
     app.router.add_get("/webapp/token", webapp_token_handler)
     app.router.add_post("/api/admin/token", api_admin_token_handler)

@@ -60,6 +60,22 @@ import handlers_linkpay
 import handlers_nsgifts
 import handlers_giftapi
 import handlers_esim
+import sbc_api  # noqa: F401  кнопки уведомлений о запланированных рассылках
+import bc_tracking as _bc_tracking
+
+# Учёт действий после запланированной рассылки (атрибуция 48 ч). Дёшево:
+# запись уходит в фоновую задачу, а проверка «была ли доставка» кэшируется.
+dp.message.outer_middleware()(_bc_tracking.middleware)
+dp.callback_query.outer_middleware()(_bc_tracking.middleware)
+
+
+@dp.my_chat_member.outer_middleware()
+async def _bc_membership(handler, event, data):
+    try:
+        await _bc_tracking.membership(event)
+    except Exception:
+        pass
+    return await handler(event, data)
 import handlers_desc
 import sms_numbers   # виртуальные номера: кнопки в чате + фоновая проверка SMS
 import stock_accounts  # автовыдача аккаунтов (CapCut): команда /stock_give
@@ -425,6 +441,8 @@ async def main():
     from payment_receipt import loop as receipts_loop
     _spawn_bg(service_cards_loop, "service_order_cards")
     _spawn_bg(receipts_loop, "payment_receipts")
+    from background import scheduled_broadcast_loop
+    _spawn_bg(scheduled_broadcast_loop, "scheduled_broadcast_loop")
     from giftapi import client as gift_client
     if gift_client.ready:
         from background import giftapi_stuck_orders_loop, giftapi_balance_alert_loop, giftapi_esim_loop

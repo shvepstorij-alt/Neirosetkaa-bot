@@ -745,6 +745,44 @@ async def init_db():
             """)
         except Exception as _e_bc:
             logging.warning(f"broadcast_sent не создалась: {_e_bc}")
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS scheduled_broadcasts (
+                id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+                run_at TIMESTAMPTZ, audience JSONB NOT NULL, content JSONB NOT NULL,
+                buttons JSONB NOT NULL, options JSONB NOT NULL, repeat JSONB,
+                created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now(),
+                started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, bc_id TEXT UNIQUE,
+                stats JSONB NOT NULL DEFAULT '{}', notified_pre BOOLEAN DEFAULT false,
+                hidden BOOLEAN DEFAULT false, summarized_at TIMESTAMPTZ
+            );
+            CREATE INDEX IF NOT EXISTS sbc_queue ON scheduled_broadcasts(status,run_at);
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS bc_language TEXT;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS bc_active TIMESTAMPTZ;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS bc_blocked BOOLEAN DEFAULT false;
+            ALTER TABLE broadcast_sent ADD COLUMN IF NOT EXISTS message_id BIGINT;
+            ALTER TABLE broadcast_sent ADD COLUMN IF NOT EXISTS message_ids BIGINT[];
+            ALTER TABLE broadcast_sent ADD COLUMN IF NOT EXISTS sbc_id BIGINT;
+            ALTER TABLE broadcast_sent ADD COLUMN IF NOT EXISTS link_token TEXT;
+            ALTER TABLE broadcast_sent ADD COLUMN IF NOT EXISTS attribution_until TIMESTAMPTZ;
+            ALTER TABLE broadcast_sent ADD COLUMN IF NOT EXISTS delete_at TIMESTAMPTZ;
+            CREATE INDEX IF NOT EXISTS bc_delivery_window ON broadcast_sent(user_id,attribution_until)
+                WHERE ok AND sbc_id IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS bc_delete_queue ON broadcast_sent(delete_at) WHERE delete_at IS NOT NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS bc_link ON broadcast_sent(link_token) WHERE link_token IS NOT NULL;
+            CREATE TABLE IF NOT EXISTS bc_events (
+                id BIGSERIAL PRIMARY KEY, sbc_id BIGINT NOT NULL, bc_id TEXT NOT NULL,
+                user_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                kind TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', meta JSONB NOT NULL DEFAULT '{}',
+                order_ref TEXT, UNIQUE (sbc_id,kind,order_ref)
+            );
+            CREATE INDEX IF NOT EXISTS bc_report ON bc_events(sbc_id,user_id,at);
+            CREATE INDEX IF NOT EXISTS bc_user_time ON bc_events(user_id,at);
+            CREATE INDEX IF NOT EXISTS bc_event_time ON bc_events(at);
+            CREATE INDEX IF NOT EXISTS bc_orders ON fk_orders(user_id,paid_at) WHERE status='paid';
+            CREATE INDEX IF NOT EXISTS bc_checkout ON fk_orders(user_id,created_at);
+            CREATE INDEX IF NOT EXISTS bc_activity_events ON events(user_id,created_at);
+            CREATE INDEX IF NOT EXISTS bc_generations ON generations(user_id,created_at);
+        """)
         # Миграция: добавить email, reserved_at, check_status, last_checked_at, flagged_reason
         for _col, _def in [
             ("email",            "TEXT"),

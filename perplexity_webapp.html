@@ -394,7 +394,7 @@
 @media (prefers-reduced-motion:reduce){.nk-ld,.pm-wait::before,.pm-wait::after,.nk-wait::before,#nk-splash .nk-ld{animation:none!important}}
 </style>
 </head>
-<body><div id="nk-splash" aria-hidden="true"><span class="nk-ld big"></span></div><script>(function(){function h(){var s=document.getElementById("nk-splash");if(s){s.classList.add("out");setTimeout(function(){s.remove()},400)}}if(document.readyState!=="loading")setTimeout(h,60);else document.addEventListener("DOMContentLoaded",function(){setTimeout(h,60)})})();</script>
+<body><div id="nk-splash" aria-hidden="true"><span class="nk-ld big"></span></div><script>(function(){function h(){var s=document.getElementById("nk-splash");if(s){s.classList.add("out");setTimeout(function(){s.remove()},400)}}if(document.readyState!=="loading")setTimeout(h,60);else document.addEventListener("DOMContentLoaded",function(){setTimeout(h,60)})})();</script><script>/* переход по кнопке запланированной рассылки */(function(){try{var q=new URLSearchParams(location.search),b=q.get("bc"),i=q.get("bi");if(!/^\d+$/.test(b||"")||!/^\d+$/.test(i||""))return;var k="bco:"+b+":"+i;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1")}catch(e){}addEventListener("load",function(){var t=window.Telegram&&Telegram.WebApp;fetch("/api/tg/bc-open",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:t?t.initData:"",bc:+b,bi:+i})}).catch(function(){})})}catch(e){}})();</script>
 
 <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☾</button>
 

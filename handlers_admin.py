@@ -2443,7 +2443,7 @@ async def _do_broadcast(src_chat: int, src_msg: int, reply_markup, notify: Messa
                         btn_spec: dict = None, bc_id: str = "",
                         fingerprint: str = None, claimed: bool = False,
                         audience: str = "all", partner_id: int = 0,
-                        partner_tag: str = ""):
+                        partner_tag: str = "", scheduled=None):
     """Единственная точка входа в рассылку. Следит, чтобы она была ОДНА.
 
     Отметки в broadcast_sent защищают от дублей только ВНУТРИ одной рассылки:
@@ -2480,8 +2480,10 @@ async def _do_broadcast(src_chat: int, src_msg: int, reply_markup, notify: Messa
     try:
         return await _do_broadcast_inner(src_chat, src_msg, reply_markup,
                                          notify, btn_spec, bc_id,
-                                         audience, partner_id, partner_tag)
+                                         audience, partner_id, partner_tag, **({"scheduled": scheduled} if scheduled else {}))
     except Exception:
+        if scheduled:
+            raise
         logging.exception("broadcast: отправка приостановлена")
         try:
             await notify.answer(
@@ -2497,7 +2499,7 @@ async def _do_broadcast(src_chat: int, src_msg: int, reply_markup, notify: Messa
 async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify: Message,
                               btn_spec: dict = None, bc_id: str = "",
                               audience: str = "all", partner_id: int = 0,
-                              partner_tag: str = ""):
+                              partner_tag: str = "", scheduled=None):
     """Рассылка copy_message с учётом доставки по каждому человеку.
 
     Переписана 17.09.2026 после случая, когда рассылка на 3171 человека
@@ -2535,7 +2537,11 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
         _, _where, _needs_pid = BC_AUDIENCES[_aud]
         _sql = ("SELECT user_id FROM users WHERE is_blocked=0 "
                 + _where + " ORDER BY user_id")
-        if _needs_pid:
+        if scheduled:
+            import scheduled as sb
+            _sql, args = sb.audience_sql(scheduled["audience"])
+            users = [r["user_id"] for r in await conn.fetch(_sql, *args)]
+        elif _needs_pid:
             if not partner_id:
                 await notify.answer("⛔️ Рассылка не запущена: не указан партнёр.")
                 return
@@ -2550,6 +2556,8 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
                 "SELECT user_id,ok,reason FROM broadcast_sent WHERE bc_id=$1", bc_id)
             uncertain = [r["user_id"] for r in receipts
                          if not r["ok"] and r["reason"] == "delivery_uncertain"]
+            if uncertain and scheduled:
+                raise RuntimeError(f"Неизвестен результат доставки {uncertain[0]}")
             if uncertain:
                 await notify.answer(
                     "⛔ Досылка остановлена: результат предыдущей отправки неизвестен "
@@ -2560,38 +2568,46 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
         except Exception as _e_d:
             raise RuntimeError("Не удалось прочитать доставки; отправка отменена во избежание дублей") from _e_d
 
-    total = len(users)
+    if scheduled:
+        done = {r["user_id"] for r in receipts}
+    total = len(set(users) | done)
     todo = [u for u in users if u not in done]
     sent = len(done)
     blocked = failed = 0
     _edit_fails = 0
     _last_edit = 0.0
 
-    await set_setting(_BC_STATE, _json_bc.dumps({
-        "bc_id": bc_id, "chat": src_chat, "msg": src_msg, "btn": btn_spec or {},
-        "total": total, "started": int(_t_bc.time()),
-        "notify_chat": notify.chat.id,
-        # Без аудитории досылка после обрыва ушла бы ВСЕМ: состояние
-        # восстанавливается по этому же словарю.
-        "aud": _aud, "pid": int(partner_id or 0), "ptag": partner_tag or "",
-    }))
+    if scheduled:
+        sent = sum(r["ok"] for r in receipts)
+        blocked = sum(r["reason"] == "заблокировал бота" for r in receipts)
+        failed = len(done) - sent - blocked
+        status_msg = await sb.start_notice(scheduled, total, len(done))
+    else:
+        await set_setting(_BC_STATE, _json_bc.dumps({
+            "bc_id": bc_id, "chat": src_chat, "msg": src_msg, "btn": btn_spec or {},
+            "total": total, "started": int(_t_bc.time()),
+            "notify_chat": notify.chat.id,
+            # Без аудитории досылка после обрыва ушла бы ВСЕМ: состояние
+            # восстанавливается по этому же словарю.
+            "aud": _aud, "pid": int(partner_id or 0), "ptag": partner_tag or "",
+        }))
 
-    await set_setting(f"bcnotified:{bc_id}", "")
-    _aud_name = bc_audience_name(_aud, partner_id, partner_tag)
-    _head = (f"📢 Рассылка {_aud_name}" if not done
-             else f"📢 Продолжаю рассылку {_aud_name} (уже получили {len(done)})")
-    status_msg = await notify.answer(f"{_head}… {sent}/{total}")
-    if not users:
-        # Состояние обязательно убрать: иначе через 10 минут бот предложит
-        # «дослать оставшимся» рассылку, у которой получателей не было вовсе.
-        try:
-            await set_setting(_BC_STATE, "")
-        except Exception:
-            pass
-        await status_msg.edit_text(
-            f"⚠️ <b>Некому отправлять</b>\n\nАудитория: {_aud_name} — 0 человек.",
-            parse_mode="HTML")
-        return
+        await set_setting(f"bcnotified:{bc_id}", "")
+        _aud_name = bc_audience_name(_aud, partner_id, partner_tag)
+        _head = (f"📢 Рассылка {_aud_name}" if not done
+                 else f"📢 Продолжаю рассылку {_aud_name} (уже получили {len(done)})")
+        status_msg = await notify.answer(f"{_head}… {sent}/{total}")
+        if not users:
+            # Состояние обязательно убрать: иначе через 10 минут бот предложит
+            # «дослать оставшимся» рассылку, у которой получателей не было вовсе.
+            try:
+                await set_setting(_BC_STATE, "")
+            except Exception:
+                pass
+            await status_msg.edit_text(
+                f"⚠️ <b>Некому отправлять</b>\n\nАудитория: {_aud_name} — 0 человек.",
+                parse_mode="HTML")
+            return
 
     async def _status(txt):
         """Правит счётчик, но не чаще раза в 5 секунд.
@@ -2632,11 +2648,18 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
 
     for i, uid in enumerate(todo):
         # Persist intent before Telegram: a crash/timeout must not silently resend.
-        await _mark(uid, False, "delivery_uncertain")
+        if scheduled:
+            token, ids = sb.secrets.token_urlsafe(18), []
+            await sb.intent(pool, scheduled, uid, token)
+        else:
+            await _mark(uid, False, "delivery_uncertain")
         _ok, _reason = False, ""
         for _try in (1, 2):
             try:
-                await bot.copy_message(chat_id=uid, from_chat_id=src_chat,
+                if scheduled:
+                    await sb.send_post(bot, uid, scheduled, token, ids)
+                else:
+                    await bot.copy_message(chat_id=uid, from_chat_id=src_chat,
                                        message_id=src_msg, reply_markup=reply_markup)
                 _ok = True
                 break
@@ -2657,6 +2680,8 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
                 _reason = str(_e_s)[:120]
                 break
             except Exception as _e_s:
+                if scheduled:
+                    raise RuntimeError(f"Неизвестный результат доставки {uid}") from _e_s
                 # Delivery may have succeeded even though its response was lost.
                 await notify.answer(
                     "⚠️ Рассылка приостановлена: Telegram не подтвердил результат "
@@ -2669,9 +2694,15 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
             blocked += 1
         else:
             failed += 1
-        await _mark(uid, _ok, _reason)
-        await asyncio.sleep(0.05)      # ~20 сообщений/сек
+        if scheduled:
+            await sb.receipt(pool, scheduled, uid, ids, _ok, "" if _ok else _reason)
+        else:
+            await _mark(uid, _ok, _reason)
+        await asyncio.sleep(0.05 * (max(1, len(ids)) if scheduled else 1))      # ~20 сообщений/сек
         await _status(f"📢 Рассылка… {sent + blocked + failed}/{total}")
+
+    if scheduled:
+        return dict(total=total, ok=sent, blocked=blocked, failed=failed)
 
     try:
         # Состояние под НОМЕРОМ рассылки переживает её окончание. Без этого

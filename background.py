@@ -187,6 +187,25 @@ async def giftapi_esim_loop():
         await asyncio.sleep(6 * 3600)
 
 
+async def scheduled_broadcast_loop():
+    """Запланированные рассылки: напоминание за 15 мин, запуск, автоудаление, обслуживание статистики."""
+    import scheduled as sb
+    import bc_tracking as bt
+    tick = 0
+    while True:
+        try:
+            pool = await get_pool()
+            await sb.reminders(pool)
+            await sb.delete_due(pool)
+            if tick % 120 == 0:  # раз в час: покупки в окне атрибуции, архив старше 180 дней
+                await bt.maintenance(pool)
+            await sb.run_due(pool)
+        except Exception:
+            logging.exception("scheduled_broadcast_loop")
+        tick += 1
+        await asyncio.sleep(30)
+
+
 async def giftapi_balance_alert_loop():
     from giftapi import client
     alerted = False

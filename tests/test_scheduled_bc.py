@@ -1,0 +1,193 @@
+import json
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, Mock, patch
+
+os.environ.setdefault("BOT_TOKEN", "123:test")
+with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
+    import config
+    import scheduled as sb
+    import bc_tracking as bt
+    import sbc_api
+    import handlers_admin  # noqa: F401  BC_AUDIENCES для audience_sql
+import sys
+sys.modules.setdefault("handlers_admin", handlers_admin)  # ленивый импорт в audience_sql
+
+UTC = timezone.utc
+
+
+def post(**kw):
+    d = dict(content=dict(text="<b>Привет</b>", media=[], follow=""), buttons=[], options={}, audience={"segment": "all"})
+    d.update(kw)
+    return d
+
+
+class ValidateTests(unittest.TestCase):
+    def test_album_with_buttons_and_tme_link(self):
+        d = post(content=dict(text="Альбом", follow="Жми", media=[dict(type="photo", file_id="A1"), dict(type="video", file_id="B2")]),
+                 buttons=[[dict(type="url", text="Канал", value="t.me/neiro")]])
+        sb.validate_post(d)
+        self.assertEqual(d["buttons"][0][0]["value"], "https://t.me/neiro")
+
+    def test_rejects_bad_input(self):
+        bad = [
+            post(content=dict(text="<script>x</script>", media=[])),
+            post(content=dict(text="<b>не закрыт", media=[])),
+            post(buttons=[[dict(type="url", text="x", value="javascript:alert(1)")]]),
+            post(buttons=[[dict(type="section", text="x", value="adm_secret")]]),
+            post(buttons=[[dict(type="url", text="x", value="https://a.ru")]] * 9),
+            post(buttons=[[dict(type="copy", text="x", value="1")] * 4]),
+            post(content=dict(text="x", media=[dict(type="document", file_id="A"), dict(type="photo", file_id="B")])),
+        ]
+        for d in bad:
+            with self.assertRaises(ValueError):
+                sb.validate_post(d)
+
+    def test_caption_limit_depends_on_media(self):
+        long = "я" * 2000
+        sb.validate_post(post(content=dict(text=long, media=[])))
+        with self.assertRaises(ValueError):
+            sb.validate_post(post(content=dict(text=long, media=[dict(type="photo", file_id="A")])))
+
+
+class KeyboardTests(unittest.TestCase):
+    rows = [[dict(type="url", text="Сайт", value="https://example.com"), dict(type="section", text="Магазин", value="menu_shop")],
+            [dict(type="app", text="Stars", value="svc:tgstars"), dict(type="copy", text="Код", value="NY2027")],
+            [dict(type="promo", text="Скидка", value="NY10")]]
+
+    def test_tracked_buttons(self):
+        with patch.object(sb, "webapp_url", side_effect=lambda p, **q: p + "?" + "&".join(f"{k}={v}" for k, v in q.items() if v not in (None, ""))):
+            kb = sb.keyboard(self.rows, sid=42, token="tok")
+        b = [x for row in kb.inline_keyboard for x in row]
+        self.assertEqual(b[0].url, "/r/42/0?t=tok")
+        self.assertEqual(b[1].callback_data, "bcc:42:1")
+        self.assertIn("svc=tgstars", b[2].web_app.url)
+        self.assertIn("bc=42", b[2].web_app.url)
+        self.assertIn("bi=2", b[2].web_app.url)
+        self.assertEqual(b[3].copy_text.text, "NY2027")
+        self.assertEqual(b[4].callback_data, "bcc:42:4")
+        self.assertTrue(all(len((x.callback_data or "").encode()) <= 64 for x in b))
+
+    def test_preview_buttons_are_not_tracked(self):
+        with patch.object(sb, "webapp_url", side_effect=lambda p, **q: p):
+            b = [x for row in sb.keyboard(self.rows).inline_keyboard for x in row]
+        self.assertEqual(b[0].url, "https://example.com")
+        self.assertEqual(b[1].callback_data, "menu_shop")
+        self.assertEqual(b[4].callback_data, "bcc:0:0")
+
+
+class RepeatTests(unittest.TestCase):
+    def test_weekly_picks_next_allowed_day(self):
+        t = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)  # понедельник 12:00 МСК
+        nxt, r = sb.next_run(t, dict(freq="weekly", days=[3]), t)
+        self.assertEqual(nxt.astimezone(sb.MSK).weekday(), 3)
+        self.assertEqual(nxt.astimezone(sb.MSK).hour, 12)
+
+    def test_count_and_until_stop(self):
+        t = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)
+        self.assertIsNone(sb.next_run(t, dict(freq="daily", count=1), t))
+        nxt, r = sb.next_run(t, dict(freq="daily", count=3), t)
+        self.assertEqual(r["count"], 2)
+        self.assertIsNone(sb.next_run(t, dict(freq="daily", until="2026-12-21"), t))
+
+    def test_monthly_clamps_to_month_end(self):
+        t = datetime(2027, 1, 31, 9, 0, tzinfo=UTC)
+        nxt, _ = sb.next_run(t, dict(freq="monthly"), t)
+        self.assertEqual(nxt.astimezone(sb.MSK).date().isoformat(), "2027-02-28")
+
+
+class AudienceTests(unittest.TestCase):
+    def test_values_go_to_parameters(self):
+        sql, args = sb.audience_sql(dict(segment="all", language="ru'; drop", bought="yes", service="chatgpt", inactive="7"))
+        self.assertNotIn("drop", sql)
+        self.assertIn("ru'; drop", args)
+        self.assertIn("chatgpt", args)
+
+    def test_contradictions_and_partner(self):
+        with self.assertRaises(ValueError):
+            sb.audience_sql(dict(segment="all", bought="no", service="chatgpt"))
+        with self.assertRaises(ValueError):
+            sb.audience_sql(dict(segment="partner_clients"))
+        with self.assertRaises(ValueError):
+            sb.audience_sql(dict(segment="everyone"))
+        sql, args = sb.audience_sql(dict(segment="partner_clients", partner="77"), count=True)
+        self.assertEqual(args, [77])
+        self.assertIn("count(*)", sql)
+
+
+class SummaryTests(unittest.TestCase):
+    def test_sources_funnel_and_revenue(self):
+        t0 = datetime(2026, 12, 21, 10, tzinfo=UTC)
+        ev = lambda uid, m, kind, target="", meta=None: dict(user_id=uid, at=t0 + timedelta(minutes=m), kind=kind,
+                                                               target=target, meta=json.dumps(meta or {}), full_name=None, username=None)
+        events = [ev(1, 0, "delivered"), ev(2, 0, "delivered"), ev(3, 0, "delivered"),
+                  ev(1, 5, "click", "svc:tgstars", {"btn": 0}), ev(1, 7, "action", "checkout:tgstars"),
+                  ev(1, 9, "purchase", "tgstars", {"amount": 500}),
+                  ev(2, 60, "action", "/start"), ev(2, 61, "action", "menu_shop"),
+                  ev(3, 90, "unsubscribe")]
+        stats, people = bt.summarize(events, [[dict(type="app", text="Stars", value="svc:tgstars")]])
+        self.assertEqual((stats["button"], stats["self"], stats["none"]), (1, 1, 1))
+        self.assertEqual((stats["ok"], stats["clicked"], stats["checkout"], stats["paid"]), (3, 1, 1, 1))
+        self.assertEqual((stats["revenue"], stats["after_click"], stats["organic"]), (500, 1, 0))
+        self.assertEqual(stats["unsubscribe"], 1)
+        self.assertEqual(stats["buttons"][0]["unique"], 1)
+        self.assertEqual(stats["median"], 300.0)
+
+
+class Req:
+    def __init__(self, body):
+        self.body = body
+
+    async def json(self):
+        return self.body
+
+
+class ApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_only(self):
+        with patch.object(sbc_api, "_uid", return_value=12345):
+            r = await sbc_api.api_list(Req({"initData": "x"}))
+        self.assertEqual(r.status, 403)
+
+    async def test_save_requires_time_for_schedule(self):
+        with patch.object(sbc_api, "_uid", return_value=config.ADMIN_ID), \
+             patch.object(sbc_api, "get_pool", AsyncMock(return_value=Mock())):
+            r = await sbc_api.api_save(Req(dict(title="Тест", status="scheduled", content=dict(text="Привет"),
+                                                buttons=[], audience={"segment": "all"})))
+        body = json.loads(r.text)
+        self.assertFalse(body["ok"])
+        self.assertIn("время", body["msg"])
+
+    async def test_save_rejects_past_time(self):
+        with patch.object(sbc_api, "_uid", return_value=config.ADMIN_ID), \
+             patch.object(sbc_api, "get_pool", AsyncMock(return_value=Mock())):
+            r = await sbc_api.api_save(Req(dict(title="Тест", status="scheduled", run_at="2020-01-01T10:00",
+                                                content=dict(text="Привет"), buttons=[], audience={"segment": "all"})))
+        self.assertIn("прошло", json.loads(r.text)["msg"])
+
+
+class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
+    async def test_preview_button_is_inert(self):
+        cb = Mock(spec=bt.CallbackQuery)
+        cb.from_user = Mock(id=5, is_bot=False, language_code="ru")
+        cb.data = "bcc:0:0"
+        cb.answer = AsyncMock()
+        handler = AsyncMock()
+        await bt.middleware(handler, cb, {})
+        handler.assert_not_called()
+        cb.answer.assert_awaited()
+
+    async def test_tracking_failure_never_breaks_handler(self):
+        msg = Mock()
+        msg.from_user = Mock(id=5, is_bot=False, language_code="ru")
+        msg.text = "/start"
+        handler = AsyncMock(return_value="done")
+        with patch.object(bt, "track", AsyncMock(side_effect=RuntimeError("db down"))):
+            self.assertEqual(await bt.middleware(handler, msg, {}), "done")
+            for t in list(bt._tasks):
+                await t
+        handler.assert_awaited()
+
+
+if __name__ == "__main__":
+    unittest.main()
