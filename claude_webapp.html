@@ -435,8 +435,28 @@
       text-align: center; max-width: 260px; margin-bottom: 24px;
     }
   </style>
+<style id="nk-loader">
+/* Единый лоадер Нейросетки: кольцо + пульс, в цвете темы */
+.nk-ld,.pm-wait:not([style*="color"]):not(.nk-skel)::before,.nk-wait::before{--c:var(--cta,var(--green,#8b7cff));content:"";display:block;width:34px;height:34px;margin:4px auto 10px;border-radius:50%;
+ background:radial-gradient(circle closest-side,var(--c) 0 5px,transparent 5.5px),conic-gradient(from 0deg,transparent 0 12%,var(--c));
+ -webkit-mask:radial-gradient(circle closest-side,#000 0 6px,transparent 6.5px calc(100% - 4px),#000 calc(100% - 3.5px));mask:radial-gradient(circle closest-side,#000 0 6px,transparent 6.5px calc(100% - 4px),#000 calc(100% - 3.5px));
+ animation:nkSpin .9s linear infinite;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--c) 45%,transparent))}
+.nk-ld{display:inline-block;margin:0;flex:none}
+.nk-ld.big{width:54px;height:54px}
+.nk-wait{display:block;text-align:center;font-size:13px;opacity:.85;padding:10px}
+.pm-wait.nk-skel::after{content:"";display:block;height:226px;margin-top:12px;border-radius:14px;
+ background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--ink,var(--text,#fff)) 9%,transparent) 50%,transparent 70%) 0 0/220% 100% no-repeat,repeating-linear-gradient(180deg,var(--soft,var(--bg3,#eee)) 0 64px,transparent 64px 81px);
+ -webkit-mask:repeating-linear-gradient(180deg,#000 0 64px,transparent 64px 81px);mask:repeating-linear-gradient(180deg,#000 0 64px,transparent 64px 81px);animation:nkShine 1.3s ease-in-out infinite}
+#nk-splash{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--bg,#0f0f0f);animation:nkOut .35s ease 6s forwards}
+#nk-splash.out{animation:nkOut .3s ease forwards}
+#nk-splash .nk-ld{animation:nkSpin .9s linear infinite}
+@keyframes nkSpin{to{transform:rotate(1turn)}}
+@keyframes nkShine{from{background-position:120% 0,0 0}to{background-position:-120% 0,0 0}}
+@keyframes nkOut{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){.nk-ld,.pm-wait::before,.pm-wait::after,.nk-wait::before,#nk-splash .nk-ld{animation:none!important}}
+</style>
 </head>
-<body>
+<body><div id="nk-splash" aria-hidden="true"><span class="nk-ld big"></span></div><script>(function(){function h(){var s=document.getElementById("nk-splash");if(s){s.classList.add("out");setTimeout(function(){s.remove()},400)}}if(document.readyState!=="loading")setTimeout(h,60);else document.addEventListener("DOMContentLoaded",function(){setTimeout(h,60)})})();</script>
 
 <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☾</button>
 
@@ -894,7 +914,7 @@ function openCard(key, _again){
     return;
   }
   if (!_again && (_ctCoins === undefined || !_ctPricesLoaded)){
-    body.innerHTML = '<div class="pm-wait">Загружаю…</div>'; showScreen('svc-card');
+    body.innerHTML = '<div class="pm-wait nk-skel">Загружаю…</div>'; showScreen('svc-card');
     _ctLoad(function(){ openCard(key, true); }); return;
   }
   var P = (_ctPromo[key] && _ctPromo[key].pct) || 0;
@@ -1035,7 +1055,7 @@ function _asHead(sub){
 function openAppstore(){
   var body = document.getElementById('svc-card-body'); if(!body) return;
   body.innerHTML = _asHead() + '<div class="card-plans-h">Выбери регион</div>'
-    + '<div id="as-body"><div class="pm-wait">Загружаю регионы…</div></div>';
+    + '<div id="as-body"><div class="pm-wait nk-skel">Загружаю регионы…</div></div>';
   showScreen('svc-card');
   _api('/api/appstore/regions').then(function(d){
     var el = document.getElementById('as-body'); if(!el) return;
@@ -1069,7 +1089,7 @@ function asDenoms(catId, name, _again){
   body.innerHTML = _asHead('Регион: '+_ctH(name))
     + '<div class="card-plans-h">🎟 Промокод</div>' + promoBlock + coinsLine
     + '<div class="card-plans-h">Сумма пополнения</div>'
-    + '<div id="as-body"><div class="pm-wait">Загружаю номиналы…</div></div>'
+    + '<div id="as-body"><div class="pm-wait nk-skel">Загружаю номиналы…</div></div>'
     + '<div class="plan-buy" style="margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--text2)" onclick="openAppstore()">← Регионы</div>';
   _api('/api/appstore/denoms', {catId:catId, promo:(P ? P.code : '')}).then(function(d){
     var el = document.getElementById('as-body'); if(!el) return;

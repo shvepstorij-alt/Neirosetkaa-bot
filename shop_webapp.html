@@ -56,7 +56,7 @@
   .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;scrollbar-width:none}
   .chips::-webkit-scrollbar{height:0}
   .chip{flex:none;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:8px 13px;font-size:13px;font-weight:600;color:var(--text2);cursor:pointer;white-space:nowrap}
-  .chip.on{background:var(--green);border-color:var(--green);color:#fff}
+  .chip.on{background:var(--green);border-color:var(--green);color:var(--on,#fff)}
 
   /* Сетка сервисов */
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -95,7 +95,7 @@
   .vpn-card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px;font-size:14px;line-height:1.5;word-wrap:break-word}
   .vpn-card a{color:var(--green);font-weight:600;text-decoration:underline;cursor:pointer}
   .vpn-card code{background:var(--bg3);border:1px dashed var(--green);border-radius:6px;padding:1px 6px;cursor:pointer;font-weight:700}
-  .vpn-btn{display:block;width:100%;text-align:center;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;margin-top:10px;background:var(--green);color:#fff}
+  .vpn-btn{display:block;width:100%;text-align:center;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;margin-top:10px;background:var(--green);color:var(--on,#fff)}
   .vpn-btn.sec{background:var(--bg2);color:var(--text);border:1px solid var(--border)}
   .vpn-plats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .vpn-plat{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center;font-weight:600;cursor:pointer}
@@ -123,11 +123,11 @@
   .plan-p{font-size:16px;font-weight:800;color:var(--green);white-space:nowrap}
   .plan-p span{font-size:11px;color:var(--text3);font-weight:600}
   .plan-d{font-size:12px;color:var(--text2);line-height:1.5;margin:6px 0 10px}
-  .plan-buy{background:var(--green);color:#fff;text-align:center;font-weight:700;font-size:13px;padding:11px;border-radius:10px;cursor:pointer}
+  .plan-buy{background:var(--green);color:var(--on,#fff);text-align:center;font-weight:700;font-size:13px;padding:11px;border-radius:10px;cursor:pointer}
   .promo-box{display:flex;gap:8px;align-items:center}
   .promo-box.on{background:var(--bg2);border:1px solid var(--green);border-radius:12px;padding:11px 13px;justify-content:space-between;font-size:13px}
   .promo-inp{flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;font-size:14px;color:var(--text);text-transform:uppercase}
-  .promo-btn{background:var(--green);color:#fff;font-weight:700;font-size:13px;padding:11px 16px;border-radius:10px;cursor:pointer;white-space:nowrap}
+  .promo-btn{background:var(--green);color:var(--on,#fff);font-weight:700;font-size:13px;padding:11px 16px;border-radius:10px;cursor:pointer;white-space:nowrap}
   .promo-clr{color:var(--text2);font-size:12px;cursor:pointer;text-decoration:underline;white-space:nowrap}
   .promo-status{font-size:12px;margin-top:6px}
   .pay-methods{display:flex;gap:8px}
@@ -155,7 +155,7 @@
   .block{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
   .block h3{font-size:14px;font-weight:700;margin-bottom:8px}
   .ref-link{font-size:12px;color:var(--green);word-break:break-all;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 10px;margin-bottom:8px}
-  .ref-copy{background:var(--green);color:#fff;text-align:center;font-weight:700;font-size:13px;padding:10px;border-radius:10px;cursor:pointer}
+  .ref-copy{background:var(--green);color:var(--on,#fff);text-align:center;font-weight:700;font-size:13px;padding:10px;border-radius:10px;cursor:pointer}
   .ord{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px}
   .ord:last-child{border-bottom:none}
   .ord .o-l{color:var(--text)}.ord .o-s{color:var(--text2);font-size:11px}
@@ -183,7 +183,7 @@
 .o-safe{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--sub);margin:10px 4px 14px;line-height:1.4}
 .o-actions{display:grid;gap:10px;margin-bottom:24px}
 .o-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:15px;background:var(--card);color:var(--cta);box-shadow:0 1px 0 var(--line)}
-.o-btn.main{background:var(--cta);color:#fff}
+.o-btn.main{background:var(--cta);color:var(--on,#fff)}
 .o-btn.ghost{background:transparent;box-shadow:none}
 .o-toast{position:fixed;left:16px;right:16px;bottom:calc(20px + var(--bottom,0px));z-index:50;background:#201e39;color:#fff;padding:12px 14px;border-radius:14px;font-size:13px;box-shadow:0 8px 24px #0003}
 @media (prefers-reduced-motion:reduce){.o-chip.st-delivering:before{animation:none}}
@@ -258,7 +258,7 @@
 .sms-badge{font-size:9.5px;font-weight:700;letter-spacing:.4px;padding:2px 6px;border-radius:6px}
 .sms-badge.best{background:rgba(90,200,250,.18);color:#5ac8fa}
 .sms-badge.low{background:rgba(48,209,88,.18);color:#30d158}
-.sms-buy{background:var(--green);color:#fff;font-weight:700;border-radius:10px;padding:9px 12px;cursor:pointer;white-space:nowrap}
+.sms-buy{background:var(--green);color:var(--on,#fff);font-weight:700;border-radius:10px;padding:9px 12px;cursor:pointer;white-space:nowrap}
 
 .gift-head .card-ic,.product[data-key=tgstars] .ic,.product[data-key=telegram] .ic:has(.tg-official){position:relative;overflow:hidden;background:linear-gradient(145deg,#363757,#19152f)!important}
 .gift-head .card-ic svg,.product[data-key=tgstars] .ic svg,.product[data-key=telegram] .ic svg:has(#tg-purple){height:78%;width:78%}
@@ -558,7 +558,7 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.5}
 .empty h2{color:var(--ink);margin-bottom:18px}
 #vpnTile{margin-top:14px}
 #vpnTile .vpn-tile{position:relative;overflow:hidden;margin:0;min-height:76px;padding:14px 16px;color:var(--text);background:linear-gradient(120deg,color-mix(in srgb,var(--cta) 16%,var(--card)),var(--card) 70%)}
-#vpnTile .vt-ic{width:44px;height:44px;flex:0 0 44px;border-radius:14px;display:grid;place-items:center;background:var(--cta);color:#fff;font-size:0}
+#vpnTile .vt-ic{width:44px;height:44px;flex:0 0 44px;border-radius:14px;display:grid;place-items:center;background:var(--cta);color:var(--on,#fff);font-size:0}
 #vpnTile .vt-tx{flex:1;min-width:0;padding-right:58px}
 #vpnTile .vt-t{color:var(--text)}
 #vpnTile .vt-s{color:var(--sub);opacity:1;line-height:1.3}
@@ -825,7 +825,16 @@ html.ny .art{animation:nyBreathe 5s ease-in-out infinite;transform-origin:50% 10
 .es-box:checked:before{content:'✓'}
 .es-man code{max-width:65%;white-space:normal;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .es-refresh{font-size:13px;color:var(--cta);font-weight:650}
-.es-disabled{opacity:.55}
+.es-disabled .es-pay span,.es-disabled .es-coin{background:var(--soft);color:var(--sub);box-shadow:none;border-color:transparent}
+.es-disabled .es-coin small{color:var(--sub)}
+.es-hint{display:none;text-align:center;font-size:13px;font-weight:600;color:var(--deep);margin:2px 8px 12px}
+.es-disabled .es-hint{display:block}
+.es-coin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;margin:0 0 10px;padding:8px 12px;border-radius:var(--rad);background:var(--card);color:var(--ink);border:1.5px solid color-mix(in srgb,var(--gold) 70%,transparent);box-shadow:var(--shadow);cursor:pointer;text-align:center}
+.es-coin b{font-size:14px;font-weight:700}
+.es-coin small{font-size:12px;color:var(--sub)}
+.es-coin:active,.es-pay span:active{transform:scale(.98)}
+.es-wait{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin:14px 6px 16px;padding:16px 14px;border-radius:var(--rad);background:var(--card);box-shadow:var(--shadow);color:var(--sub);font-size:13.5px;line-height:1.45}
+.es-wait b{color:var(--ink);font-size:15px}
 .es-sum .p,.es-item .es-chip{flex:none}
 [data-service=esim] [data-es]{cursor:pointer}
 [data-service=esim] .o-row b,.es-dest span,.es-feat div{overflow-wrap:anywhere;min-width:0}
@@ -915,8 +924,28 @@ function bannerFigure(b){
 }
 
 </script>
+<style id="nk-loader">
+/* Единый лоадер Нейросетки: кольцо + пульс, в цвете темы */
+.nk-ld,.pm-wait:not([style*="color"]):not(.nk-skel)::before,.nk-wait::before{--c:var(--cta,var(--green,#8b7cff));content:"";display:block;width:34px;height:34px;margin:4px auto 10px;border-radius:50%;
+ background:radial-gradient(circle closest-side,var(--c) 0 5px,transparent 5.5px),conic-gradient(from 0deg,transparent 0 12%,var(--c));
+ -webkit-mask:radial-gradient(circle closest-side,#000 0 6px,transparent 6.5px calc(100% - 4px),#000 calc(100% - 3.5px));mask:radial-gradient(circle closest-side,#000 0 6px,transparent 6.5px calc(100% - 4px),#000 calc(100% - 3.5px));
+ animation:nkSpin .9s linear infinite;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--c) 45%,transparent))}
+.nk-ld{display:inline-block;margin:0;flex:none}
+.nk-ld.big{width:54px;height:54px}
+.nk-wait{display:block;text-align:center;font-size:13px;opacity:.85;padding:10px}
+.pm-wait.nk-skel::after{content:"";display:block;height:226px;margin-top:12px;border-radius:14px;
+ background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--ink,var(--text,#fff)) 9%,transparent) 50%,transparent 70%) 0 0/220% 100% no-repeat,repeating-linear-gradient(180deg,var(--soft,var(--bg3,#eee)) 0 64px,transparent 64px 81px);
+ -webkit-mask:repeating-linear-gradient(180deg,#000 0 64px,transparent 64px 81px);mask:repeating-linear-gradient(180deg,#000 0 64px,transparent 64px 81px);animation:nkShine 1.3s ease-in-out infinite}
+#nk-splash{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--bg,#0f0f0f);animation:nkOut .35s ease 6s forwards}
+#nk-splash.out{animation:nkOut .3s ease forwards}
+#nk-splash .nk-ld{animation:nkSpin .9s linear infinite}
+@keyframes nkSpin{to{transform:rotate(1turn)}}
+@keyframes nkShine{from{background-position:120% 0,0 0}to{background-position:-120% 0,0 0}}
+@keyframes nkOut{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){.nk-ld,.pm-wait::before,.pm-wait::after,.nk-wait::before,#nk-splash .nk-ld{animation:none!important}}
+</style>
 </head>
-<body>
+<body><div id="nk-splash" aria-hidden="true"><span class="nk-ld big"></span></div><script>(function(){function h(){var s=document.getElementById("nk-splash");if(s){s.classList.add("out");setTimeout(function(){s.remove()},400)}}if(document.readyState!=="loading")setTimeout(h,60);else document.addEventListener("DOMContentLoaded",function(){setTimeout(h,60)})})();</script>
 
 <div id="home" class="screen active">
   <div class="wrap">
@@ -937,7 +966,7 @@ function bannerFigure(b){
 <div id="cabinet" class="screen">
   <div class="wrap">
     <div id="profile-head"></div>
-    <div id="cabinet-body"><div class="pm-wait">Загружаю…</div></div>
+    <div id="cabinet-body"><div class="pm-wait nk-skel">Загружаю…</div></div>
   </div>
 </div>
 
@@ -1447,7 +1476,7 @@ function renderGen(){
 }
 function renderGenHist(b){
   b.innerHTML='<div class="chip" style="display:inline-block;margin-bottom:10px" onclick="window._genMode=null;renderGen()">← Разделы</div>'
-    +'<div class="block"><h3>🖼 Мои генерации</h3><div id="hist-grid"><div class="pm-wait">Загружаю…</div></div></div>';
+    +'<div class="block"><h3>🖼 Мои генерации</h3><div id="hist-grid"><div class="pm-wait nk-skel">Загружаю…</div></div></div>';
   _api('/api/gen/history',{}).then(function(d){
     var g=document.getElementById('hist-grid'); if(!g) return;
     var items=(d&&d.history)||[];
@@ -1834,7 +1863,7 @@ function _favAdd(){
 
 function loadCabinet(){
   var b=document.getElementById('cabinet-body'); if(!b) return;
-  b.innerHTML='<div class="pm-wait">Загружаю…</div>';
+  b.innerHTML='<div class="pm-wait nk-skel">Загружаю…</div>';
   _api('/api/cabinet').then(function(d){
     if(!d||!d.ok){ b.innerHTML='<div class="pm-err">Не удалось загрузить кабинет</div>'; return; }
     var orders=(d.orders||[]).map(function(o){
@@ -1884,7 +1913,7 @@ function openOrder(id){
   document.getElementById('order').classList.add('active');
   document.getElementById('order-head').innerHTML=studioHeader('Заказ','closeOrder()');
   var b=document.getElementById('order-body');
-  b.innerHTML='<div class="pm-wait">Загружаю…</div>';
+  b.innerHTML='<div class="pm-wait nk-skel">Загружаю…</div>';
   window.scrollTo(0,0);
   _api('/api/cabinet/order',{id:id}).then(function(d){
     if(!d||!d.ok){ b.innerHTML='<div class="pm-err">Не удалось открыть заказ. Попробуйте ещё раз.</div>'; return; }
@@ -2031,9 +2060,9 @@ function chooseMethod(btn,key,idx){
   var html='<div class="pay-title"><i class="art model-cart"></i>Способ оплаты</div>';
   if(coins>=1 && price>0){
     if(coins>=price){
-      html+='<div class="pm" style="background:var(--green);color:#fff" onclick="payVia(this,\''+_esc1(key)+'\','+idx+',\'coins\',1)">🪙 Монетками '+price+'₽</div>';
+      html+='<div class="pm" style="background:var(--green);color:var(--on,#fff)" onclick="payVia(this,\''+_esc1(key)+'\','+idx+',\'coins\',1)">🪙 Монетками '+price+'₽</div>';
     } else {
-      html+='<div class="pm" style="background:var(--green);color:#fff" onclick="payVia(this,\''+_esc1(key)+'\','+idx+',\'sbp\',1)">🪙 '+coins+'₽ + СБП '+(price-coins)+'₽</div>';
+      html+='<div class="pm" style="background:var(--green);color:var(--on,#fff)" onclick="payVia(this,\''+_esc1(key)+'\','+idx+',\'sbp\',1)">🪙 '+coins+'₽ + СБП '+(price-coins)+'₽</div>';
     }
   }
   html+='<div class="pm sbp" onclick="payVia(this,\''+_esc1(key)+'\','+idx+',\'sbp\')">⚡ СБП</div>'
@@ -2446,7 +2475,7 @@ function openEsim(tab='',id=0,order=null){
     head.querySelector('.card-back-btn').onclick=back;
     const root=document.createElement('div'), actions=[];
     host.replaceChildren(root);
-    root.innerHTML='<div class="pm-wait">Загружаю…</div>';
+    root.innerHTML='<div class="pm-wait nk-skel">Загружаю…</div>';
     const live=()=>root.isConnected&&document.getElementById('card').classList.contains('active');
     const tap=fn=>'data-es="'+(actions.push(fn)-1)+'" role="button" tabindex="0"';
     root.onclick=e=>{
@@ -2590,7 +2619,8 @@ function openEsim(tab='',id=0,order=null){
       if(!box.isConnected)return;
       const balance=Math.max(0,Math.floor(window._coins||0)), coins=Math.min(p.price,balance);
       box.innerHTML='<div class="es-pay"><span '+v.tap(()=>pay('sbp'))+'>СБП'+(sim?' · '+rub(p.price):'')+'</span><span class="alt" '+v.tap(()=>pay('card'))+'>Картой</span></div>'+
-        (coins?'<div class="es-note" '+v.tap(()=>pay('coins'))+'>Монетки: '+balance+' · '+(coins===p.price?'оплатить монетками':'можно оплатить часть заказа · + СБП '+rub(p.price-coins))+'</div>':'')+
+        (coins?'<div class="es-coin" '+v.tap(()=>pay('coins'))+'><b>🪙 '+(coins===p.price?'Оплатить монетками · '+rub(p.price):coins+' монеток + СБП '+rub(p.price-coins))+'</b><small>На балансе '+balance+' монеток</small></div>':'')+
+        (check?'<div class="es-hint">☝️ Отметь галочку выше, чтобы оплатить</div>':'')+
         (sim?'':note('QR-код придёт сюда и в чат бота сразу после оплаты'));
       const toggle=()=>box.classList.toggle('es-disabled',!!check&&!check.checked);
       if(check)check.onchange=toggle;
@@ -2610,7 +2640,7 @@ function openEsim(tab='',id=0,order=null){
             v.render('<div class="es-methods"></div>');
           }
           const box=v.root.querySelector('.es-methods');
-          box.innerHTML=note('Создаём заказ…');
+          box.innerHTML='<div class="pm-wait">Создаём заказ…</div>';
           const r=await api(sim?'topup/pay':'pay',args).finally(()=>{if(sim)submittingTopups.delete(sim.id);});
           if(!v.live())return;
           if(r.existing)return invoice(r,reload);
@@ -2655,7 +2685,7 @@ function openEsim(tab='',id=0,order=null){
     timer=setTimeout(poll,4000);
   }
   async function status(oid,initial){
-    const v=page('Заказ',cabinet);
+    const v=page('Заказ',cabinet), started=Date.now();
     async function refresh(d){
       if(!v.live())return;
       d=d||await _api('/api/cabinet/order',{id:oid});
@@ -2674,17 +2704,19 @@ function openEsim(tab='',id=0,order=null){
         if(sim)return card(sim.id,true);
         return v.render(note('Заказ закрыт. Подробности в чате с ботом.')+'<div class="o-actions">'+v.button('Мои eSIM',my)+v.button('Поддержка',()=>_ordAsk(d.num),'ghost')+'</div>');
       }
-      const off=['refunded','cancelled'].includes(d.stage),manual=d.stageLabel?.includes('Оформляем');
+      const off=['refunded','cancelled'].includes(d.stage),manual=d.stageLabel?.includes('Оформляем'),slow=!off&&Date.now()-started>180000;
       head.querySelector('h1').textContent='Заказ #'+d.num;
       const time=d.paidAt?new Date(d.paidAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
       v.render(studioScene(off?'error':'cart',off?_h(d.stageLabel):'Оплачено',
         (off?'':top?'Добавляем пакет · ':'Готовим eSIM · ')+_h(p.dest_name)+' '+volume(p),
-        off?_h(d.note):manual?_h(d.stageLabel):'Обычно 10–60 секунд')+
+        off?_h(d.note):manual?_h(d.stageLabel):slow?'Занимает дольше обычного':'Обычно 10–60 секунд, подожди здесь')+
         (off?'':'<div class="o-steps"><div class="o-step past"><i>'+studioIcon('check',14)+'</i><b>Оплачено</b><small>'+time+'</small></div>'+
         '<div class="o-step now"><i></i><b>'+(top?'Добавляем пакет':'Выдаём eSIM')+'</b></div><div class="o-step"><i></i><b>'+(top?'Готово':'QR готов')+'</b></div></div>')+
         details([['Направление',flag(p,true)+' '+_h(p.dest_name)],['Тариф',volume(p)+' · '+days(p.days)],['Сумма',rub(d.amount+d.coins)],['Оплата',_h(d.pay)+(d.coins&&d.amount?' + монетки':'')]])+
-        (off?'':note(top?'Пакет появится в «Моих eSIM». QR не меняется.':'Можно закрыть магазин: eSIM появится в «Моих eSIM», и бот пришлёт QR в чат.'))+
-        (manual||off?'<div class="o-actions">'+v.button('Поддержка',()=>_ordAsk(d.num),'ghost')+'</div>':''));
+        (off?'':slow?'<div class="es-wait">'+(top?'Пакет добавится сам, как только оператор подтвердит. Мы напишем в чат бота.':'Мы пришлём QR-код и инструкцию в чат бота, как только eSIM будет готова. Это окно тоже обновится само.')+'</div>':
+          '<div class="es-wait"><span class="nk-ld" aria-hidden="true"></span><b>Не закрывай это окно</b>'+(top?'Добавим пакет на твою eSIM и покажем здесь. QR-код не меняется.':'QR-код и инструкция по установке появятся здесь. Копия придёт в чат бота.')+'</div>')+
+        (slow?'<div class="o-actions">'+v.button('Открыть чат бота',()=>_vpnOpen('https://t.me/'+BOT_USERNAME))+v.button('Поддержка',()=>_ordAsk(d.num),'ghost')+'</div>':
+          manual||off?'<div class="o-actions">'+v.button('Поддержка',()=>_ordAsk(d.num),'ghost')+'</div>':''));
       if(!off)setTimeout(refresh,manual?30000:4000);
     }
     refresh(initial);
@@ -2920,7 +2952,7 @@ function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount
 
 function openAppstore(){
   var body=document.getElementById('card-body'); if(!body) return;
-  body.innerHTML=_asHead()+'<div class="card-plans-h">Выбери регион</div><div id="as-body"><div class="pm-wait">Загружаю регионы…</div></div>';
+  body.innerHTML=_asHead()+'<div class="card-plans-h">Выбери регион</div><div id="as-body"><div class="pm-wait nk-skel">Загружаю регионы…</div></div>';
   _showCard('App Store');
   _api('/api/appstore/regions').then(function(d){
     var el=document.getElementById('as-body'); if(!el)return;
@@ -2955,7 +2987,7 @@ function asDenoms(catId,name){
     : '';
   body.innerHTML=_asHead('Регион: '+_h(name))
     +'<div class="card-plans-h">🎟 Промокод</div>'+promoBlock+coinsLine
-    +'<div class="card-plans-h">Сумма пополнения</div><div id="as-body"><div class="pm-wait">Загружаю номиналы…</div></div>'
+    +'<div class="card-plans-h">Сумма пополнения</div><div id="as-body"><div class="pm-wait nk-skel">Загружаю номиналы…</div></div>'
     +'<div class="plan-buy" style="margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--text2)" onclick="openAppstore()">← Регионы</div>';
   _api('/api/appstore/denoms',{catId:catId,promo:(P?P.code:'')}).then(function(d){
     var el=document.getElementById('as-body'); if(!el)return;
@@ -2989,9 +3021,9 @@ function asMethod(btn,catId,serviceId,price){
   var coins=Math.floor(window._coins||0); var html='';
   if(coins>=1 && price>0){
     if(coins>=price){
-      html+='<div class="pm" style="background:var(--green);color:#fff" onclick="asPay(this,'+catId+','+serviceId+',\'coins\','+price+',1)">🪙 Монетками '+price+'₽</div>';
+      html+='<div class="pm" style="background:var(--green);color:var(--on,#fff)" onclick="asPay(this,'+catId+','+serviceId+',\'coins\','+price+',1)">🪙 Монетками '+price+'₽</div>';
     } else {
-      html+='<div class="pm" style="background:var(--green);color:#fff" onclick="asPay(this,'+catId+','+serviceId+',\'sbp\','+price+',1)">🪙 '+coins+'₽ + СБП '+(price-coins)+'₽</div>';
+      html+='<div class="pm" style="background:var(--green);color:var(--on,#fff)" onclick="asPay(this,'+catId+','+serviceId+',\'sbp\','+price+',1)">🪙 '+coins+'₽ + СБП '+(price-coins)+'₽</div>';
     }
   }
   html+='<div class="pm sbp" onclick="asPay(this,'+catId+','+serviceId+',\'sbp\','+price+')">⚡ СБП</div>'
@@ -3059,7 +3091,7 @@ function openSms(key){
   var body=document.getElementById('card-body'); if(!body) return;
   body.innerHTML=_smsHead()+'<div class="card-plans-h">Для какого сервиса нужен номер?</div>'
     +'<div class="promo-box"><input id="sms-q" class="promo-inp" placeholder="Поиск: telegram, openai, google…" oninput="smsFilter()"></div>'
-    +'<div id="sms-body" style="margin-top:10px"><div class="pm-wait">Загружаю сервисы…</div></div>';
+    +'<div id="sms-body" style="margin-top:10px"><div class="pm-wait nk-skel">Загружаю сервисы…</div></div>';
   _showCard('SMS-номера');
   if(window._smsAll.length){ smsFilter(); return; }
   _api('/api/sms/products').then(function(d){
@@ -3090,7 +3122,7 @@ function smsOffers(pid){
   window._smsProd=pid;
   var coinsLine=(window._coins>0)?'<div class="promo-box on" style="margin-top:8px"><span>🪙 У тебя <b>'+Math.floor(window._coins)+'₽</b> монетками — можно оплатить ими</span></div>':'';
   body.innerHTML=_smsHead('Выбери страну номера. Если код не придёт — бесплатно заменим номер или вернём деньги монетками.')
-    +coinsLine+'<div class="card-plans-h">Страна</div><div id="sms-body"><div class="pm-wait">Загружаю страны…</div></div>'
+    +coinsLine+'<div class="card-plans-h">Страна</div><div id="sms-body"><div class="pm-wait nk-skel">Загружаю страны…</div></div>'
     +'<div class="plan-buy" style="margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--text2)" onclick="openSms()">← Сервисы</div>';
   _api('/api/sms/offers',{product:pid}).then(function(d){
     var el=document.getElementById('sms-body'); if(!el)return;
@@ -3132,8 +3164,8 @@ function smsMethod(btn,country,price,op){ op=op||'';
   var coins=Math.floor(window._coins||0); var h='';
   if(coins>=1&&price>0){
     h+= coins>=price
-      ? '<div class="pm" style="background:var(--green);color:#fff" onclick="smsPay(this,\''+country+'\',\'coins\','+price+',1,\''+op+'\')">🪙 Монетками '+price+'₽</div>'
-      : '<div class="pm" style="background:var(--green);color:#fff" onclick="smsPay(this,\''+country+'\',\'sbp\','+price+',1,\''+op+'\')">🪙 '+coins+'₽ + СБП '+(price-coins)+'₽</div>';
+      ? '<div class="pm" style="background:var(--green);color:var(--on,#fff)" onclick="smsPay(this,\''+country+'\',\'coins\','+price+',1,\''+op+'\')">🪙 Монетками '+price+'₽</div>'
+      : '<div class="pm" style="background:var(--green);color:var(--on,#fff)" onclick="smsPay(this,\''+country+'\',\'sbp\','+price+',1,\''+op+'\')">🪙 '+coins+'₽ + СБП '+(price-coins)+'₽</div>';
   }
   h+='<div class="pm sbp" onclick="smsPay(this,\''+country+'\',\'sbp\','+price+',0,\''+op+'\')">⚡ СБП</div>'
     +'<div class="pm card" onclick="smsPay(this,\''+country+'\',\'card\','+price+',0,\''+op+'\')">💳 Картой</div>';
