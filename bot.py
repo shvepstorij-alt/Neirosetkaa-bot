@@ -60,6 +60,7 @@ import handlers_linkpay
 import handlers_nsgifts
 import handlers_giftapi
 import handlers_esim
+import handlers_vps
 import sbc_api  # noqa: F401  кнопки уведомлений о запланированных рассылках
 import bc_tracking as _bc_tracking
 
@@ -445,10 +446,14 @@ async def main():
     from background import scheduled_broadcast_loop
     _spawn_bg(scheduled_broadcast_loop, "scheduled_broadcast_loop")
     from giftapi import client as gift_client
-    if gift_client.ready:
-        from background import giftapi_stuck_orders_loop, giftapi_balance_alert_loop, giftapi_esim_loop
-        _spawn_bg(giftapi_esim_loop, "giftapi_esim_loop")
+    from astravps import client as vps_client
+    from background import astravps_loop, giftapi_stuck_orders_loop, giftapi_balance_alert_loop, giftapi_esim_loop
+    if vps_client.ready:
+        _spawn_bg(astravps_loop, "astravps_loop")
+    if gift_client.ready or vps_client.ready:
         _spawn_bg(giftapi_stuck_orders_loop, "giftapi_stuck_orders_loop")
+    if gift_client.ready:
+        _spawn_bg(giftapi_esim_loop, "giftapi_esim_loop")
         _spawn_bg(giftapi_balance_alert_loop, "giftapi_balance_alert_loop")
     # NS Gifts: инициализируем клиент и фоновые задачи
 

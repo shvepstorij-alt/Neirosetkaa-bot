@@ -134,6 +134,7 @@ async def _giftapi_sync(pool):
         "AND next_retry_at<=NOW() ORDER BY next_retry_at,id LIMIT 20", gifts.PROBLEM_STATUSES)
     orders = await pool.fetch(
         "SELECT * FROM giftapi_orders WHERE status IN ('paid','processing') AND next_retry_at<=NOW() "
+        "AND product NOT IN ('vps','vps_renew','vps_addon') "
         "AND updated_at<NOW()-INTERVAL '5 minutes' ORDER BY next_retry_at,id LIMIT 40")
     for row in [*cards, *orders]:
         oid, status = row["fk_order_id"], row["status"]
@@ -175,6 +176,23 @@ async def giftapi_stuck_orders_loop():
         except Exception as e:
             logging.warning("GiftAPI queue: %s", type(e).__name__)
         await asyncio.sleep(60)
+
+
+async def astravps_loop():
+    import gift_shop
+    import vps_orders
+    tick = 0
+    while True:
+        try:
+            pool = await get_pool()
+            await vps_orders.poll(pool)
+            await vps_orders.refresh(pool)
+            if tick % 360 == 0 and await gift_shop.enabled("vps"):
+                await vps_orders.remind(pool)
+        except Exception as exc:
+            logging.warning("Astra VPS: %s", type(exc).__name__)
+        tick += 1
+        await asyncio.sleep(5)
 
 
 async def giftapi_esim_loop():

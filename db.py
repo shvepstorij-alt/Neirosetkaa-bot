@@ -999,13 +999,37 @@ async def init_db():
             DO $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='giftapi_orders'::regclass
-                               AND conname='giftapi_product_v3') THEN
+                               AND conname='giftapi_product_v5') THEN
                     ALTER TABLE giftapi_orders DROP CONSTRAINT IF EXISTS giftapi_orders_product_check,
                         DROP CONSTRAINT IF EXISTS giftapi_product_v2,
-                        ADD CONSTRAINT giftapi_product_v3 CHECK (
-                            product IN ('stars','premium','steam','esim','esim_topup'));
+                        DROP CONSTRAINT IF EXISTS giftapi_product_v3,
+                        DROP CONSTRAINT IF EXISTS giftapi_product_v4,
+                        ADD CONSTRAINT giftapi_product_v5 CHECK (
+                            product IN ('stars','premium','steam','esim','esim_topup','vps','vps_renew','vps_addon'));
                 END IF;
             END $$;
+            CREATE TABLE IF NOT EXISTS astravps_servers (
+                server_id BIGINT PRIMARY KEY, uid BIGINT NOT NULL,
+                order_id TEXT UNIQUE NOT NULL REFERENCES giftapi_orders(fk_order_id),
+                location TEXT NOT NULL, idx INTEGER NOT NULL, os TEXT NOT NULL, period TEXT NOT NULL,
+                cpu INTEGER NOT NULL, ram INTEGER NOT NULL, disk INTEGER NOT NULL,
+                name TEXT, expires_at TIMESTAMPTZ, status TEXT NOT NULL, power_status TEXT,
+                ip TEXT, protocol TEXT, port INTEGER, login TEXT, password TEXT, fup JSONB,
+                card_msg BIGINT, refresh_at TIMESTAMPTZ, reminded_3 TIMESTAMPTZ, reminded_1 TIMESTAMPTZ
+            );
+            ALTER TABLE astravps_servers ADD COLUMN IF NOT EXISTS restore_url TEXT,
+                ADD COLUMN IF NOT EXISTS ipv6_delete_id TEXT;
+            CREATE INDEX IF NOT EXISTS astravps_user ON astravps_servers(uid,server_id);
+            CREATE TABLE IF NOT EXISTS astravps_actions (
+                id BIGSERIAL PRIMARY KEY, server_id BIGINT NOT NULL, action TEXT NOT NULL,
+                order_id TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            CREATE TABLE IF NOT EXISTS astravps_events (
+                id TEXT PRIMARY KEY, server_id BIGINT NOT NULL, event TEXT NOT NULL,
+                next_retry_at TIMESTAMPTZ DEFAULT NOW(), handled_at TIMESTAMPTZ
+            );
+            CREATE INDEX IF NOT EXISTS astravps_pending ON astravps_events(next_retry_at)
+                WHERE handled_at IS NULL;
             CREATE TABLE IF NOT EXISTS giftapi_esims (
                 id BIGSERIAL PRIMARY KEY, uid BIGINT NOT NULL,
                 order_id TEXT UNIQUE NOT NULL REFERENCES giftapi_orders(fk_order_id),
@@ -1119,6 +1143,10 @@ async def init_db():
             ("giftapi:enabled:premium", "0"),
             ("giftapi:enabled:steam", "0"),
             ("giftapi_markup:steam", ""),
+            ("astravps:enabled", "0"),
+            ("astravps:markup", "10"),
+            ("astravps:popular", ""),
+            ("astravps:threshold", "1000"),
             ("giftapi:enabled:esim", "0"),
             ("giftapi_markup:esim", "10"),
             ("giftapi_min_margin:esim", "49"),

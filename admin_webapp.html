@@ -3184,7 +3184,7 @@ function planLabel(svc,plan){var m={chatgpt:{plus:'Plus',pro_5x:'Pro 5×',go:'Go
 
 SCREENS["GiftAPI"]=function(){
   setTimeout(giftSettings,0);
-  return hdr("⭐ GiftAPI","Telegram Stars, Premium, Steam и eSIM")+'<div class="wrap" id="gift-settings"><div class="note">Проверяем баланс…</div></div>';
+  return hdr("⭐ GiftAPI","Telegram Stars, Premium, Steam, eSIM и VPS")+'<div class="wrap" id="gift-settings"><div class="note">Проверяем баланс…</div></div>';
 };
 async function giftSettings(){
   const box=document.getElementById('gift-settings');
@@ -3212,8 +3212,25 @@ async function giftSettings(){
     '<label class="fl" for="g-esimPopular">Популярные направления eSIM, коды через запятую</label>'+
     '<input class="f" id="g-esimPopular" required placeholder="TR,AE,EU,GLOBAL" value="'+esc(cfg.esimPopular)+'">'+
     '<div class="note">Наценки от 0 до 100 %. Оставь поле товара пустым для общей наценки. Поправка Steam от −20 до +20 % влияет на номинал в долларах и примерное зачисление. Для цены используется котировка GiftAPI и общий курс.</div>'+
+    '<h3>🖥 Astra VPS</h3><div id="astra-info" class="note">Проверяем баланс…</div>'+
+    '<label class="line"><span class="grow">Аренда серверов VPS</span><input style="width:24px;height:24px;accent-color:var(--cta)" id="g-vpsOn" type="checkbox" '+(cfg.vpsOn==='1'?'checked':'')+'></label>'+
+    '<label class="fl" for="g-vps">Наценка VPS, %</label><input class="f" type="number" min="0" max="100" step="any" required id="g-vps" value="'+esc(cfg.vps||'10')+'">'+
+    '<label class="fl" for="g-vpsThreshold">Предупреждать при балансе ниже, ₽</label><input class="f" type="number" min="0" required id="g-vpsThreshold" value="'+esc(cfg.vpsThreshold||'1000')+'">'+
+    '<label class="fl" for="g-vpsPopular">Топ-5 тарифов VPS · индексы через запятую</label><input class="f" id="g-vpsPopular" placeholder="Автоматически от дешёвого до мощного" value="'+esc(cfg.vpsPopular||'')+'">'+
     '<button class="btn">Сохранить</button></form><button class="btn sec" data-gift="check">Проверка связи</button>'+
     '<button class="btn sec" data-gift="catalog">Каталог GiftAPI</button><div class="block" style="white-space:pre-wrap;overflow-wrap:anywhere" hidden></div>';
+  async function astraInfo(){
+    const out=box.querySelector('#astra-info');
+    if(!out)return;
+    const a=await api('/api/admin/settings',{kind:'astravps'});
+    if(!a.ok){out.textContent='Не удалось получить данные Astra VPS.';return;}
+    out.innerHTML=(!a.ready?'Ключ Astra VPS не задан':a.balance==null?'Баланс недоступен':
+      (a.low?'⚠️ Пополни баланс Astra VPS · ':'Баланс · ')+esc(String(a.balance))+' ₽')+
+      (a.presets?'<details><summary>Индексы тарифов</summary>'+a.presets.map(p=>'<div>'+esc('#'+p.idx+' · '+p.cpu+' vCPU · '+p.ram+' ГБ RAM · '+p.disk+' ГБ диска')+'</div>').join('')+'</details>':'')+
+      '<details><summary>Серверы клиентов · '+a.servers.length+'</summary>'+a.servers.map(s=>
+        '<div class="line">'+esc('#'+s.server_id+' · клиент '+s.uid+' · '+s.location+' · тариф '+s.idx+' · '+s.os+' · '+s.status+' · '+(s.ip||'—')+' · '+s.expires_at)+'</div>').join('')+'</details>';
+  }
+  astraInfo();
   box.querySelector('form').onsubmit=async e=>{
     e.preventDefault();
     const body={kind:'giftapi'};
@@ -3228,6 +3245,7 @@ async function giftSettings(){
     button.disabled=true;
     const r=await api('/api/admin/setting-save',body);
     button.disabled=false;
+    if(r.ok)astraInfo();
     if(r.ok)Object.keys(cfg).forEach(k=>{if(k in body)cfg[k]=typeof body[k]==='boolean'?String(+body[k]):body[k];});
     toast(r.ok?'Сохранено ✓':r.msg||'Не удалось сохранить настройки');
   };

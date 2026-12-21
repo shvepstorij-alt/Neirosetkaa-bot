@@ -14,6 +14,7 @@ from db import add_coins, get_pool
 from giftapi import GiftError, client, signature
 import gift_shop
 import gift_esim as esim
+import gift_vps as vps
 from gift_shop import quote_cost
 
 PROBLEM_STATUSES = ("failed", "partially_completed", "supplier_refunded", "needs_review")
@@ -24,6 +25,11 @@ RETRY_SQL = ("attempts=attempts+1, next_retry_at=NOW()+"
 
 def label(pack, name=""):
     _, product, n = pack.split(":")
+    if product == "vps_addon":
+        addon = json.loads(name).get("addon") if name and name.startswith("{") else None
+        return "🖥 VPS · " + vps.ADDONS.get(addon, "Дополнительные услуги")
+    if product in vps.PRODUCTS:
+        return ("🖥 VPS · аренда" if product == "vps" else "🖥 VPS · продление") + f" · {n} мес."
     if product in esim.PRODUCTS:
         text = "🌍 eSIM" if product == "esim" else "🌍 eSIM · докупка"
         if name and name.startswith("{"):
@@ -59,7 +65,7 @@ def stage(status):
 
 def title(row):
     recipient = row["fields_json"]
-    if row["product"] not in ("steam", *esim.PRODUCTS):
+    if row["product"] not in ("steam", *esim.PRODUCTS, *vps.PRODUCTS):
         recipient = json.loads(recipient)["username"]
     return label(f"gft:{row['product']}:{row['quantity']}", recipient)
 
@@ -76,7 +82,9 @@ async def notify(uid, text, **kwargs):
 async def admin_card(row):
     oid = row["fk_order_id"]
     actions = [("Вернуть монетами", "refund"), ("Закрыть вручную", "close")]
-    if row["status"] in ("failed", "needs_review"):
+    if row["product"] in vps.PRODUCTS:
+        actions = [("Сверить с Astra VPS", "retry")]
+    elif row["status"] in ("failed", "needs_review"):
         actions.insert(0, ("Повторить", "retry"))
     buttons = [[InlineKeyboardButton(text=text, callback_data=f"adm_gft:{action}:{oid}")]
                for text, action in actions]
@@ -104,6 +112,13 @@ async def admin_card(row):
 
 async def client_card(row, head, status, footer=""):
     """Сообщение клиенту с полной информацией о заказе. → True, если доставлено."""
+    if row["product"] in vps.PRODUCTS:
+        try:
+            from handlers_vps import order_card
+            return await order_card(row, head, status, footer)
+        except Exception as exc:
+            logging.warning("VPS card: %s", type(exc).__name__)
+            return False
     if row["product"] in esim.PRODUCTS:
         try:
             from handlers_esim import order_card
@@ -143,6 +158,11 @@ async def client_card(row, head, status, footer=""):
 async def paid_card(row):
     # Уведомление не должно мешать выдаче: любые сбои здесь только логируем.
     try:
+        if row["product"] in vps.PRODUCTS:
+            if row["product"] == "vps_addon":
+                return await client_card(row, "✅ Оплата получена", "Выполняем операцию VPS")
+            return await client_card(row, "✅ Оплата получена", "Продлеваем VPS" if row["product"] == "vps_renew"
+                                     else "Создаём VPS. Это может занять несколько минут.")
         if row["product"] in esim.PRODUCTS:
             return await client_card(row, "✅ Оплата получена", "Готовим eSIM" if row["product"] == "esim"
                                      else "Добавляем пакет трафика")
@@ -174,9 +194,18 @@ async def complete(row):
     if row["product"] in esim.PRODUCTS:
         head = "🎉 eSIM готова" if row["product"] == "esim" else "🎉 Пакет добавлен"
         footer = "Открой «Мои eSIM» в Mini App."
+    if row["product"] in vps.PRODUCTS:
+        head, footer = "✅ VPS готов" if row["product"] == "vps" else "✅ VPS продлён", ""
+    if row["product"] == "vps_addon":
+        head = "✅ VPS · " + vps.ADDONS[json.loads(row["fields_json"])["addon"]] + " · готово"
     if await client_card(row, head, "Доставлено ✅", footer):
         await (await get_pool()).execute(
             "UPDATE giftapi_orders SET delivered_at=NOW() WHERE fk_order_id=$1", oid)
+    elif row["product"] in vps.PRODUCTS:
+        if not row.get("admin_notified_at") and await notify(
+                ADMIN_ID, f"Astra VPS · {oid} выполнен, клиент не получил уведомление."):
+            await (await get_pool()).execute(
+                "UPDATE giftapi_orders SET admin_notified_at=NOW() WHERE fk_order_id=$1", oid)
     else:
         await notify(ADMIN_ID, f"GiftAPI · {oid} доставлен, клиент не получил уведомление.")
 
@@ -217,7 +246,7 @@ async def apply_result(oid, order):
     uuid = order["id"]
     pool = await get_pool()
     await pool.execute("UPDATE giftapi_orders SET giftapi_uuid=$2 WHERE external_id=$1 "
-                       "AND giftapi_uuid IS NULL AND status IN ('processing','failed')", oid, uuid)
+                       "AND product NOT IN ('vps','vps_renew','vps_addon') AND giftapi_uuid IS NULL AND status IN ('processing','failed')", oid, uuid)
     refund = order.get("refund") or {}
     status = order.get("status")
     items = order.get("items") or []
@@ -321,6 +350,16 @@ async def giftapi_fulfill_after_payment(order_id):
         return await fail(order_id, "Сумма с монетками не совпадает с ценой. Проверь оплату.", version=version)
     if not row["giftapi_uuid"]:
         await paid_card(row)
+    if row.get("product") in vps.PRODUCTS:
+        from vps_orders import advance
+        await pool.execute("UPDATE giftapi_orders SET next_retry_at=NOW() WHERE fk_order_id=$1", order_id)
+        try:
+            return await advance(pool, order_id)
+        except Exception as exc:
+            # Background polling will resume the transaction. A database error
+            # may include bound access data, so don't log the exception text.
+            logging.warning("VPS order %s: %s", order_id, type(exc).__name__)
+            return
     sku = row["sku_id"]
     submitted = False
     try:
@@ -412,6 +451,11 @@ async def owner_action(oid, action):
                                   "AND status IN ('failed','needs_review')", oid)
         if not old:
             return "Повтор недоступен. Проверь статус в заказах."
+        if old.get("product") in vps.PRODUCTS:
+            await pool.execute("UPDATE giftapi_orders SET status='paid',updated_at=NOW(),admin_notified_at=NULL "
+                               "WHERE fk_order_id=$1 AND status IN ('failed','needs_review')", oid)
+            await giftapi_fulfill_after_payment(oid)
+            return "Сверяем исходную операцию Astra VPS."
         if await reconcile(oid, old["giftapi_uuid"]):
             return "Статус сверен. Повторная покупка с этим номером невозможна."
         changed = await pool.fetchval("UPDATE giftapi_orders SET status='paid',updated_at=NOW() "
@@ -427,6 +471,8 @@ async def owner_action(oid, action):
                                   "AND status=ANY($2::text[])", oid, PROBLEM_STATUSES)
     if not current:
         return "Заказ уже обработан."
+    if current.get("product") in vps.PRODUCTS:
+        return "Сначала сверь операцию с Astra VPS."
     # Fresh supplier check before compensating: the order may still be delivering.
     try:
         uuid = current.get("giftapi_uuid")

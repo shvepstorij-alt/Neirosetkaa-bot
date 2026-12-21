@@ -2965,6 +2965,13 @@ GIFT_NET_COST_SQL = (
     "COALESCE(NULLIF(g.refund_json->>'amount','')::numeric,0),0) ELSE 0 END)")
 
 
+# VPS is quoted in kopecks. Count only the months actually delivered on a partial renewal.
+VPS_COST_SQL = (
+    "(CASE WHEN g.product IN ('vps','vps_renew','vps_addon') THEN (g.fields_json->>'cost_kopecks')::numeric/100 * "
+    "CASE WHEN g.status='completed' THEN 1 WHEN g.product='vps_renew' "
+    "THEN COALESCE((g.delivery_json->>'months')::numeric,0)/g.quantity ELSE 0 END ELSE 0 END)")
+
+
 async def _inject_recs_build(html: str, exclude_key: str) -> str:
     """Вставляет window.__RECS__ / __CATALOG__ / __BOT__ в <head> мини-аппки."""
     import json as _json
@@ -2976,11 +2983,13 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
         # такие сервисы просто убираем из каталога и ленты рекомендаций.
         _gift_ui = "function openTelegramGift" in html
         for product, key, name in (("stars", "tgstars", "Telegram Stars"), ("premium", "telegram", "Telegram Premium"),
-                                   ("steam", "steam", "Пополнить Steam"), ("esim", "esim", "eSIM для поездок")):
+                                   ("steam", "steam", "Пополнить Steam"), ("esim", "esim", "eSIM для поездок"),
+                                   ("vps", "vps", "Аренда серверов VPS")):
             if await gift_shop.enabled(product):
                 if _gift_ui:
                     _cat[key] = {"name": name, "gift": product, "plans": [],
-                                 "desc": "Интернет за границей без роуминга" if product == "esim"
+                                 "desc": "Виртуальные серверы · от 1 месяца" if product == "vps"
+                                 else "Интернет за границей без роуминга" if product == "esim"
                                  else "Кошелёк Steam · СНГ · 1–5 минут" if product == "steam"
                                  else "Выдаётся автоматически за 1–2 минуты"}
                 else:
@@ -3016,6 +3025,8 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
                     _c["keys"].insert(_c["keys"].index("telegram") + 1, "steam")
                 if "telegram" in _c["keys"] and "esim" in _cat and "esim" not in _c["keys"]:
                     _c["keys"].insert(_c["keys"].index("steam" if "steam" in _c["keys"] else "telegram") + 1, "esim")
+                if "telegram" in _c["keys"] and "vps" in _cat and "vps" not in _c["keys"]:
+                    _c["keys"].insert(_c["keys"].index("esim" if "esim" in _c["keys"] else "telegram") + 1, "vps")
                 _c["keys"] = [k for k in _c["keys"] if k in _cat]
                 if _order:
                     _c["keys"].sort(key=lambda k: _oidx2.get(k, 10**6))
@@ -3638,7 +3649,7 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
                 "FROM nsgifts_orders WHERE status='fulfilled' AND created_at>=$1 AND created_at<$2", since, until)
             gifts = await conn.fetch(
                 "SELECT g.product,COUNT(*) AS cnt,SUM(f.amount_rub) AS rev,"
-                "SUM(" + GIFT_NET_COST_SQL + ") AS usd "
+                "SUM(" + GIFT_NET_COST_SQL + ") AS usd, SUM(" + VPS_COST_SQL + ") AS vps_rub "
                 "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
                 "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2 GROUP BY g.product", since, until)
             cr = await conn.fetchrow(
@@ -3677,10 +3688,11 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
         gift_rate = await _nsg_usd_rate()
         for gift in gifts:
             rev = int(gift["rev"])
-            cost = round(float(gift["usd"]) * gift_rate)
+            cost = round(float(gift["usd"]) * gift_rate + float(gift.get("vps_rub") or 0))
             total_rev += rev
             total_cost += cost
-            services.append({"name": "Telegram " + gift["product"].title(), "cnt": gift["cnt"],
+            gift_name = {"vps": "VPS", "vps_renew": "Продление VPS", "vps_addon": "Опции VPS"}.get(gift["product"])
+            services.append({"name": gift_name or "Telegram " + gift["product"].title(), "cnt": gift["cnt"],
                              "rev": rev, "cost": cost, "profit": rev-cost, "missing": False, "plans": []})
         credits = {"cnt": int(cr["cnt"] or 0), "rev": int(cr["rev"] or 0)}
         total_rev += credits["rev"]
@@ -3799,7 +3811,7 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
                     "AND (pack IS NULL OR (pack NOT LIKE 'shop:%' AND pack NOT LIKE 'nsg:%' AND pack NOT LIKE 'gft:%')) GROUP BY d", since, until)
                 _grow = await conn2.fetch(
                     "SELECT date_trunc('day', f.paid_at) AS d, SUM(f.amount_rub) AS rev, "
-                    "SUM(" + GIFT_NET_COST_SQL + ") AS usd "
+                    "SUM(" + GIFT_NET_COST_SQL + ") AS usd, SUM(" + VPS_COST_SQL + ") AS vps_rub "
                     "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
                     "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2 GROUP BY d", since, until)
                 _nrow = await conn2.fetch(
@@ -3818,7 +3830,7 @@ async def api_admin_profit_handler(request: web.Request) -> web.Response:
                 _dd = _dkey(r["d"])
                 if _dd in _rev_by:
                     _rev_by[_dd] += int(r["rev"])
-                    _cost_by[_dd] += round(float(r["usd"]) * gift_rate)
+                    _cost_by[_dd] += round(float(r["usd"]) * gift_rate + float(r.get("vps_rub") or 0))
             for r in _nrow:
                 _dd = _dkey(r["d"])
                 if _dd in _rev_by:
@@ -4094,6 +4106,8 @@ def _fin_pack(pack, credits=0, nsg_name=""):
         pn = snap or (plans[idx]["name"] if 0 <= idx < len(plans) else f"#{idx}")
         return k, cat.get("name", k or "Магазин"), cat.get("emoji", "🛍"), idx, pn
     if p.startswith("gft:"):
+        if p.startswith(("gft:vps:", "gft:vps_renew:", "gft:vps_addon:")):
+            return "vps", "VPS", "🖥", 0, gift_orders.label(p, nsg_name)
         if p.startswith(("gft:esim:", "gft:esim_topup:")):
             return "esim", "eSIM", "🌍", 0, gift_orders.label(p, nsg_name)
         if p.startswith("gft:steam:"):
@@ -4174,7 +4188,7 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         "SELECT f.order_id, f.user_id, f.pack, f.credits, f.amount_rub, "
         "       COALESCE(f.coins_spent,0) AS coins, LOWER(COALESCE(f.payment_method,'')) AS pm, "
         "       f.paid_at, n.status AS nst, n.price_rub AS nprice, n.price_usd AS nusd, "
-        "       COALESCE(n.service_name,g.fields_json->>'username',g.fields_json::text) AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd "
+        "       COALESCE(n.service_name,g.fields_json->>'username',g.fields_json::text) AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, " + VPS_COST_SQL + " AS vps_rub "
         "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
         "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
         "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2", A, B)
@@ -4322,7 +4336,8 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         miss = False
         if (r["pack"] or "").startswith("gft:"):
             if r["gst"]:  # gusd — уже нетто-закупка (общая SQL-формула выше)
-                cost = round(_fin_f(r["gusd"]) * _fin_f(cfg["kv"].get("nsgifts_usd_rate", 100)))
+                cost = round(_fin_f(r["gusd"]) * _fin_f(cfg["kv"].get("nsgifts_usd_rate", 100))
+                             + _fin_f(r.get("vps_rub")))
         elif k not in ("appstore", "credits"):
             # Подписки магазина: по кодам, если они есть (ChatGPT/Claude/
             # Perplexity), иначе одна единица закупа по тарифу.
@@ -6681,7 +6696,7 @@ async def api_shop_prices_handler(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "server"}, status=500)
 
 
-async def _web_pay_rollback(order_id: str, uid: int, coins: int, nsg: bool = False) -> int:
+async def _web_pay_rollback(order_id: str, uid: int, coins: int, nsg: bool = False, *, link_claim=None) -> int:
     """Ссылку на оплату картой создать не удалось — заказ из мини-приложения
     отменяем и СРАЗУ возвращаем списанные под него монетки. Раньше они
     висели сутки до фонового возврата, а следующая кнопка «N₽ + СБП M₽»
@@ -6690,6 +6705,15 @@ async def _web_pay_rollback(order_id: str, uid: int, coins: int, nsg: bool = Fal
         _pool_rb = await get_pool()
         async with _pool_rb.acquire() as _c_rb:
             async with _c_rb.transaction():
+                if link_claim is not None:
+                    # Lock in payment order (fk before gift). A stale link
+                    # generator must not roll back a newer checkout attempt.
+                    await _c_rb.fetchval("SELECT 1 FROM fk_orders WHERE order_id=$1 FOR UPDATE", order_id)
+                    if not await _c_rb.fetchval(
+                            "SELECT 1 FROM giftapi_orders WHERE fk_order_id=$1 AND user_id=$2 "
+                            "AND status='pending' AND checkout_url IS NULL AND next_retry_at=$3 FOR UPDATE",
+                            order_id, uid, link_claim):
+                        return 0
                 _row = await _c_rb.fetchrow(
                     "UPDATE fk_orders SET status='cancelled', coins_spent=0 "
                     "WHERE order_id=$1 AND COALESCE(status,'pending')='pending' "
@@ -9747,6 +9771,8 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
         except Exception: body = {}
         if _admin_uid_from_body(body) != ADMIN_ID:
             return web.json_response({"ok": False}, status=403)
+        if body.get("kind") == "astravps":
+            return web.json_response(dict(ok=True, **await gift_shop.vps.admin(await gift_shop.settings())))
         if body.get("kind") == "giftapi":
             cfg = await gift_shop.settings()
             try:
@@ -17431,6 +17457,7 @@ async def setup_webhook_server():
     for action in ("directions", "plans", "check", "pay", "my", "card", "status",
                    "topup/plans", "topup/check", "topup/pay"):
         app.router.add_post("/api/tg/esim/" + action, gift_shop.tg_api)
+    gift_shop.register_vps_routes(app)
     app.router.add_post("/api/tg/prices", gift_shop.tg_api)
     app.router.add_post("/api/tg/pay", gift_shop.tg_api)
     app.router.add_post("/giftapi/webhook", gift_orders.webhook)

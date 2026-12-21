@@ -226,6 +226,8 @@ async def _build_shop_menu():
             row = []
     if row:
         rows.append(row)
+    if await gift_shop.enabled("vps"):
+        rows.insert(0, [InlineKeyboardButton(text="🖥 Аренда серверов VPS", callback_data="vp:home")])
     if await gift_shop.enabled("esim"):
         rows.insert(0, [_icon_btn("eSIM для поездок", "🌍", "gift_esim", callback_data="es:start")])
     if await gift_shop.enabled("steam"):

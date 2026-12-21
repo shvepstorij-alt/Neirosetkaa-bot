@@ -86,10 +86,11 @@ def set_learn_button(on: bool) -> None:
 # Кнопки GiftAPI в главном меню: видны, только когда услуга включена
 # в админке GiftAPI (флаги обновляет gift_shop.sync_menu). Открывают магазин
 # сразу на экране заказа (?svc=tgstars / ?svc=telegram / ?svc=steam).
-_GIFT_BTNS = {"stars": False, "premium": False, "steam": False, "esim": False}
+_GIFT_BTNS = {"stars": False, "premium": False, "steam": False, "esim": False, "vps": False}
 
 
-def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool = False) -> None:
+def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool = False, vps: bool = False) -> None:
+    _GIFT_BTNS["vps"] = bool(vps)
     _GIFT_BTNS["esim"] = bool(esim)
     _GIFT_BTNS["steam"] = bool(steam)
     _GIFT_BTNS["stars"], _GIFT_BTNS["premium"] = bool(stars), bool(premium)
@@ -160,6 +161,10 @@ def kb_main():
           if _GIFT_BTNS["esim"] and WEBAPP_BASE_URL else
           [[_icon_btn("Связь и путешествия", "📶", "gift_esim", callback_data="es:menu")]]
           if _GIFT_BTNS["esim"] else []),
+        *([[InlineKeyboardButton(text="🖥 Аренда серверов VPS",
+                                 web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="vps")))
+            if WEBAPP_BASE_URL else InlineKeyboardButton(text="🖥 Аренда серверов VPS", callback_data="vp:home")]]
+          if _GIFT_BTNS["vps"] else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
         *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
            [_eib("Вопрос Александру", "menu_chat"), _eib("Мой профиль", "menu_profile")]]

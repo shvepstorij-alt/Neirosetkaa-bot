@@ -560,7 +560,7 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.5}
 #vpnTile.rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding:0 16px 6px;scroll-padding:0 16px}
 #vpnTile.rail::-webkit-scrollbar{display:none}
 #vpnTile.rail .vpn-tile{flex:0 0 86%;scroll-snap-align:start}
-#vpnTile .rail-esim .vt-tx,#vpnTile .rail-tgstars .vt-tx,#vpnTile .rail-telegram .vt-tx,#vpnTile .rail-steam .vt-tx{padding-right:22px}
+#vpnTile .rail-vps .vt-tx,#vpnTile .rail-esim .vt-tx,#vpnTile .rail-tgstars .vt-tx,#vpnTile .rail-telegram .vt-tx,#vpnTile .rail-steam .vt-tx{padding-right:22px}
 #vpnTile .vpn-tile{position:relative;overflow:hidden;margin:0;min-height:76px;padding:14px 16px;color:var(--text);background:linear-gradient(120deg,color-mix(in srgb,var(--cta) 16%,var(--card)),var(--card) 70%)}
 #vpnTile .vt-ic{width:44px;height:44px;flex:0 0 44px;border-radius:14px;display:grid;place-items:center;background:var(--cta);color:var(--on,#fff);font-size:0}
 #vpnTile .vt-ic.vt-gift{position:relative;overflow:hidden;background:var(--card);border:1px solid color-mix(in srgb,var(--cta) 25%,transparent)}
@@ -843,6 +843,21 @@ html.ny .art{animation:nyBreathe 5s ease-in-out infinite;transform-origin:50% 10
 .es-wait{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin:14px 6px 16px;padding:16px 14px;border-radius:var(--rad);background:var(--card);box-shadow:var(--shadow);color:var(--sub);font-size:13.5px;line-height:1.45}
 .es-wait b{color:var(--ink);font-size:15px}
 .es-sum .p,.es-item .es-chip{flex:none}
+[data-service=vps] [data-es]{cursor:pointer}
+[data-service=vps] .es-item b,[data-service=vps] .es-man code{overflow-wrap:anywhere}
+[data-service=vps] .o-btn.main,[data-service=vps] .es-pay span:not(.alt){color:var(--on,#fff)}
+[data-service=vps] .vp-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+[data-service=vps] .vp-actions button{display:flex;align-items:center;justify-content:flex-start;gap:8px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);border-radius:16px;font-size:13px;min-height:58px;padding:10px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+[data-service=vps] .vp-actions svg{color:var(--cta);flex-shrink:0}
+.vp-plan b{flex:1;font-size:15px;line-height:1.45;text-wrap:balance}
+.vp-plan strong{font-size:13px;color:var(--cta);text-align:right;white-space:nowrap}
+.vp-status{display:inline-flex;align-items:center;gap:6px;background:var(--soft);color:var(--sub);padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700;margin:5px 0}
+.vp-status.on{background:#13875d;color:#fff}.vp-status.off{background:#626777;color:#fff}
+.vp-status .nk-ld{width:13px;height:13px}
+.vp-address{display:block;overflow-wrap:anywhere;text-align:left;width:100%;background:var(--soft);color:var(--ink);padding:10px;border-radius:12px;margin:8px 0}
+.vp-counter{display:flex;align-items:center;gap:12px}.vp-counter b{flex:1}
+[data-service=vps] .vp-counter button{width:44px;height:44px;padding:0}
+[data-service=vps] .vp-danger{color:#dc4545}
 [data-service=esim] [data-es]{cursor:pointer}
 [data-service=esim] .o-row b,.es-dest span,.es-feat div{overflow-wrap:anywhere;min-width:0}
 [data-service=esim] details{font-size:14px;line-height:1.5}
@@ -1221,6 +1236,7 @@ function renderVpnTile(){
     +'<i class="vt-fig art model-vpn" aria-hidden="true"></i><span class="vt-ch">'+studioIcon('right',18)+'</span></div>');
   var C=window.CATALOG||{};
   [['esim','eSIM для поездок','Интернет за границей без роуминга — QR-код за пару минут'],
+   ['vps','Аренда серверов VPS','Выбери локацию, мощность и ОС. Управляй сервером здесь'],
    ['tgstars','Telegram Stars','Звёзды на любой аккаунт по @username, придут за 1–2 минуты'],
    ['telegram','Telegram Premium','Подписка на 3, 6 или 12 месяцев — выдаётся автоматически'],
    ['steam','Пополнить Steam','Кошелёк по логину, СНГ — зачисление за 1–5 минут']].forEach(function(r){
@@ -1434,7 +1450,7 @@ function renderGrid(){
 /* ─── Карточка сервиса ─── */
 function switchTab(which){
   const detail=document.getElementById('card-body');
-  if(detail?.dataset.service==='esim')detail.replaceChildren();
+  if(['esim','vps'].includes(detail?.dataset.service))detail.replaceChildren();
   try{ _track('tab:'+which); }catch(e){}
   var tb=document.getElementById('tabbar'); if(tb) tb.classList.remove('hidden');
   document.getElementById('card').classList.remove('active');
@@ -1687,7 +1703,13 @@ function _vidPoll(job,tries,kind,restore){
     restore();
   }).catch(function(){ setTimeout(function(){_vidPoll(job,tries+1,kind,restore);},4000); });
 }
-function _openUrl(u){ try{ if(tg&&tg.openLink){ tg.openLink(u); return; } }catch(e){} try{ window.open(u,'_blank'); }catch(e){} }
+function _openUrl(u){
+  let url;
+  try{ url=new URL(u,location.href); }catch(e){ return; }
+  if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return;
+  try{ if(tg&&tg.openLink){ tg.openLink(url.href); return; } }catch(e){}
+  try{ window.open(url.href,'_blank','noopener,noreferrer'); }catch(e){}
+}
 // ── Загрузка и уменьшение фото пользователя ──
 function _pickImage(cb){
   var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
@@ -1888,11 +1910,11 @@ function loadCabinet(){
   _api('/api/cabinet').then(function(d){
     if(!d||!d.ok){ b.innerHTML='<div class="pm-err">Не удалось загрузить кабинет</div>'; return; }
     var orders=(d.orders||[]).map(function(o){
-      var _chip=o.stage?'<span class="o-chip st-'+_h(o.stage)+'">'+_h(o.stageLabel||'')+'</span>':'';
-      var _tap=o.id?(' role="button" tabindex="0" onclick="openOrder(\''+_h(o.id).replace(/'/g,'')+'\')"'):'';
+      var _chip=o.stage?'<span class="o-chip st-'+encodeURIComponent(o.stage)+'">'+_h(o.stageLabel||'')+'</span>':'';
+      var _tap=o.id?(' role="button" tabindex="0" data-order="'+encodeURIComponent(o.id)+'" onclick="openOrder(decodeURIComponent(this.dataset.order))"'):'';
       return '<div class="ord'+(o.id?' tap':'')+'"'+_tap+'><div><div class="o-l">'+_h(o.label||'Заказ')+'</div>'
         +'<div class="o-s">'+(o.num?('#'+_h(o.num)+' · '):'')+_h(o.date||'')+'</div></div>'
-        +'<div class="o-r"><div class="o-a">'+o.amount+'₽</div>'+_chip+'</div></div>';
+        +'<div class="o-r"><div class="o-a">'+_h(String(o.amount))+'₽</div>'+_chip+'</div></div>';
     }).join('') || '<div class="o-s">Заказов пока нет</div>';
     var _cur=_getAccent()||'';
     var _themes='<div class="block"><h3>🎨 Цвет темы</h3><div class="accents">'
@@ -1909,11 +1931,12 @@ function loadCabinet(){
       +'<div class="bal"><div class="v">'+(d.coins||0)+'₽</div><div class="l">монеток</div></div></div>'
       +'<div class="block account-links"><button onclick="document.getElementById(\'my-orders\').scrollIntoView()">'+studioIcon('orders')+'Мои заказы'+studioIcon('right',17)+'</button>'
       +'<button onclick="switchTab(\'saved\')">'+studioIcon('heart')+'Избранные сервисы'+studioIcon('right',17)+'</button>'
+      +(CATALOG.vps?.gift==='vps'?'<button onclick="openVps(\'my\')">'+studioIcon('shield')+'Мои серверы'+studioIcon('right',17)+'</button>':'')
       +(CATALOG.esim?.gift==='esim'?'<button onclick="openEsim(\'my\')">'+studioIcon('phone')+'Мои eSIM'+studioIcon('right',17)+'</button>':'')
       +'<button onclick="showHelp()">'+studioIcon('chat')+'Помощь'+studioIcon('right',17)+'</button></div>'
       +'<div class="block referral"><h3>Пригласить друзей</h3>'
       +'<div class="o-s" style="margin-bottom:8px">Друг оформляет по твоей ссылке — ты получаешь <b style="color:var(--green)">10% монетками</b> с его первой покупки и <b style="color:var(--green)">5%</b> с каждой следующей. Приглашено: '+(d.refCount||0)+'</div>'
-      +(d.refLink?('<div class="ref-link" id="ref-link">'+d.refLink+'</div><div class="ref-copy" onclick="_copyRef()">Скопировать ссылку</div>'):'')
+      +(d.refLink?('<div class="ref-link" id="ref-link">'+_h(d.refLink)+'</div><div class="ref-copy" onclick="_copyRef()">Скопировать ссылку</div>'):'')
       +'</div>'
       +'<div id="favs-block"></div>'
       +'<div id="my-orders" class="block"><h3>Мои заказы</h3>'+orders+'</div>'+_themes;
@@ -1942,6 +1965,7 @@ function openOrder(id){
   });
 }
 function renderOrder(d){
+  if(d.svc==='vps'&&CATALOG.vps?.gift==='vps'&&document.getElementById('order').classList.contains('active'))return openVps('order',d.id);
   if(d.esim&&CATALOG.esim?.gift==='esim'&&document.getElementById('order').classList.contains('active'))return openEsim('',0,d);
   var b=document.getElementById('order-body'); if(!b) return;
   var st=d.stage||'paid', off=(st==='cancelled'||st==='refunded');
@@ -1956,17 +1980,18 @@ function renderOrder(d){
             ['Сумма',(d.amount||0)+' ₽'+(d.coins?(' + '+d.coins+' монеток'):'')],['Оплата',_h(d.pay||'')]];
   if(d.promo) rows.push(['Промокод',_h(d.promo)]);
   if(d.subUntil) rows.push([d.subActive===false?'Подписка была до':'Подписка действует до',_h(d.subUntil)]);
-  var chat=d.chat?'_openTg(\''+_h(d.chat)+'\')':'';
-  var sup='_ordAsk(\''+_h(String(d.num||'')).replace(/'/g,'')+'\')';
   b.innerHTML=studioScene(fig,_h(d.stageLabel||''),_h(d.label||'Заказ'),_h(d.note||(st==='done'?'Всё готово — данные и инструкция в чате с ботом.':'')))
     +steps
     +'<div class="block o-info">'+rows.map(function(r){return '<div class="o-row"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>';}).join('')+'</div>'
     +'<div class="o-safe">'+studioIcon('shield',16)+'Логины, коды и пароли не показываем здесь ради безопасности — они в чате с ботом.</div>'
     +'<div class="o-actions">'
-    +(chat?'<button class="o-btn main" onclick="'+chat+'">'+studioIcon('chat',18)+'Открыть чат с ботом</button>':'')
-    +(d.svc&&CATALOG[d.svc]?'<button class="o-btn" onclick="_openKey=\''+_h(d.svc)+'\';openCard(\''+_h(d.svc)+'\')">'+studioIcon('bolt',18)+(d.subUntil?'Продлить':'Купить снова')+'</button>':'')
-    +'<button class="o-btn ghost" onclick="'+sup+'">'+studioIcon('chat',18)+'Вопрос по этому заказу</button>'
+    +(d.chat?'<button class="o-btn main" data-chat>'+studioIcon('chat',18)+'Открыть чат с ботом</button>':'')
+    +(d.svc&&CATALOG[d.svc]?'<button class="o-btn" data-buy>'+studioIcon('bolt',18)+(d.subUntil?'Продлить':'Купить снова')+'</button>':'')
+    +'<button class="o-btn ghost" data-support>'+studioIcon('chat',18)+'Вопрос по этому заказу</button>'
     +'</div>';
+  if(d.chat)b.querySelector('[data-chat]').onclick=()=>_openTg(d.chat);
+  if(d.svc&&CATALOG[d.svc])b.querySelector('[data-buy]').onclick=()=>openCard(d.svc);
+  b.querySelector('[data-support]').onclick=()=>_ordAsk(String(d.num||''));
 }
 function _ordAsk(num){
   try{ if(num&&navigator.clipboard) navigator.clipboard.writeText('Заказ #'+num); }catch(e){}
@@ -1996,6 +2021,7 @@ function openCard(key, _silent){
   window._openKey = key;   /* чтобы перерисовать карточку, когда придут цены партнёра */
   if(!_silent){ try{ _track('card:'+key); }catch(e){} }
   var c=CATALOG[key]; var nm=(c&&c.name)||key;
+  if(c?.gift==='vps'){openVps();return;}
   if(c?.gift==='esim'){openEsim();return;}
   if(c?.gift==='steam'){openSteam();return;}
   if(c?.gift==='stars'){openStars();return;}
@@ -2296,6 +2322,7 @@ function _asHead(sub){
 // Telegram artwork from telegram.org/blog/telegram-stars and /blog/700-million-and-premium.
 // The inline icon remains visible when the WebView cannot load external images.
 function giftIcon(product,detail=false){
+  if(product==='vps')return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="7" width="56" height="22" rx="7" style="fill:#8973fa"/><rect x="4" y="34" width="56" height="22" rx="7" style="fill:#5564db"/><path d="M14 18h18M14 45h18" style="stroke:#fff;stroke-width:4;stroke-linecap:round"/><g style="fill:#8dffdc"><circle cx="49" cy="18" r="4"/><circle cx="49" cy="45" r="4"/></g></svg>';
   if(product==='esim')return '<svg viewBox="0 0 64 66" aria-hidden="true"><defs><linearGradient id="es-globe" x2=".66" y2="1"><stop stop-color="#6ce5ff"/><stop offset="1" stop-color="#747bff"/></linearGradient></defs>'+
     '<circle cx="32" cy="35" r="28" style="fill:#7842ce"/><circle cx="32" cy="32" r="28" style="fill:url(#es-globe)"/>'+
     '<g style="stroke:white;stroke-width:3;fill:none"><ellipse cx="32" cy="32" rx="13" ry="27"/><path d="M5 32h54M10 16q22 8 44 0M10 48q22-8 44 0"/></g></svg>';
@@ -2460,10 +2487,117 @@ async function openSteam(){
 
 /* eSIM — общий экран магазина, локальные обработчики без данных заказа в HTML-атрибутах. */
 const submittingTopups=new Set();
+function giftPages(api,status,cabinet){
+  const host=document.getElementById('card-body'), head=document.getElementById('detail-head');
+  const rub=n=>Number(n).toLocaleString('ru-RU')+' ₽';
+  const note=t=>'<div class="es-note">'+t+'</div>';
+  function toast(msg){
+    const el=document.createElement('div'); el.className='o-toast'; el.textContent=msg;
+    document.body.append(el);setTimeout(()=>el.remove(),2400);
+  }
+  function page(title,back){
+    _showCard();
+    document.getElementById('order').classList.remove('active');
+    head.innerHTML=studioHeader(_h(title),'void 0');
+    head.querySelector('.card-back-btn').onclick=back;
+    const root=document.createElement('div'), actions=[];
+    host.replaceChildren(root);
+    root.innerHTML='<div class="es-wait"><i class="nk-ld"></i>Загружаю…</div>';
+    const live=()=>root.isConnected&&document.getElementById('card').classList.contains('active');
+    const tap=fn=>'data-es="'+(actions.push(fn)-1)+'" role="button" tabindex="0"';
+    root.onclick=e=>{
+      const target=e.target.closest('[data-es]');
+      if(target&&live())actions[target.dataset.es](target);
+    };
+    root.onkeydown=e=>{
+      if(e.target.hasAttribute('data-es')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();}
+    };
+    const button=(text,fn,cls='main')=>'<button class="o-btn '+cls+'" '+tap(fn)+'>'+text+'</button>';
+    const render=html=>{if(live())root.innerHTML=html;};
+    const error=(r,retry)=>render('<div class="pm-err">'+_h(r.msg||'Не удалось загрузить данные.')+'</div><div class="o-actions">'+button('Попробовать ещё раз',retry)+'</div>');
+    return {root,live,tap,button,render,error};
+  }
+  function payment(v,p,sim,reload){
+    const box=v.root.querySelector('.es-methods'), check=v.root.querySelector('#es-confirm');
+    const checkout_id=crypto.randomUUID();
+    let busy=false;
+    function draw(){
+      if(!box.isConnected)return;
+      const balance=Math.max(0,Math.floor(window._coins||0)), coins=Math.min(p.price,balance);
+      box.innerHTML='<div class="es-pay"><span '+v.tap(()=>pay('sbp'))+'>СБП'+(sim?' · '+rub(p.price):'')+'</span><span class="alt" '+v.tap(()=>pay('card'))+'>Картой</span></div>'+
+        (coins?'<div class="es-coin" '+v.tap(()=>pay('coins'))+'><b>🪙 '+(coins===p.price?'Оплатить монетками · '+rub(p.price):coins+' монеток + СБП '+rub(p.price-coins))+'</b><small>На балансе '+balance+' монеток</small></div>':'')+
+        (check?'<div class="es-hint">☝️ Отметь галочку выше, чтобы оплатить</div>':'')+
+        (sim?'':p.vpsOrder?.server_id?note('Результат появится в карточке сервера и в чате бота.'):p.vpsOrder?note('После оплаты данные доступа появятся здесь и в чате бота.'):note('QR-код придёт сюда и в чат бота сразу после оплаты'));
+      const toggle=()=>box.classList.toggle('es-disabled',!!check&&!check.checked);
+      if(check)check.onchange=toggle;
+      toggle();
+      async function pay(mode){
+        if(check&&!check.checked){toast('Подтверди, что телефон поддерживает eSIM');return;}
+        if(busy||!box.isConnected||(sim&&submittingTopups.has(sim.id)))return;
+        busy=true;
+        if(check)check.disabled=true;
+        const useCoins=mode==='coins',method=useCoins&&coins<p.price?'sbp':mode;
+        const args={dest:p.dest,sku:p.sku,expPrice:p.price,checkout_id,method,useCoins,expCoins:useCoins?coins:0};
+        if(p.vpsOrder)Object.assign(args,p.vpsOrder);
+        if(sim)args.esim_id=sim.id;
+        async function submit(){
+          if(sim){
+            if(submittingTopups.has(sim.id))return;
+            submittingTopups.add(sim.id);
+            v.render('<div class="es-methods"></div>');
+          }
+          const box=v.root.querySelector('.es-methods');
+          box.innerHTML=p.vpsOrder?'<div class="es-wait"><i class="nk-ld"></i>Создаём заказ…</div>':'<div class="pm-wait">Создаём заказ…</div>';
+          const r=await api(sim?'topup/pay':'pay',args).finally(()=>{if(sim)submittingTopups.delete(sim.id);});
+          if(!v.live())return;
+          if(r.existing)return invoice(r,reload);
+          if(r.error==='stale'||r.error==='price_changed'||r.error==='closed'){
+            if(r.balance!=null)window._coins=r.balance;
+            toast(r.msg||'Проверь сумму ещё раз');
+            return reload();
+          }
+          if(!r.ok||(!r.paidByCoins&&!r.paid&&!r.url)){
+            box.innerHTML=note(_h(r.msg||'Проверяем заказ. Повторно платить не нужно.'))+
+              '<div class="o-actions">'+v.button('Проверить заказ',submit)+'</div>';
+            return;
+          }
+          window._coins=Math.max(0,balance-r.coinsUsed);
+          return invoice(r,reload);
+        }
+        await submit();
+      }
+    }
+    _loadCoins(draw);
+  }
+  function invoice(r,reload){
+    if(r.paidByCoins||r.paid)return status(r.orderId);
+    const wait=page('Оплата',cabinet);
+    if(!r.url)return wait.render(note('Проверяем заказ. Повторно платить не нужно.')+
+      '<div class="o-actions">'+wait.button('Проверить заказ',reload)+'</div>');
+    wait.render((r.renewMonths?note('Уже есть счёт на продление · '+Number(r.renewMonths)+' мес. · '+rub(r.price)):
+      r.addonLabel?note('Уже есть счёт · '+_h(r.addonLabel)+' · '+rub(r.price)):r.existing?note('Уже есть счёт. Новый заказ не создан.'):'')+
+      '<div class="o-actions">'+wait.button('Оплатить '+rub(r.rest)+' ↗',()=>_openUrl(r.url))+
+      wait.button('Проверить оплату',()=>poll(true),'ghost')+'</div>'+note('Ожидаем оплату… После оплаты вернись сюда.'));
+    if(!r.existing)_openUrl(r.url);
+    let timer,checking=false;
+    async function poll(manual){
+      if(!wait.live()||checking)return;
+      clearTimeout(timer);checking=true;
+      const res=await _api('/api/order/status',{orderId:r.orderId});
+      checking=false;
+      if(!wait.live())return;
+      if(res.ok&&res.paid)return status(r.orderId);
+      if(manual)toast('Платёж пока не найден');
+      timer=setTimeout(poll,4000);
+    }
+    timer=setTimeout(poll,4000);
+  }
+  return {page,toast,payment,invoice,note,rub};
+}
 function openEsim(tab='',id=0,order=null){
   if(CATALOG.esim?.gift!=='esim')return;
   window._openKey='esim';
-  const host=document.getElementById('card-body'), head=document.getElementById('detail-head');
+  const head=document.getElementById('detail-head');
   const platform=window.Telegram?.WebApp?.platform||'';
   const api=(path,data)=>_api('/api/tg/esim/'+path,data);
   const rub=n=>Number(n).toLocaleString('ru-RU')+' ₽';
@@ -2485,32 +2619,7 @@ function openEsim(tab='',id=0,order=null){
     const emoji=Array.from(iso,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('');
     return '<img class="es-flag'+(small?' sm':'')+'" referrerpolicy="no-referrer" alt="'+emoji+'" onerror="const el=document.createElement(\'span\');el.className=this.className+\' fallback\';el.textContent=this.alt;this.replaceWith(el)" src="https://flagcdn.com/w80/'+iso.toLowerCase()+'.png">';
   }
-  function toast(msg){
-    const el=document.createElement('div'); el.className='o-toast'; el.textContent=msg;
-    document.body.append(el);setTimeout(()=>el.remove(),2400);
-  }
-  function page(title,back){
-    _showCard();
-    document.getElementById('order').classList.remove('active');
-    head.innerHTML=studioHeader(_h(title),'void 0');
-    head.querySelector('.card-back-btn').onclick=back;
-    const root=document.createElement('div'), actions=[];
-    host.replaceChildren(root);
-    root.innerHTML='<div class="pm-wait nk-skel">Загружаю…</div>';
-    const live=()=>root.isConnected&&document.getElementById('card').classList.contains('active');
-    const tap=fn=>'data-es="'+(actions.push(fn)-1)+'" role="button" tabindex="0"';
-    root.onclick=e=>{
-      const target=e.target.closest('[data-es]');
-      if(target&&live())actions[target.dataset.es](target);
-    };
-    root.onkeydown=e=>{
-      if(e.target.hasAttribute('data-es')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();}
-    };
-    const button=(text,fn,cls='main')=>'<button class="o-btn '+cls+'" '+tap(fn)+'>'+text+'</button>';
-    const render=html=>{if(live())root.innerHTML=html;};
-    const error=(r,retry)=>render('<div class="pm-err">'+_h(r.msg||'Не удалось загрузить данные.')+'</div><div class="o-actions">'+button('Попробовать ещё раз',retry)+'</div>');
-    return {root,live,tap,button,render,error};
-  }
+  const {page,toast,payment,invoice}=giftPages(api,status,cabinet);
   async function destinations(){
     const v=page('eSIM для поездок',()=>switchTab(savedOnly?'saved':'catalog'));
     const data=await api('directions');
@@ -2631,79 +2740,6 @@ function openEsim(tab='',id=0,order=null){
       '<div class="es-check"><input class="es-box" id="es-confirm" type="checkbox" '+(confirmed?'checked':'')+'><span><label for="es-confirm"><b>Мой телефон поддерживает eSIM</b></label><br>iPhone XS и новее, большинство Android с 2020 года. <u '+v.tap(()=>compat(()=>check(d,p,back,true),reload))+'>Как проверить ›</u></span></div>'+
       (plan.price!==p.price?note('Цена обновилась. Проверь сумму.'):'')+'<div class="es-methods"></div>');
     payment(v,p,null,reload);
-  }
-  function payment(v,p,sim,reload){
-    const box=v.root.querySelector('.es-methods'), check=v.root.querySelector('#es-confirm');
-    const checkout_id=crypto.randomUUID();
-    let busy=false;
-    function draw(){
-      if(!box.isConnected)return;
-      const balance=Math.max(0,Math.floor(window._coins||0)), coins=Math.min(p.price,balance);
-      box.innerHTML='<div class="es-pay"><span '+v.tap(()=>pay('sbp'))+'>СБП'+(sim?' · '+rub(p.price):'')+'</span><span class="alt" '+v.tap(()=>pay('card'))+'>Картой</span></div>'+
-        (coins?'<div class="es-coin" '+v.tap(()=>pay('coins'))+'><b>🪙 '+(coins===p.price?'Оплатить монетками · '+rub(p.price):coins+' монеток + СБП '+rub(p.price-coins))+'</b><small>На балансе '+balance+' монеток</small></div>':'')+
-        (check?'<div class="es-hint">☝️ Отметь галочку выше, чтобы оплатить</div>':'')+
-        (sim?'':note('QR-код придёт сюда и в чат бота сразу после оплаты'));
-      const toggle=()=>box.classList.toggle('es-disabled',!!check&&!check.checked);
-      if(check)check.onchange=toggle;
-      toggle();
-      async function pay(mode){
-        if(check&&!check.checked){toast('Подтверди, что телефон поддерживает eSIM');return;}
-        if(busy||!box.isConnected||(sim&&submittingTopups.has(sim.id)))return;
-        busy=true;
-        if(check)check.disabled=true;
-        const useCoins=mode==='coins',method=useCoins&&coins<p.price?'sbp':mode;
-        const args={dest:p.dest,sku:p.sku,expPrice:p.price,checkout_id,method,useCoins,expCoins:useCoins?coins:0};
-        if(sim)args.esim_id=sim.id;
-        async function submit(){
-          if(sim){
-            if(submittingTopups.has(sim.id))return;
-            submittingTopups.add(sim.id);
-            v.render('<div class="es-methods"></div>');
-          }
-          const box=v.root.querySelector('.es-methods');
-          box.innerHTML='<div class="pm-wait">Создаём заказ…</div>';
-          const r=await api(sim?'topup/pay':'pay',args).finally(()=>{if(sim)submittingTopups.delete(sim.id);});
-          if(!v.live())return;
-          if(r.existing)return invoice(r,reload);
-          if(r.error==='stale'||r.error==='price_changed'||r.error==='closed'){
-            if(r.balance!=null)window._coins=r.balance;
-            toast(r.msg||'Проверь сумму ещё раз');
-            return reload();
-          }
-          if(!r.ok||(!r.paidByCoins&&!r.paid&&!r.url)){
-            box.innerHTML=note(_h(r.msg||'Проверяем заказ. Повторно платить не нужно.'))+
-              '<div class="o-actions">'+v.button('Проверить заказ',submit)+'</div>';
-            return;
-          }
-          window._coins=Math.max(0,balance-r.coinsUsed);
-          return invoice(r,reload);
-        }
-        await submit();
-      }
-    }
-    _loadCoins(draw);
-  }
-  function invoice(r,reload){
-    if(r.paidByCoins||r.paid)return status(r.orderId);
-    const wait=page('Оплата',cabinet);
-    if(!r.url)return wait.render(note('Проверяем заказ. Повторно платить не нужно.')+
-      '<div class="o-actions">'+wait.button('Проверить заказ',reload)+'</div>');
-    wait.render((r.existing?note('Уже есть счёт на докупку трафика. Новый заказ не создан.'):'')+
-      '<div class="o-actions">'+wait.button('Оплатить '+rub(r.rest)+' ↗',()=>_openUrl(r.url))+
-      wait.button('Проверить оплату',()=>poll(true),'ghost')+'</div>'+note('Ожидаем оплату… После оплаты вернись сюда.'));
-    if(!r.existing)_openUrl(r.url);
-    let timer,checking=false;
-    async function poll(manual){
-      if(!wait.live()||checking)return;
-      clearTimeout(timer);checking=true;
-      const res=await _api('/api/order/status',{orderId:r.orderId});
-      checking=false;
-      if(!wait.live())return;
-      if(res.ok&&res.paid)return status(r.orderId);
-      if(manual)toast('Платёж пока не найден');
-      timer=setTimeout(poll,4000);
-    }
-    timer=setTimeout(poll,4000);
   }
   async function status(oid,initial){
     const v=page('Заказ',cabinet), started=Date.now();
@@ -2845,6 +2881,264 @@ function openEsim(tab='',id=0,order=null){
   if(order)return status(order.id,order.ok?order:null);
   if(tab==='my')return id?card(id):my();
   return destinations();
+}
+
+function openVps(tab='',id=0){
+  if(CATALOG.vps?.gift!=='vps')return;
+  window._openKey='vps';
+  const api=(path,data)=>_api('/api/tg/vps/'+path,data);
+  const home=()=>switchTab(savedOnly?'saved':'catalog');
+  const {page,toast,payment,note,rub}=giftPages(api,status,my);
+  const months={'1m':1,'3m':3,'6m':6,'1y':12};
+  const spec=p=>_h(p.cpu+' vCPU · '+p.ram+' ГБ RAM · '+p.disk+' ГБ');
+  const label=s=>_h(s.name||'VPS #'+s.server_id);
+  const state=s=>_h(({active:'Активен',provisioning:'Создаётся',suspended:'Приостановлен',expired:'Срок истёк'})[s.status]||s.status)
+    +({running:' · включён',stopped:' · выключен'}[s.power_status]||'');
+  const buttons=html=>'<div class="o-actions">'+html+'</div>';
+  const wait=t=>'<div class="es-wait"><i class="nk-ld"></i>'+t+'</div>';
+  const item=(v,title,description,fn,badge='')=>'<div class="es-item" '+v.tap(fn)+'><div class="b"><div class="top"><b>'+title+'</b>'+badge+'</div><div class="s">'+description+'</div></div>'+studioIcon('right',18)+'</div>';
+  let catalog;
+  async function locations(){
+    const v=page('Аренда серверов VPS',home);
+    const intro='<div class="es-item"><div class="b"><b>Свой сервер для бота, сайта, VPN или нейросетей</b><div class="s">Данные доступа получишь сразу после оплаты и запуска. Управлять сервером можно здесь же.</div></div></div>'+
+      buttons(v.button('Мои серверы',my,'ghost'));
+    v.render(intro+wait('Загружаю локации…'));
+    catalog=await api('catalog');
+    if(!v.live())return;
+    if(!catalog.ok)return v.render(note(_h(catalog.msg||'Каталог временно недоступен'))+buttons(v.button('Мои серверы',my,'ghost')+v.button('Повторить',locations,'ghost')));
+    v.render(intro+'<div class="es-h">Выбери локацию</div><div class="es-grid">'+catalog.locations.map(l=>
+      '<div class="es-dest" '+v.tap(()=>plans(l))+'><span class="es-ico">'+Array.from(l.code.toUpperCase(),c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+'</span><span><b>'+_h(l.name)+'</b><small>от '+rub(Math.min(...l.plans.map(p=>p.price)))+'/мес.</small></span></div>').join('')+'</div>'+
+      (!catalog.locations.length?note('Свободных серверов пока нет.'):''));
+  }
+  function plans(l){
+    const v=page(l.name,locations);
+    const section=(title,popular)=>{
+      const rows=l.plans.filter(p=>!!p.popular===popular).sort((a,b)=>a.price-b.price);
+      return rows.length?'<div class="es-h">'+title+'</div>'+rows.map(p=>
+        '<div class="es-item vp-plan" '+v.tap(()=>images(l,p))+'><b>'+spec(p)+'</b><strong>от '+rub(p.price)+'/мес.</strong></div>').join(''):'';
+    };
+    v.render(section('Популярные',true)+section('Все тарифы',false)+note('Итог зависит от ОС и срока.'));
+  }
+  function images(l,p){
+    const back=()=>images(l,p),v=page('Операционная система',()=>plans(l));
+    v.render(note(spec(p))+(p.images.map(o=>item(v,_h(o.label),_h(l.name),()=>period(
+      {location:l.code,idx:p.idx,os:o.key},[_h(l.name),spec(p),_h(o.label)],back))).join('')||note('Нет подходящих образов. Выбери другой тариф.')));
+  }
+  async function period(order,lines,back){
+    const reload=()=>period(order,lines,back),v=page('Срок аренды',back);
+    const r=await api('prices',order);
+    if(!v.live())return;
+    if(!r.ok)return v.error(r,reload);
+    const toggle=!order.server_id&&catalog.backups?item(v,'Ежедневные копии',order.backups?'Включены в цену · убрать':'До 7 копий · добавить к заказу',
+      ()=>period({...order,backups:!order.backups},lines,back),order.backups?studioIcon('check',18):studioIcon('plus',18)):'';
+    v.render(note(lines.join('<br>'))+toggle+Object.keys(months).filter(p=>r.prices[p]).map(p=>
+      '<div class="es-item vp-plan" '+v.tap(()=>check({...order,period:p},lines,reload))+'><b>'+months[p]+' мес.</b><strong>'+rub(r.prices[p])+'</strong></div>').join(''));
+  }
+  async function check(order,lines,back){
+    const reload=()=>check(order,lines,back),v=page(order.addon?'Опции VPS':order.server_id?'Продление VPS':'Аренда VPS',back);
+    const r=await api('check',order);
+    if(!v.live())return;
+    if(!r.ok)return v.error(r,reload);
+    const title=order.addon?_h(r.label):lines[0]+' · '+_h(r.months)+' мес.';
+    const details=order.addon?lines:lines.slice(1);
+    v.render('<div class="es-sum"><div class="t"><b>'+title+'</b><small>'+details.join('<br>')+
+      (order.backups?'<br>С ежедневными копиями':'')+'</small></div><div class="p">'+rub(r.price)+'</div></div>'+
+      (order.server_id&&r.months>1?note('Продлеваем помесячно. Если поставщик отклонит часть продления, вернём остаток монетками.'):'')+
+      '<div class="es-methods"></div>');
+    payment(v,{price:r.price,vpsOrder:order},null,reload);
+  }
+  async function status(orderId){
+    const v=page('Заказ VPS',my);
+    async function poll(){
+      if(!v.live())return;
+      const r=await api('order',{orderId});
+      if(!v.live())return;
+      if(!r.ok)return v.error(r,poll);
+      if(r.status==='completed')return card(r.server_id);
+      const pending=['pending','processing','paid'].includes(r.status);
+      const progress=({paused:'Заявку проверяет поддержка.',requires_review:'Сверяем ресурсы с Astra VPS.'})[r.operation]||'Выполняем заказ.';
+      if(r.status==='refunded')delete window._coins;
+      v.render((pending?wait(_h(progress)+' Повторно платить не нужно.'):note(r.status==='refunded'?
+        _h(r.msg)+' Возвращено '+_h(r.coins)+' монеток.':'Заказ на проверке. Напишем в чат бота.'))+buttons(v.button('Мои серверы',my)));
+      if(pending)setTimeout(poll,5000);
+    }
+    await poll();
+  }
+  async function my(){
+    const v=page('Мои серверы',locations),r=await api('my');
+    if(!r.ok)return v.error(r,my);
+    v.render((r.servers.map(s=>item(v,label(s),_h(s.ip||s.location)+' · '+state(s),()=>card(s.server_id))).join('')||
+      note('Серверов пока нет.'))+buttons(v.button('Арендовать VPS',locations)));
+  }
+  async function card(server_id,refresh=false){
+    const back=()=>card(server_id),v=page('Мой сервер',my);
+    const r=await api(refresh?'status':'card',{server_id});
+    if(!v.live())return;
+    if(!r.ok)return v.error(r,back);
+    const s=r.server, title=label(s),info=[title,spec(s),_h(s.location.toUpperCase())+' · '+_h(s.os)];
+    const row=(k,val)=>'<div class="r"><span>'+k+'</span>'+val+'</div>';
+    async function copy(el){
+      try{await navigator.clipboard.writeText(el.textContent);toast('Скопировано');}
+      catch(e){
+        const range=document.createRange();range.selectNodeContents(el);
+        const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+        toast(document.execCommand('copy')?'Скопировано':'Выдели и скопируй');
+      }
+    }
+    const value=(k,val)=>row(k,'<code '+v.tap(copy)+'>'+_h(val)+'</code>');
+    async function reveal(el){
+      const d=await api('reveal',{server_id});
+      if(!v.live()||document.hidden||!el.hasAttribute('data-es'))return;
+      if(!d.password)return toast(d.msg||'Пароль пока недоступен');
+      const original=el.textContent,action=el.dataset.es;
+      el.textContent=d.password;
+      el.removeAttribute('data-es');
+      el.onclick=()=>copy(el);
+      function hide(){
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange',hide);
+        window.removeEventListener('pagehide',hide);
+        el.textContent=original;
+        el.onclick=null;
+        el.dataset.es=action;
+      }
+      const timer=setTimeout(hide,30000);
+      document.addEventListener('visibilitychange',hide);
+      window.addEventListener('pagehide',hide);
+    }
+    const creating=s.status==='provisioning',power=s.status==='active'?s.power_status:null;
+    const badge='<span class="vp-status '+(power==='running'?'on':power==='stopped'?'off':'')+'">'+
+      (creating?'<i class="nk-ld"></i>':'')+state(s)+'</span>';
+    const expires=new Date(s.expires_at),days=Math.max(0,Math.ceil((expires-Date.now())/86400000));
+    const unit=new Intl.PluralRules('ru').select(days);
+    const left=unit==='one'?'Остался '+days+' день':'Осталось '+days+(unit==='few'?' дня':' дней');
+    const header='<div class="es-item"><div class="b"><b>'+title+'</b><br>'+badge+'<div class="s">'+info.slice(1).join('<br>')+
+      (s.expires_at?'<br>'+_h(left)+' · до '+_h(expires.toLocaleDateString('ru-RU')):'')+
+      (s.limit?'<br>Скорость ограничена до '+_h(s.limit)+' Мбит/с':'')+'</div></div></div>';
+    if(creating){
+      v.render(header);
+      setTimeout(()=>{if(v.live())back();},6000);return;
+    }
+    const tile=(icon,name,fn)=>v.button(studioIcon(icon,18)+name,fn,'ghost');
+    const protocol=String(s.protocol).toLowerCase();
+    let guide='';
+    if(s.ip&&s.login&&s.port){
+      if(protocol==='ssh')guide=value('Терминал','ssh '+(Number(s.port)===22?'':'-p '+s.port+' ')+s.login+'@'+s.ip);
+      if(protocol==='rdp')guide=value('Адрес',s.ip+':'+s.port)+note('Открой «Удалённый рабочий стол», введи адрес и войди как '+_h(s.login)+'.');
+    }
+    v.render(header+'<div class="es-man">'+value('IP',s.ip)+value('Протокол',s.protocol)+value('Порт',s.port)+value('Логин',s.login)+
+      row('Пароль','<code '+v.tap(reveal)+'>•••••• · показать</code>')+'</div>'+note('Нажми на значение, чтобы скопировать. Пароль скроется через 30 секунд.')+
+      (guide?'<div class="es-h">Как подключиться</div><div class="es-man">'+guide+'</div>':'')+
+      buttons(v.button('Продлить',()=>period({server_id},info,back)))+
+      '<div class="vp-actions">'+tile('bolt','Включить',()=>run('start'))+tile('moon','Выключить',()=>run('stop'))+
+      tile('clock','Перезагрузить',()=>run('reboot'))+tile('code','Консоль VNC',()=>run('vnc'))+
+      tile('shield','Сменить пароль',()=>confirmAction('password','Сменить пароль'))+tile('edit','Переименовать',rename)+
+      tile('gear','Обновить',()=>card(server_id,true))+'</div>'+
+      '<div class="es-h">Ресурсы и сеть</div><div class="vp-actions">'+tile('chart','CPU и RAM',upgrade)+tile('box','Бэкапы',()=>options('backups'))+
+      tile('compare','IPv4',()=>options('ipv4'))+tile('grid','IPv6',()=>options('ipv6'))+'</div>'+
+      '<div class="es-h">Опасные действия</div>'+buttons(v.button('Переустановить ОС',choose,'ghost vp-danger')+
+      v.button('Удалить сервер',()=>confirmAction('delete','Удалить сервер'),'ghost vp-danger')));
+    function upgrade(){
+      const w=page('CPU и RAM',back),config={cpu:s.cpu,ram:s.ram};
+      function counter(k,unit){
+        const adjust=delta=>()=>{config[k]=Math.max(s[k],config[k]+delta);draw();};
+        return '<div class="es-item vp-counter"><b>'+_h(config[k])+' '+unit+'</b>'+
+          w.button('−',adjust(-1),'ghost')+w.button('+',adjust(1),'ghost')+'</div>';
+      }
+      function draw(){
+        const changed=config.cpu!==s.cpu||config.ram!==s.ram;
+        w.render(header+note('Увеличь CPU или память до конца аренды. Размер диска сохранится.')+
+          counter('cpu','vCPU')+counter('ram','ГБ RAM')+(changed?buttons(w.button('Рассчитать доплату',()=>
+            check({server_id,addon:'upgrade',...config},[title,spec({...s,...config}),'До конца аренды'],upgrade))):''));
+      }
+      draw();
+    }
+    async function options(kind){
+      const reload=()=>options(kind),copies=kind==='copies';
+      const w=page(({backups:'Резервные копии',copies:'Восстановление',ipv4:'IPv4',ipv6:'IPv6'})[kind],
+        copies?()=>options('backups'):back);
+      const d=await api(kind,{server_id});
+      if(!w.live())return;
+      if(!d.ok)return w.error(d,reload);
+      const buy=(name,addon,detail,args={})=>item(w,name,detail,()=>check({server_id,addon,...args},[title,detail],reload));
+      const address=ip=>'<code class="vp-address" '+w.tap(copy)+'>'+_h(ip)+'</code>';
+      function confirm(name,warning,action,args={}){
+        const c=page(name,reload),request_id=crypto.randomUUID();
+        async function send(){
+          c.render(wait('Отправляем запрос…'));
+          const res=await api(action,{server_id,...args,request_id,confirm:true});
+          if(!c.live())return;
+          if(!res.ok)return c.error(res,send);
+          if(res.status==='cancelled')return c.render(note('Поставщик отменил запрос.')+buttons(c.button('Обновить',reload)));
+          c.render(wait('Запрос отправлен. Проверяем статус…'));
+          setTimeout(()=>{if(c.live())options(copies?'backups':kind);},1000*Math.max(3,Number(res.retry)||0));
+        }
+        c.render(header+note(warning)+buttons(c.button('Подтвердить',send)+c.button('Отмена',reload,'ghost')));
+      }
+      let html='';
+      if(kind==='ipv4'){
+        html='<div class="es-h">Основной IPv4</div>'+address(d.ip)+
+          (d.extra.length?'<div class="es-h">Дополнительные адреса</div>'+d.extra.map(address).join(''):'')+
+          buy('Сменить IPv4 · '+rub(d.price),'change-ip','Старый адрес '+_h(d.ip)+' перестанет работать. Обнови DNS и настройки подключения.',{expected_ip:d.ip})+
+          buy('Добавить IPv4 · '+rub(d.price),'add-ip','На 30 дней, далее вместе с продлением VPS. Основной адрес сохранится.');
+      }else if(kind==='ipv6'){
+        html=(d.subnet?note('Подсеть '+_h(d.subnet)):'')+d.addresses.map(address).join('');
+        if(s.location==='ru')html+=note('В России IPv6 пока недоступен.');
+        else if(!d.current)html+=note('Свежих данных пока нет. Обнови через минуту.');
+        else if(!d.addresses.length)html+=note('Для новых серверов адрес выдаётся бесплатно. Подожди минуту и обнови статус.');
+        if(d.deletion&&!['completed','cancelled'].includes(d.deletion))html+=wait('Удаляем подсеть…');
+        else if(d.available&&d.subnet)html+=buy('Сменить подсеть','ipv6/change','После смены /64 обнови AAAA-записи и настройки приложений.')+
+          buttons(w.button('Удалить IPv6',()=>confirm('Удалить IPv6','Подсеть будет удалена из ОС. Автоматическая выдача больше не сработает.','ipv6/delete'),'ghost vp-danger'));
+        else if(d.available)html+=buy('Подключить IPv6','ipv6/add','Одна подсеть /64. Разовая оплата.');
+        if(d.current&&d.available&&!d.addresses.length)setTimeout(()=>{if(w.live())reload();},60000);
+      }else if(copies){
+        html=d.copies.map(c=>item(w,_h(c.label),'Запросить восстановление',()=>confirm('Восстановление',
+          'Поддержка заменит содержимое основного диска данными копии '+_h(c.label)+'. Изменения после этой даты будут потеряны.','restore',{ref:c.ref}))).join('')||note('Готовых копий пока нет.');
+      }else{
+        html=note('Ежедневные копии основного диска · '+rub(d.monthly)+'/мес. Хранятся до 7 последних копий.')+
+          (d.restore?note('Заявка на восстановление · '+_h(d.restore)):'');
+        if(d.status==='active')html+=item(w,'Копирование включено','Отключить подписку',()=>confirm('Отключить копии','Новые копии больше не будут создаваться. Старые хранятся ограниченное время.','backups/off'));
+        else if(d.status==='disabled')html+=d.available?buy('Подключить копирование','backups','Первый платёж до конца аренды, далее вместе с продлением VPS.'):note('Подключение временно недоступно.');
+        else html+=wait('Проверяем подключение…');
+        html+=item(w,'Копии и восстановление','Выбрать дату',()=>options('copies'));
+      }
+      w.render(html+buttons(w.button('Обновить',reload,'ghost')));
+    }
+    async function run(action,params={}){
+      const w=page('Управление VPS',back);
+      w.render(wait('Выполняем команду…'));
+      const d=await api(action,{server_id,...params});
+      if(!w.live())return;
+      if(!d.ok)return w.render(note(_h(d.msg||'Проверь состояние сервера перед повтором.'))+buttons(w.button('К серверу',back)));
+      if(action==='vnc')return w.render(buttons(w.button('Открыть консоль ↗',()=>_openUrl(d.url))));
+      if(action==='delete'){toast(d.server.status==='deleted'?'Сервер удалён':'Удаляем сервер');return my();}
+      toast('Команда принята');
+      back();
+    }
+    function confirmAction(action,name,params={},second=false){
+      const w=page(name,back),deleting=action==='delete';
+      w.render(header+note((second?'Последнее подтверждение. ':'')+'Все данные будут стёрты.'+(deleting?' Деньги не возвращаются.':''))+
+        buttons(w.button(deleting&&!second?'Продолжить':_h(name),()=>deleting&&!second?confirmAction(action,name,params,true):
+          run(action,{...params,confirm:true,no_refund:second}))+w.button('Отмена',back,'ghost')));
+    }
+    async function choose(){
+      const w=page('Новая ОС',back),d=await api('images',{server_id});
+      if(!d.ok)return w.error(d,choose);
+      w.render(d.images.map(o=>item(w,_h(o.label),'Переустановка',()=>confirmAction('reinstall','Установить '+o.label,{os:o.key}))).join(''));
+    }
+    function rename(){
+      const w=page('Переименовать',back);
+      w.render('<label class="es-search"><input maxlength="60" placeholder="Новое название"></label>'+buttons(w.button('Сохранить',()=>{
+        const name=w.root.querySelector('input').value.trim();
+        if(name.length<2)return toast('Введи от 2 до 60 символов');
+        run('rename',{name});
+      })));
+      w.root.querySelector('input').value=s.name||'';
+    }
+  }
+  if(tab==='order')return status(id);
+  if(tab==='my')return id?card(id):my();
+  return locations();
 }
 
 function openStars(){openTelegramGift('stars');}
@@ -3281,7 +3575,9 @@ function _init(){
     var _m=location.search.match(/[?&]svc=([^&]+)/); if(_m) _svc=decodeURIComponent(_m[1]);
     if(!_svc){ var _sp=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||''; if(_sp.indexOf('svc_')===0) _svc=_sp.slice(4); }
     const esParams=new URLSearchParams(location.search);
-    if(_svc==='esim'&&CATALOG.esim?.gift==='esim'&&esParams.get('tab')==='my'){
+    if(_svc==='vps'&&CATALOG.vps?.gift==='vps'){
+      setTimeout(()=>openVps(esParams.get('tab'),Number(esParams.get('server_id'))),60);
+    }else if(_svc==='esim'&&CATALOG.esim?.gift==='esim'&&esParams.get('tab')==='my'){
       const oid=esParams.get('order');
       setTimeout(()=>openEsim('my',Number(esParams.get('esim_id')),oid?{id:oid}:null),60);
     }else if(_svc && (CATALOG[_svc] || _isAppStore(_svc,''))) setTimeout(function(){ openCard(_svc); },60);

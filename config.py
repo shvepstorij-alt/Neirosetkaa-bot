@@ -2385,16 +2385,14 @@ def _verify_tg_init_data(init_data: str) -> int | None:
         # клиенты ловили «не удалось загрузить», пока не напишут /start
         # (Александр 20.11.2026). Клиентам — 30 дней; владельцу (админ-методы)
         # строже — 7 дней, проверяется ниже, когда id уже известен.
-        _age = 0
-        try:
-            import time as _t_iv
-            _ad = int(params.get("auth_date", "0") or "0")
-            _age = (_t_iv.time() - _ad) if _ad else 0
-            if _age > 30 * 86400:
-                logging.warning(f"initData verify: auth_date too old ({int(_age // 86400)} дн.)")
-                return None
-        except Exception:
-            pass
+        import time as _t_iv
+        _ad = params.get("auth_date", "")
+        if not _ad.isascii() or not _ad.isdigit() or len(_ad) > 12:
+            return None
+        _age = _t_iv.time() - int(_ad)
+        if _age < -300 or _age > 30 * 86400:
+            logging.warning("initData verify: auth_date outside allowed window")
+            return None
         # ВТОРОГО unquote ЗДЕСЬ БЫТЬ НЕ ДОЛЖНО.
         # parse_qsl выше уже раскодировал значения. Повторное декодирование
         # МЕНЯЕТ подписанный JSON: последовательности %22 внутри имени
