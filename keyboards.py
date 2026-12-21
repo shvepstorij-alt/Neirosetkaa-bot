@@ -136,7 +136,11 @@ def kb_main():
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
-        *([[InlineKeyboardButton(text="📶 Связь и путешествия", callback_data="es:menu")]]
+        # eSIM: кнопка открывает Mini App; без Mini App — путь в чате через «Магазин» → «eSIM для поездок».
+        *([[InlineKeyboardButton(text="📶 Связь и путешествия",
+                                 web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="esim")))]]
+          if _GIFT_BTNS["esim"] and WEBAPP_BASE_URL else
+          [[InlineKeyboardButton(text="📶 Связь и путешествия", callback_data="es:menu")]]
           if _GIFT_BTNS["esim"] else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
         *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],

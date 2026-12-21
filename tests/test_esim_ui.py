@@ -289,8 +289,11 @@ class EsimScreens(unittest.IsolatedAsyncioTestCase):
         for on in (False, True):
             shop.get_setting.side_effect = lambda k, default: "1" if on and k.endswith(":esim") else default
             await shop.sync_menu()
-            self.assertEqual("es:menu" in str(keyboards.kb_main()), on)
+            self.assertEqual("svc=esim" in str(keyboards.kb_main()), on)  # main menu opens the Mini App
             self.assertEqual(bool(keyboards.esim_profile_row()), on)
+            # chat fallback for clients without Mini App
             self.assertEqual("es:start" in str((await handlers_shop._build_shop_menu())[1]), on)
             html = await common._inject_recs_build("<head></head>function openTelegramGift", "")
             self.assertEqual('"gift": "esim"' in html, on)
+        with patch.object(keyboards, "WEBAPP_BASE_URL", ""):
+            self.assertIn("es:menu", str(keyboards.kb_main()))  # no Mini App configured: chat card
