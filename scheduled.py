@@ -56,13 +56,16 @@ def markup(text, limit):
     stack, length = [], 0
     for token in re.findall(r'<[^>]*>|&(?:amp|lt|gt|quot|#\d+|#x[\da-fA-F]+);|[^<&]+|.', text):
         if token.startswith("<"):
-            m = re.fullmatch(r'<(/?)(b|i|u|s|tg-spoiler|blockquote|code|pre|a)(?: href="([^"]+)")?>', token)
+            m = re.fullmatch(r'<(/?)(b|i|u|s|tg-spoiler|blockquote|code|pre|a|tg-emoji)'
+                             r'(?: href="([^"]+)"| emoji-id="(\d{1,20})"| (expandable))?>', token)
             check(m, 'Проверьте HTML. Используйте панель форматирования, замените < на &lt;')
-            close, tag, link = m.groups()
+            close, tag, link, emoji, expandable = m.groups()
             if close:
-                check(not link and stack and stack.pop() == tag, "Неверная пара тегов "+token)
+                check(not (link or emoji or expandable) and stack and stack.pop() == tag, "Неверная пара тегов "+token)
             else:
                 check(bool(link) == (tag == "a"), 'Ссылка должна иметь вид <a href="https://…">…</a>')
+                check(bool(emoji) == (tag == "tg-emoji"), "Премиум-эмодзи без номера")
+                check(not expandable or tag == "blockquote", "Недопустимый атрибут "+token)
                 if link:
                     https(html.unescape(link))
                 check(not (stack and (tag in ("code", "pre") or stack[-1] in ("code", "pre")))
@@ -220,8 +223,9 @@ async def send_post(client, uid, d, token="", ids=None):
     text = c["text"]
     if len(files)>1:
         if not ids:
+            from premium_emoji import premiumize_text  # подписи альбома middleware не видит
             media = [(InputMediaPhoto if f["type"]=="photo" else InputMediaVideo)(
-                media=f["file_id"], caption=text if i==0 else None, parse_mode="HTML")
+                media=f["file_id"], caption=premiumize_text(text) if i==0 else None, parse_mode="HTML")
                 for i,f in enumerate(files)]
             ids.extend(m.message_id for m in await client.send_media_group(media=media, **kw))
         if not kb:

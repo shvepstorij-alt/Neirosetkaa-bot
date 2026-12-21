@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -191,3 +192,44 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PremiumEmojiCaptureTest(unittest.IsolatedAsyncioTestCase):
+    """Премиум-эмодзи нельзя вставить в поле Mini App: пост берётся из сообщения боту."""
+
+    def setUp(self):
+        with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
+            import sbc_api
+            import scheduled
+        sys.modules.setdefault("sbc_api", sbc_api)
+        sys.modules.setdefault("scheduled", scheduled)
+        self.api, self.sb = sbc_api, scheduled
+
+    def test_markup_keeps_tg_emoji(self):
+        text = '<b>Hi</b> <tg-emoji emoji-id="5330122687136158530">⭐</tg-emoji>'
+        self.sb.markup(text, 100)
+        with self.assertRaises(ValueError):
+            self.sb.markup("<tg-emoji>⭐</tg-emoji>", 100)
+
+    async def test_capture_only_admin_and_only_when_armed(self):
+        api = self.api
+        handler = AsyncMock(return_value="handled")
+
+        def msg(uid, text):
+            m = Mock(text=text, caption=None, media_group_id=None, photo=None, video=None,
+                     animation=None, document=None, html_text=text)
+            m.from_user = Mock(id=uid)
+            m.answer = AsyncMock()
+            return m
+
+        api._cap.update(until=0)
+        self.assertEqual(await api.capture_mw(handler, msg(api.ADMIN_ID, "x"), {}), "handled")
+        api._cap.update(until=time.time() + 60, seq=0, text="", items=[], group=None, acked=None)
+        self.assertEqual(await api.capture_mw(handler, msg(api.ADMIN_ID + 1, "x"), {}), "handled")
+        self.assertEqual(await api.capture_mw(handler, msg(api.ADMIN_ID, "/start"), {}), "handled")
+        post = '<tg-emoji emoji-id="1">⭐</tg-emoji> привет'
+        m = msg(api.ADMIN_ID, post)
+        self.assertIsNone(await api.capture_mw(handler, m, {}))
+        m.answer.assert_awaited_once()
+        self.assertEqual(api._cap["text"], post)
+        api._cap["until"] = 0

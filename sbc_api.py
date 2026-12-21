@@ -10,6 +10,8 @@ import io
 import json
 import logging
 import re
+import time
+import base64
 from datetime import datetime, timedelta
 
 from aiohttp import web
@@ -132,7 +134,12 @@ async def api_get(body, pool):
 @admin
 async def api_targets(body, pool):
     from handlers_admin import BC_AUDIENCES
-    return _ok(targets=sb.targets(), audiences={k: v[0] for k, v in BC_AUDIENCES.items()})
+    try:
+        from common import _get_bot_uname
+        uname = await _get_bot_uname()
+    except Exception:
+        uname = ""
+    return _ok(targets=sb.targets(), audiences={k: v[0] for k, v in BC_AUDIENCES.items()}, bot=uname or "")
 
 
 @admin
@@ -302,10 +309,84 @@ async def api_open(request):
     return web.json_response({"ok": True})
 
 
+# ── «Взять пост из бота»: премиум-эмодзи нельзя вставить в поле Mini App ─────
+# Владелец жмёт кнопку в редакторе, отправляет пост боту, и бот отдаёт его
+# редактору как HTML (aiogram сохраняет custom_emoji как <tg-emoji>) + file_id.
+_cap = dict(until=0.0, seq=0, at=0.0, text="", items=[], group=None, acked=None)
+
+
+def _media_of(m):
+    for kind in ("photo", "video", "animation", "document"):
+        obj = getattr(m, kind, None)
+        if obj:
+            if kind == "photo":
+                return dict(type="photo", file_id=obj[-1].file_id, thumb=obj[0].file_id)
+            th = getattr(obj, "thumbnail", None)
+            return dict(type=kind, file_id=obj.file_id, thumb=th.file_id if th else "")
+    return None
+
+
+async def capture_mw(handler, event, data):
+    user = event.from_user
+    if (not user or user.id != ADMIN_ID or _cap["until"] < time.time()
+            or (event.text or "").startswith("/")):
+        return await handler(event, data)
+    try:
+        group = event.media_group_id
+        if not group or group != _cap["group"]:
+            _cap.update(text="", items=[], group=group)
+        media = _media_of(event)
+        if media:
+            _cap["items"].append(media)
+        if event.text or event.caption:
+            _cap["text"] = event.html_text
+        _cap["seq"] += 1
+        _cap["at"] = time.time()
+        if not group or _cap["acked"] != group:
+            _cap["acked"] = group
+            await event.answer("✅ Пост получен. Вернись в админку — текст с премиум-эмодзи"
+                               + (" и медиа" if media else "") + " подтянутся сами.")
+    except Exception:
+        logging.exception("sbc capture")
+    return None
+
+
+@admin
+async def api_capture_start(body, pool):
+    _cap.update(until=time.time() + 600, seq=0, at=0.0, text="", items=[], group=None, acked=None)
+    return _ok()
+
+
+async def _thumb(file_id):
+    if not file_id:
+        return ""
+    try:
+        buf = await bot.download(file_id)
+        data = buf.read()
+        return base64.b64encode(data).decode() if len(data) <= 80000 else ""
+    except Exception:
+        return ""
+
+
+@admin
+async def api_capture_get(body, pool):
+    if body.get("stop"):
+        _cap["until"] = 0
+        return _ok(done=False)
+    if not _cap["seq"] or time.time() - _cap["at"] < 2:  # альбом приходит пачкой сообщений
+        return _ok(done=False, waiting=_cap["until"] > time.time())
+    items = [dict(type=m["type"], file_id=m["file_id"], preview=await _thumb(m.get("thumb")))
+             for m in _cap["items"][:10]]
+    text = _cap["text"]
+    _cap.update(until=0, seq=0)
+    return _ok(done=True, text=text, media=items)
+
+
 def routes(app):
     for name, fn in (("list", api_list), ("get", api_get), ("targets", api_targets), ("count", api_count),
                      ("save", api_save), ("test", api_test), ("op", api_op), ("copy", api_copy),
-                     ("report", api_report), ("compare", api_compare), ("csv", api_csv)):
+                     ("report", api_report), ("compare", api_compare), ("csv", api_csv),
+                     ("capture-start", api_capture_start), ("capture-get", api_capture_get)):
         app.router.add_post(f"/api/admin/sbc/{name}", fn)
     app.router.add_post("/api/admin/sbc/upload", api_upload)
     app.router.add_post("/api/tg/bc-open", api_open)

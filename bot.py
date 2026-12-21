@@ -65,6 +65,7 @@ import bc_tracking as _bc_tracking
 
 # Учёт действий после запланированной рассылки (атрибуция 48 ч). Дёшево:
 # запись уходит в фоновую задачу, а проверка «была ли доставка» кэшируется.
+dp.message.outer_middleware()(sbc_api.capture_mw)  # «Взять пост из бота» в редакторе рассылки
 dp.message.outer_middleware()(_bc_tracking.middleware)
 dp.callback_query.outer_middleware()(_bc_tracking.middleware)
 
