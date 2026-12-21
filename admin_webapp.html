@@ -525,6 +525,7 @@ function bannerFigure(b){
 .sbc-chip.wait{background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}.sbc-chip.ok{background:#1fa97a22;color:#13805b}
 .sbc-chip.live{background:#f0a54a2a;color:#a35c00}.sbc-chip.bad{background:#e0446a22;color:#c0284f}
 [data-theme=dark] .sbc-chip.ok{color:#6fe0b6}[data-theme=dark] .sbc-chip.live{color:#ffc47a}[data-theme=dark] .sbc-chip.bad{color:#ff9eb5}
+.sbc-msk{font-size:.82em;color:var(--txt2);font-weight:500}
 .sbc-kpi{font-size:12.5px;color:var(--txt2);margin-top:5px}
 .sbc-sec{font-weight:800;font-size:16px;margin:22px 0 8px}
 .sbc-hint{font-size:12px;color:var(--txt2);line-height:1.45;margin:6px 2px}
@@ -836,11 +837,11 @@ const groups=[
  ['Продажи','Деньги|Заказы|Выдача|Оплата по ссылке|Вход в аккаунт|Аналитика Каталога|Аналитика','wallet orders box jump user chart spark'],
  ['VPN','VPN-подборка','shield'],
  ['Каталог','Редактор цен|Модели|NS Gifts каталог|GiftAPI|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift star phone user photo grid bag board edit star'],
- ['Маркетинг','Баннеры|Промокоды|Розыгрыш|Рассылка|Запланированные|Промо активации|Приветствие','photo gift star chat clock spark user'],
+ ['Маркетинг','Баннеры|Промокоды|Розыгрыш|Рассылка|Промо активации|Приветствие','photo gift star chat spark user'],
  ['Клиенты','Найти по ID|Балансы|Блокировки|Рефералы|Премиум-рефералка|Партнёры','search wallet shield user star board'],
  ['Система','ChatGPT Mini App|Claude Mini App|Perplexity Mini App|Время активации|Медиа активации|Техобслуживание','spark chat search clock video gear']
 ].map(([title,items,icons])=>({title,items:items.split('|').map((name,i)=>[name,icons.split(' ')[i]])}))
-const labels={'Запланированные':'По расписанию и статистика','Аналитика':'Генерации и аудитория','Редактор цен':'Цены и себестоимость','Модели':'Модели и стоимость','NS Gifts каталог':'App Store · NS Gifts','Аккаунты на выдачу':'Аккаунты CapCut','Партнёры':'Партнёры B2B','Промо активации':'Промо после активации','Рефералы':'Кто кого привёл'}
+const labels={'Аналитика':'Генерации и аудитория','Редактор цен':'Цены и себестоимость','Модели':'Модели и стоимость','NS Gifts каталог':'App Store · NS Gifts','Аккаунты на выдачу':'Аккаунты CapCut','Партнёры':'Партнёры B2B','Промо активации':'Промо после активации','Рефералы':'Кто кого привёл'}
 const actBtn=(fn,txt,cls='',label='')=>`<button class="${cls}" onclick="${fn}" ${label?'aria-label="'+label+'"':''}>${txt}</button>`
 const sectionLink=([name,ic],i)=>actBtn(`open2('${name}')`,adminPiece(ic,['lilac','sky','peach','mint','rose'][i%5])+`<span class="grow">${labels[name]||name}</span>`+studioIcon('right',17),'line')
 function directory(q=''){
@@ -3325,22 +3326,6 @@ function bcPickPartner(id){
   bcRenderPicker();
   toast('Выбран '+_bcPtag);
 }
-SCREENS["Рассылка"]=function(){
-  var opts=[["all","Всем"],["partners","Партнёрам"],["all_partner_clients","Клиентам от партнёров"],["partner_clients","Клиентам партнёра"]];
-  var seg='<div class="seg" style="flex-wrap:wrap">'+opts.map(function(o){
-    return '<button class="'+(o[0]===_bcAud?'on':'')+'" onclick="bcSetAud(\''+o[0]+'\',this)">'+o[1]+'</button>';
-  }).join('')+'</div>';
-  setTimeout(bcRenderPicker,0);
-  return hdr("Рассылка")+'<div class="wrap">'+seg
-   +'<div id="bc_pick"></div>'
-   +'<label class="fl">Текст сообщения (HTML)</label>'
-   +'<textarea class="f" id="bc_txt" placeholder="Текст рассылки…"></textarea>'
-   +'<button class="btn" onclick="sendBroadcast()">Отправить</button>'
-   +'<div class="note">Уйдёт выбранной аудитории, кроме заблокированных. '
-   +'Отчёт придёт в бот.<br><br>'
-   +'<b>Нужно фото или видео?</b> Запускай из бота: <b>/admin → Рассылка</b> — '
-   +'там сообщение копируется целиком, с картинкой и подписью. Здесь только текст.</div></div>';
-};
 var _bcBusy=false;
 /* Второй тап по кнопке запускал ВТОРУЮ полную рассылку — каждый клиент
    получал сообщение дважды (20.09.2026). На сервере теперь стоит замок,
@@ -3351,29 +3336,7 @@ var _pBcBusy=false;
    картинку в мини-апп не положишь, а рассылка без фото Александру не нужна.
    Поэтому здесь только передаём эстафету — бот пришлёт сообщение с кнопкой,
    и дальше работает обычный поток рассылки с уже выбранной аудиторией. */
-function pBcStart(id){
-  if(_pBcBusy){toast('Уже отправляю запрос');return;}
-  _gwConfirm2('Подтверди действие','Подготовить рассылку клиентам этого партнёра?\n\nСообщение наберёшь в боте — можно с фото.','Да, подготовить',function(){
-  _pBcBusy=true;
-  api('/api/admin/partner-set',{action:'bcstart',uid:id}).then(function(d){
-    _pBcBusy=false;
-    if(d&&d.ok){toast('Открой бот — там кнопка «Написать сообщение» ('+d.count+' чел.)');}
-    else{toast((d&&d.msg)||'Ошибка');}
-  });
-});}
-function sendBroadcast(){var t=fv('bc_txt');if(!t){toast('Введи текст');return;}
-if(_bcBusy){toast('Рассылка уже запущена — второй раз не отправляю');return;}
-var _an=_BC_AUD_NAMES[_bcAud]||'всем пользователям';
-if(_bcAud==='partner_clients'){
-  if(!_bcPid){toast('Выбери партнёра');return;}
-  _an='клиентам '+_bcPtag;
-}
-_gwConfirm2('Подтверди действие','Отправить рассылку '+_an+'?','Да, отправить',function(){
-_bcBusy=true;toast('Запускаю…');
-api('/api/admin/broadcast',{text:t,audience:_bcAud,partnerId:_bcPid}).then(function(d){
-  if(d&&d.ok){toast('Рассылка '+(d.audience||_an)+' — '+d.count+' чел. Отчёт придёт в бот.');}
-  else{_bcBusy=false;toast((d&&d.msg)?d.msg:'Ошибка');}
-});});}
+function pBcStart(id){sbcNewForPartner(id);}
 
 /* ═══ Запланированные рассылки ═══════════════════════════════════════════
    Список → редактор (медиа, текст, кнопки, аудитория, время МСК, повтор) →
@@ -3384,8 +3347,15 @@ var _SBC_ST={draft:['Черновик','mute'],scheduled:['Ждёт','wait'],pau
   sent:['Отправлено','ok'],failed:['Остановлена','bad'],cancelled:['Отменена','mute']};
 var _SBC_BT={url:'Ссылка',app:'Mini App',section:'Раздел бота',copy:'Копировать',share:'Поделиться',promo:'Промокод'};
 var _SBC_WD=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-function sbcMsk(iso,opt){if(!iso)return '';try{return new Date(iso).toLocaleString('ru-RU',Object.assign({timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'},opt||{})).replace(' г.','');}catch(e){return iso;}}
-function sbcLocal(iso){var t=iso?new Date(iso).getTime():Date.now()+3600e3;t=Math.ceil(t/300e3)*300e3;return new Date(t+3*3600e3).toISOString().slice(0,16);}
+/* Время — по часовому поясу телефона админа; если он не московский, рядом мелко МСК. */
+var _sbcOff=-new Date().getTimezoneOffset();
+function sbcTz(){var h=_sbcOff/60;return 'UTC'+(h>=0?'+':'−')+Math.abs(h);}
+function sbcFmt(iso,opt,tz){return new Date(iso).toLocaleString('ru-RU',Object.assign({day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'},tz?{timeZone:tz}:{},opt||{})).replace(' г.','');}
+function sbcTime(iso){try{return new Date(iso).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
+function sbcMskT(iso){return new Date(iso).toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});}
+function sbcMsk(iso){if(!iso)return '';try{var s=sbcFmt(iso);if(_sbcOff!==180)s+=' <span class="sbc-msk">МСК '+sbcMskT(iso)+'</span>';return s;}catch(e){return iso;}}
+function sbcLocal(iso){var t=iso?new Date(iso).getTime():Math.ceil((Date.now()+3600e3)/300e3)*300e3;return new Date(t+_sbcOff*60000).toISOString().slice(0,16);}
+function sbcWhenIso(){var v=fv('sbc_when');if(!v)return null;var d=new Date(v);return isNaN(d)?null:d.toISOString();}
 function sbcIn(iso){var s=(new Date(iso).getTime()-Date.now())/60000;if(s<1)return 'сейчас';if(s<60)return 'через '+Math.round(s)+' мин';if(s<1440)return 'через '+Math.round(s/60)+' ч';var d=Math.round(s/1440);return 'через '+d+' '+(d%10==1&&d%100!=11?'день':(d%10>=2&&d%10<=4&&(d%100<10||d%100>=20))?'дня':'дней');}
 function sbcN(n){return (n==null?'—':(+n).toLocaleString('ru-RU'));}
 function sbcPct(a,b){return b?Math.round(100*a/b)+'%':'—';}
@@ -3395,12 +3365,13 @@ function sbcAudName(a){if(!a)return '';var n=(_sbc.aud&&_sbc.aud[a.segment])||a.
   return n+(f.length?' · '+f.join(', '):'');}
 function sbcTargets(cb){if(_sbc.t)return cb();api('/api/admin/sbc/targets',{}).then(function(d){if(d.ok){_sbc.t=d.targets;_sbc.aud=d.audiences;}cb();});}
 
-SCREENS["Запланированные"]=function(){
+SCREENS["Рассылка"]=function(){
   setTimeout(function(){sbcTargets(sbcLoad)},0);
-  return hdr("Запланированные","Рассылки по расписанию со статистикой")+'<div class="wrap"><div id="sbc_tabs"></div><div id="sbc_list"><div class="note">Загружаю…</div></div>'
+  return hdr("Рассылка","Сейчас, по расписанию и статистика")+'<div class="wrap"><div id="sbc_tabs"></div><div id="sbc_list"><div class="note">Загружаю…</div></div>'
     +'<button class="btn" onclick="sbcEdit(0)">＋ Новая рассылка</button>'
     +'<button class="btn sec" onclick="leaf(sbcCompareScreen)">📊 Сравнить рассылки</button></div>';
 };
+SCREENS["Запланированные"]=function(){return SCREENS["Рассылка"]();};
 function sbcLoad(){api('/api/admin/sbc/list',{}).then(function(d){
   var el=document.getElementById('sbc_list');if(!el)return;
   if(!d.ok){el.innerHTML='<div class="note neg">Не удалось загрузить список. Обнови экран.</div>';return;}
@@ -3419,7 +3390,7 @@ function sbcRender(){
     if(x.status==='scheduled')chip+=' · '+sbcIn(x.run_at);
     if(x.status==='sent'||x.status==='sending')chip=(x.status==='sending'?'Идёт · ':'Отправлено ')+sbcN(x.ok)+' из '+sbcN(x.total);
     var thumb=x.thumb?'<img src="data:image/jpeg;base64,'+x.thumb+'">':'<span>'+(x.kind==='video'?'🎬':x.kind==='document'?'📄':x.kind==='animation'?'🎞':'✉️')+'</span>';
-    var when=x.status==='sent'?sbcMsk(x.started_at):(x.run_at?sbcMsk(x.run_at)+' МСК':'без времени');
+    var when=x.status==='sent'?sbcMsk(x.started_at):(x.run_at?sbcMsk(x.run_at):'без времени');
     var extra=(x.status==='sent'&&x.clicks!=null)?'<div class="sbc-kpi">👆 '+sbcN(x.clicked||0)+' нажали · 💳 '+sbcN(x.paid||0)+' купили'+(x.revenue?' · '+sbcN(x.revenue)+' ₽':'')+'</div>':'';
     return '<div class="sbc-item" onclick="sbcOpen('+x.id+',\''+x.status+'\')"><div class="sbc-th">'+thumb+(x.media>1?'<i>'+x.media+'</i>':'')+'</div>'
       +'<div class="sbc-b"><b>'+esc(x.title)+'</b><div class="sbc-s">'+when+' · '+esc(sbcAudName(x.audience))+(x.repeat?' · 🔁':'')+'</div>'
@@ -3440,7 +3411,7 @@ function sbcEdit(id){
 }
 function sbcEditScreen(){
   var d=_sbc.d,o=d.options,a=d.audience,rp=d.repeat||{};
-  setTimeout(function(){sbcMediaDraw();sbcBtnDraw();sbcPrev();sbcCount();sbcRepDraw();},0);
+  setTimeout(function(){sbcMediaDraw();sbcBtnDraw();sbcPrev();sbcCount();sbcRepDraw();sbcPartners();sbcWhenNote();},0);
   var segs=Object.keys(_sbc.aud||{all:1}).map(function(k){return '<option value="'+k+'"'+(a.segment===k?' selected':'')+'>'+esc((_sbc.aud||{})[k]||k)+'</option>';}).join('');
   var svc='<option value="">любая услуга</option>'+Object.keys((_sbc.t||{}).service||{}).map(function(k){return '<option value="'+esc(k)+'"'+(a.service===k?' selected':'')+'>'+esc(_sbc.t.service[k])+'</option>';}).join('');
   var st=_SBC_ST[d.status]||['',''];
@@ -3448,12 +3419,11 @@ function sbcEditScreen(){
   if(d.id){
     if(d.status==='scheduled')ops+='<button class="btn sec" onclick="sbcOp(\'pause\')">⏸ Поставить на паузу</button>';
     if(d.status==='paused')ops+='<button class="btn sec" onclick="sbcOp(\'resume\')">▶️ Снять с паузы</button>';
-    ops+='<button class="btn sec" onclick="sbcOp(\'send-now\')">🚀 Отправить сейчас</button>'
-      +'<button class="btn sec" onclick="sbcCopy()">📄 Сделать копию</button>'
+    ops+=''+'<button class="btn sec" onclick="sbcCopy()">📄 Сделать копию</button>'
       +'<button class="btn sec" onclick="sbcOp(\'cancel\')">Отменить рассылку</button>'
       +'<button class="btn sec" style="color:var(--neg,#d33)" onclick="sbcOp(\'delete\')">Удалить</button>';
   }
-  return hdr(d.id?'Рассылка':'Новая рассылка',d.id?st[0]:'')+'<div class="wrap sbc-ed">'
+  return hdr(d.id?'Рассылка':'Сейчас, по расписанию, статистика',d.id?st[0]:'')+'<div class="wrap sbc-ed">'
    +'<label class="fl">Название (видишь только ты)</label><input class="f" id="sbc_title" maxlength="120" placeholder="Например: Stars к Новому году" value="'+esc(d.title)+'">'
    +'<label class="fl">Фото, видео, GIF или файл</label><div id="sbc_media"></div>'
    +'<div class="sbc-hint">До 10 фото/видео уйдут альбомом. GIF и файл — только по одному. До 20 МБ.</div>'
@@ -3466,7 +3436,7 @@ function sbcEditScreen(){
    +'<label class="fl">Кнопки под постом</label><div id="sbc_btns"></div>'
    +'<div class="sbc-sec">Кому</div>'
    +'<select class="f" id="sbc_seg" onchange="sbcAud()">'+segs+'</select>'
-   +'<input class="f" id="sbc_pid" inputmode="numeric" placeholder="ID партнёра" value="'+esc(a.partner||'')+'" oninput="sbcAud()" style="margin-top:8px;display:'+(a.segment==='partner_clients'?'block':'none')+'">'
+   +'<select class="f" id="sbc_pid" onchange="sbcAud()" style="margin-top:8px;display:'+(a.segment==='partner_clients'?'block':'none')+'"><option value="'+esc(a.partner||'')+'">'+(a.partner?'Партнёр ID '+esc(a.partner):'— выбери партнёра —')+'</option></select>'
    +'<div class="sbc-grid"><select class="f" id="sbc_bought" onchange="sbcAud()"><option value="">покупали или нет</option><option value="yes"'+(a.bought==='yes'?' selected':'')+'>покупали</option><option value="no"'+(a.bought==='no'?' selected':'')+'>ни разу не покупали</option></select>'
    +'<select class="f" id="sbc_svc" onchange="sbcAud()">'+svc+'</select>'
    +'<input class="f" id="sbc_inact" inputmode="numeric" placeholder="не заходили N дней" value="'+esc(a.inactive||'')+'" oninput="sbcAud()">'
@@ -3474,8 +3444,8 @@ function sbcEditScreen(){
    +'<input class="f" id="sbc_lang" maxlength="5" placeholder="язык: ru, en…" value="'+esc(a.language||'')+'" oninput="sbcAud()">'
    +'<label class="sbc-ck"><input type="checkbox" id="sbc_cred" onchange="sbcAud()"'+(a.credits?' checked':'')+'> есть кредиты на балансе</label></div>'
    +'<div class="sbc-count" id="sbc_count">Считаю получателей…</div>'
-   +'<div class="sbc-sec">Когда (по Москве)</div>'
-   +'<input class="f" type="datetime-local" id="sbc_when" value="'+_sbc.when+'">'
+   +'<div class="sbc-sec">Когда <span class="sbc-msk">твоё время, '+sbcTz()+'</span></div>'
+   +'<input class="f" type="datetime-local" id="sbc_when" value="'+_sbc.when+'" onchange="sbcWhenNote()"><div class="sbc-hint" id="sbc_when_n"></div>'
    +'<div class="seg" id="sbc_rep" style="margin-top:8px">'+[['','Один раз'],['daily','Каждый день'],['weekly','По дням недели'],['monthly','Каждый месяц']].map(function(x){return '<button data-f="'+x[0]+'" onclick="sbcRep(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
    +'<div id="sbc_repx"></div>'
    +'<div class="sbc-sec">Настройки</div>'
@@ -3487,7 +3457,7 @@ function sbcEditScreen(){
    +'<label class="sbc-l">Считать покупки в течение, ч<input class="f" id="sbc_o_win" inputmode="numeric" value="'+(o.window||48)+'"></label></div>'
    +'<div class="sbc-sec">Как увидит клиент</div><div class="sbc-phone"><div id="sbc_prev"></div></div>'
    +'<div class="sbc-acts"><button class="btn sec" onclick="sbcSave(\'test\')">Прислать мне</button><button class="btn sec" onclick="sbcSave(\'draft\')">Черновик</button></div>'
-   +'<button class="btn" onclick="sbcSave(\'scheduled\')">'+(d.status==='scheduled'?'Сохранить изменения':'Запланировать')+'</button>'
+   +'<div class="sbc-acts"><button class="btn" onclick="sbcSave(\'now\')">🚀 Отправить сейчас</button><button class="btn" onclick="sbcSave(\'scheduled\')">'+(d.status==='scheduled'?'Сохранить':'⏰ Запланировать')+'</button></div>'
    +ops
    +'<div class="note">За 15 минут до отправки бот пришлёт тебе напоминание с кнопками «Отложить на 1 ч» и «Отменить», потом сообщение о старте и итог. Править рассылку можно до 2 минут до старта.</div></div>';
 }
@@ -3548,6 +3518,14 @@ function sbcReadAud(){var a={segment:fv('sbc_seg')||'all'};var p=fv('sbc_pid').t
   var x;if(x=fv('sbc_bought'))a.bought=x;if(x=fv('sbc_svc'))a.service=x;if(x=fv('sbc_inact').trim())a.inactive=x;if(x=fv('sbc_after'))a.after=x+'T00:00';
   if(x=fv('sbc_lang').trim())a.language=x;var c=document.getElementById('sbc_cred');if(c&&c.checked)a.credits=true;return a;}
 var _sbcCt=null;
+function sbcPartners(){var sel=document.getElementById('sbc_pid');if(!sel)return;var cur=String(_sbc.d.audience.partner||'');
+  var draw=function(list){if(!sel.isConnected)return;sel.innerHTML='<option value="">— выбери партнёра —</option>'+list.map(function(x){
+    var nm=x.username?'@'+x.username:(x.name||('ID '+x.id));return '<option value="'+x.id+'"'+(String(x.id)===cur?' selected':'')+'>'+esc(nm)+' · '+(x.clients||0)+' клиентов</option>';}).join('');};
+  if(window._bcPartners)return draw(window._bcPartners);
+  api('/api/admin/partners',{}).then(function(d){if(d&&d.ok){window._bcPartners=d.partners||[];draw(window._bcPartners);}});}
+function sbcWhenNote(){var el=document.getElementById('sbc_when_n');if(!el)return;var iso=sbcWhenIso();
+  el.textContent=iso&&_sbcOff!==180?'По Москве: '+sbcFmt(iso,null,'Europe/Moscow'):'';}
+function sbcNewForPartner(id){sbcTargets(function(){_sbc.d=sbcBlank();_sbc.d.audience={segment:'partner_clients',partner:String(id)};_sbc.when=sbcLocal();leaf(sbcEditScreen);});}
 function sbcAud(){var p=document.getElementById('sbc_pid');if(p)p.style.display=fv('sbc_seg')==='partner_clients'?'block':'none';clearTimeout(_sbcCt);_sbcCt=setTimeout(sbcCount,400);}
 function sbcCount(){var el=document.getElementById('sbc_count');if(!el)return;var a=sbcReadAud();_sbc.d.audience=a;
   api('/api/admin/sbc/count',{audience:a}).then(function(d){if(!el.isConnected)return;el.innerHTML=d.ok?'👥 Получат <b>'+sbcN(d.count)+'</b> чел. (без заблокировавших бота)':'⚠️ '+esc(d.msg||'Не посчиталось');});}
@@ -3573,14 +3551,17 @@ function sbcPrev(){var el=document.getElementById('sbc_prev');if(!el)return;var 
 function sbcCollect(){var d=_sbc.d;d.title=fv('sbc_title').trim();d.content.text=fv('sbc_text');d.content.follow=fv('sbc_follow');d.audience=sbcReadAud();
   d.options={silent:document.getElementById('sbc_o_silent').checked,pin:document.getElementById('sbc_o_pin').checked,protect:document.getElementById('sbc_o_protect').checked,
     no_preview:document.getElementById('sbc_o_np').checked,window:+fv('sbc_o_win')||48,delete:+fv('sbc_o_del')||null};
-  return {id:d.id||0,title:d.title,run_at:fv('sbc_when')||null,content:d.content,buttons:d.buttons,options:d.options,audience:d.audience,repeat:d.repeat};}
+  return {id:d.id||0,title:d.title,run_at:sbcWhenIso(),content:d.content,buttons:d.buttons,options:d.options,audience:d.audience,repeat:d.repeat};}
 function sbcSave(mode){var b=sbcCollect();
   if(mode==='test'){api('/api/admin/sbc/test',b).then(function(r){toast(r.ok?'Отправил тебе в бот — проверь, как выглядит':(r.msg||'Ошибка'));});return;}
+  if(mode==='now'){b.run_at=new Date().toISOString();}
   if(mode==='scheduled'&&!b.run_at){toast('Укажи дату и время');return;}
-  b.status=mode;
+  b.status=mode==='now'?'scheduled':mode;
   var go2=function(){api('/api/admin/sbc/save',b).then(function(r){if(!r.ok){toast(r.msg||'Ошибка');return;}
-    toast(mode==='draft'?'Черновик сохранён':'Запланировано на '+b.run_at.replace('T',' ')+' МСК');_sbc.tab='plan';back();});};
-  if(mode==='scheduled'){var c=document.getElementById('sbc_count');_gwConfirm2('Запланировать рассылку?','«'+(b.title||'Без названия')+'»\n'+b.run_at.replace('T',' ')+' МСК\n'+(c?c.textContent:''),'Да, запланировать',go2);}
+    toast(mode==='draft'?'Черновик сохранён':mode==='now'?'Отправка начнётся в течение 30 секунд':'Запланировано на '+sbcFmt(b.run_at));_sbc.tab=mode==='now'?'now':'plan';back();});};
+  var c=document.getElementById('sbc_count'),who=c?c.textContent:'';
+  if(mode==='now'){_gwConfirm2('Отправить сейчас?','«'+(b.title||'Без названия')+'»\n'+who+'\n\nУйдёт в течение ~30 секунд, отчёт придёт в бот.','Да, отправить',go2);}
+  else if(mode==='scheduled'){_gwConfirm2('Запланировать рассылку?','«'+(b.title||'Без названия')+'»\n'+sbcFmt(b.run_at)+(_sbcOff!==180?' (МСК '+sbcMskT(b.run_at)+')':'')+'\n'+who,'Да, запланировать',go2);}
   else go2();}
 function sbcOp(op){var names={pause:'Поставить на паузу?','resume':'Снять с паузы?','send-now':'Отправить прямо сейчас?',cancel:'Отменить рассылку?',delete:'Удалить рассылку из списка?'};
   _gwConfirm2('Подтверди действие',names[op]||op,'Да',function(){api('/api/admin/sbc/op',{id:_sbc.d.id,op:op}).then(function(r){if(!r.ok){toast(r.msg||'Ошибка');return;}toast('Готово');back();});});}
@@ -3612,7 +3593,7 @@ function sbcHours(h){var keys=Object.keys(h||{}).map(Number).sort(function(a,b){
     +'</div><div class="sbc-hx"><span>0 ч</span><span>'+Math.round(last/2)+' ч</span><span>'+last+' ч</span></div>'
     +'<div class="sbc-leg"><span><i style="background:var(--acc)"></i>клики по кнопкам</span><span><i style="background:var(--txt2)"></i>первые визиты</span></div>';}
 function sbcReportDraw(id){var r=_sbc.report,it=r.item,s=r.stats,el=document.getElementById('sbc_rep_body');
-  var head='<div class="sbc-rh2"><b>'+esc(it.title)+'</b><div class="sbc-s">'+sbcMsk(it.started_at||it.run_at)+' МСК · '+esc(sbcAudName(it.audience))+'</div></div>';
+  var head='<div class="sbc-rh2"><b>'+esc(it.title)+'</b><div class="sbc-s">'+sbcMsk(it.started_at||it.run_at)+' · '+esc(sbcAudName(it.audience))+'</div></div>';
   if(!s){el.innerHTML=head+'<div class="note">Рассылка ещё не отправлялась — статистики пока нет.</div>';return;}
   var reached=s.button+s.self;
   var h=head+'<div class="mgrid">'
@@ -3643,7 +3624,7 @@ function sbcPeople(){var f=_sbc.pf,src={button:['по кнопке','ok'],self:[
   return list.slice(0,300).map(function(p,i){var sc=src[p.source]||['','mute'];
     return '<div class="sbc-p" onclick="this.classList.toggle(\'open\')"><div class="sbc-ph"><b>'+esc(p.name||('ID '+p.uid))+'</b>'+(p.username?' <span class="sbc-s">@'+esc(p.username)+'</span>':'')
       +'<span class="sbc-chip '+sc[1]+'">'+sc[0]+'</span>'+(p.paid?'<span class="sbc-chip ok">💳</span>':'')+'</div>'
-      +'<div class="sbc-tl">'+p.timeline.map(function(e){return '<div><time>'+sbcMsk(e.at,{day:undefined,month:undefined})+'</time>'+(_SBC_EV[e.kind]||e.kind)+' '+esc(e.kind==='click'?'«'+e.target+'»':e.kind==='action'?sbcTarget(e.target):e.kind==='purchase'?(_sbc.t.service[e.target]||e.target)+(e.amount?' · '+e.amount+' ₽':''):'')+'</div>';}).join('')
+      +'<div class="sbc-tl">'+p.timeline.map(function(e){return '<div><time>'+sbcTime(e.at)+'</time>'+(_SBC_EV[e.kind]||e.kind)+' '+esc(e.kind==='click'?'«'+e.target+'»':e.kind==='action'?sbcTarget(e.target):e.kind==='purchase'?(_sbc.t.service[e.target]||e.target)+(e.amount?' · '+e.amount+' ₽':''):'')+'</div>';}).join('')
       +'<div class="sbc-s">ID '+p.uid+'</div></div></div>';}).join('')+(list.length>300?'<div class="note">Показаны первые 300 из '+list.length+'. Полный список — в CSV.</div>':'');}
 function sbcCsv(id){api('/api/admin/sbc/csv',{id:id}).then(function(r){toast(r.ok?'Файл отправлен тебе в бот':(r.msg||'Ошибка'));});}
 

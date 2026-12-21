@@ -27,9 +27,9 @@ async def deliveries(pool, uid, now, lang=None):
     if cached and cached[0]>time.monotonic() and (not lang or lang==cached[2]):
         return [r for r in cached[1] if r["at"]<=now<r["attribution_until"]]
     rows = await pool.fetch("""WITH activity AS (
-        UPDATE users SET bc_active=$2,bc_language=coalesce($3,bc_language),bc_blocked=false
-        WHERE user_id=$1 AND (bc_active IS NULL OR bc_active<$2-interval '5 minutes'
-          OR bc_blocked OR ($3 IS NOT NULL AND bc_language IS DISTINCT FROM $3)))
+        UPDATE users SET bc_active=$2,bc_language=coalesce($3::text,bc_language),bc_blocked=false
+        WHERE user_id=$1 AND (bc_active IS NULL OR bc_active<$2::timestamptz-interval '5 minutes'
+          OR bc_blocked OR ($3::text IS NOT NULL AND bc_language IS DISTINCT FROM $3::text)))
         SELECT sbc_id,bc_id,at,attribution_until FROM broadcast_sent
         WHERE user_id=$1 AND ok AND sbc_id IS NOT NULL AND attribution_until>$2 AND at<=$2""",
         uid,now,lang)
