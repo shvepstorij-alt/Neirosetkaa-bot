@@ -511,7 +511,7 @@ async def check_order(order_id: str):
         st = await tx_status(r["tx_id"], r["amount"] if order_id.startswith("gft_") else None)
     except Exception as e:
         logging.warning(f"platega check {order_id}: {e}")
-        return {"status": "new", "amount": float(r["amount"])}
+        st = ""
     if st == "MISMATCH" and order_id.startswith("gft_"):
         await _mismatch(p, order_id, r["amount"])
         return {"status": "failed"}
@@ -521,7 +521,7 @@ async def check_order(order_id: str):
             if await _confirm(order_id, r["tx_id"], float(r["amount"]), "check") is False:
                 return {"status": "failed"}
         return {"status": "paid", "amount": float(r["amount"])}
-    return {"status": "new", "amount": float(r["amount"])}
+    return {"status": "new", "amount": float(r["amount"]), "uncertain": not st}
 
 
 def register_routes(app):

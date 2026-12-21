@@ -480,7 +480,7 @@ class SteamTests(unittest.IsolatedAsyncioTestCase):
         gift_shop.steam_rates.side_effect = AssertionError("must not recompute")
         self.assertEqual((await gift_shop.checkout(1, body))["orderId"], oid)
         conn.fetchval.assert_awaited_once()
-        pool.fetchrow.return_value = dict(product="steam", sku_id="s", price_usd=args[7], paid=590,
+        pool.fetchrow.return_value = dict(product="steam", sku_id="s", updated_at=1, price_usd=args[7], paid=590,
                                          price_rub=590, giftapi_uuid=None, fields_json=args[5])
         self.api.create_order.return_value = {"status": "completed"}
         with patch.multiple(gift_orders, get_pool=AsyncMock(return_value=pool), client=self.api,

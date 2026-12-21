@@ -329,7 +329,9 @@ async def payment_status(cb, order, oid):
 FIELDS = {"rate": "Общий курс с NS.Gifts, ₽", "markup": "Общая наценка, %",
           "stars": "Наценка Stars, %", "premium": "Наценка Premium, %", "threshold": "Порог баланса, $",
           "steam": "Наценка Steam, %", "steamAdj": "Поправка к курсу Steam, %",
-          "steamMin": "Минимум Steam, ₽", "steamMax": "Максимум Steam, ₽"}
+          "steamMin": "Минимум Steam, ₽", "steamMax": "Максимум Steam, ₽",
+          "esim": "Наценка eSIM, %", "esimMinMargin": "Минимальная наценка eSIM, ₽",
+          "esimPopular": "Популярные eSIM"}
 
 
 async def owner_menu(message):
@@ -339,13 +341,15 @@ async def owner_menu(message):
     except Exception:
         info = "Баланс недоступен. Проверь подключение."
     rows = [[(f"{text} · {cfg[k] or 'общая'}", "adm_gft:set:"+k)] for k, text in FIELDS.items()]
-    for key in PRESETS:
+    for key in (*PRESETS, "esim", "esimNotify"):
         on = cfg[key+"On"] == "1"
-        rows.append([(key.title() + (" · 🟢 вкл" if on else " · ⚪ выкл"),
+        name = {"esim": "eSIM", "esimNotify": "Уведомления eSIM"}.get(key, key.title())
+        rows.append([(name + (" · 🟢 вкл" if on else " · ⚪ выкл"),
                       f"adm_gft:switch:{key}:{int(not on)}")])
     rows.extend([[("Проблемные заказы", "adm_gft:problems")],
                  [("Каталог GiftAPI", "adm_gft:catalog"), ("Проверка связи", "adm_gft:check")],
                  [("🔍 Steam: диагностика", "adm_gft:steam")],
+                 [("🔍 eSIM: диагностика", "adm_gft:esim")],
                  [("← Админка", "adm_back")]])
     await message.answer(f"⭐ GiftAPI\n{info}\n{await gift_shop.cbr_info()}\n\nНажми на параметр, чтобы изменить его.", reply_markup=kb(*rows))
 
@@ -375,11 +379,19 @@ async def gift_admin(cb, state):
             return await cb.message.answer(text, reply_markup=kb(nav))
         if action == "switch":
             await gift_shop.save_settings({args[0]+"On": args[1] == "1"})
+        if action == "esim":
+            info = await gift_shop.diagnostics("esim")
+            await state.set_state(GiftInput.setting)
+            await state.update_data(key="esimDiag")
+            return await cb.message.answer(info+"\n\nВведи код направления, например TH, EU или GLOBAL.",
+                                           parse_mode=None, reply_markup=kb([("GiftAPI", "adm_gft:menu")]))
         if action == "set":
             key = args[0]
             await state.set_state(GiftInput.setting)
             await state.update_data(key=key)
             hint = " От 0 до 100." if key in ("markup", *PRESETS) else ""
+            if key == "esimPopular":
+                hint = " Коды через запятую, например TR,TH,EU,GLOBAL."
             if key == "steamAdj":
                 hint = " От −20 до +20."
             if key in PRESETS:
@@ -408,6 +420,12 @@ async def gift_admin_value(message, state):
     if message.from_user.id != ADMIN_ID:
         return
     key = (await state.get_data())["key"]
+    if key == "esimDiag":
+        try:
+            info = await gift_shop.diagnostics("esim", message.text)
+        except Exception:
+            info = "Каталог eSIM недоступен."
+        return await message.answer(info, parse_mode=None, reply_markup=kb([("GiftAPI", "adm_gft:menu")]))
     try:
         await gift_shop.save_settings({key: "" if message.text.strip() == "-" else message.text})
     except ValueError as e:

@@ -596,7 +596,7 @@ async def fk_note_card_only(order_id: str, fk_no: str) -> None:
         logging.warning(f"fk_note_card_only {order_id}: {_e_nc}")
 
 
-async def fk_check_order_status(order_id: str) -> dict | None:
+async def fk_check_order_status(order_id: str, *, for_cancel=False) -> dict | None:
     """Запрашивает у FreeKassa API статус заказа по нашему MERCHANT_ORDER_ID.
 
     Возвращает {"status": "paid"|"new"|"failed", "amount": ...} или None при ошибке.
@@ -609,8 +609,12 @@ async def fk_check_order_status(order_id: str) -> dict | None:
         import platega as _pl_chk
         _r_pl = await _pl_chk.check_order(order_id)
         if _r_pl is not None:
+            if for_cancel and (_r_pl.get("uncertain") or _r_pl.get("status") == "failed"):
+                return None  # A Platega mismatch needs payment review.
             return _r_pl
     except Exception as _e_plc:
+        if for_cancel:
+            return None
         logging.warning(f"platega check_order {order_id}: {_e_plc}")
     if not FK_API_KEY:
         logging.warning("fk_check_order_status: FK_API_KEY не задан в Railway Variables")
@@ -680,6 +684,8 @@ async def fk_check_order_status(order_id: str) -> dict | None:
                             f"FK API {endpoint}: пусто для paymentId={order_id} "
                             f"(заказ ещё не создан в FK или не оплачен)"
                         )
+                        if for_cancel and data.get("orders") == []:
+                            return {"status": "new"}
                         # Endpoint работает но заказ не найден - возвращаем None но НЕ пробуем другие
                         # endpoint'ы (они дадут тот же результат)
                         return None
@@ -696,6 +702,8 @@ async def fk_check_order_status(order_id: str) -> dict | None:
                             f"FK API {endpoint}: paymentId={order_id} — попыток оплаты "
                             f"{len(orders)}, статусы {[_o.get('status') for _o in orders]}")
                     fk_int_status = order.get("status")
+                    if for_cancel and fk_int_status not in (0, 1, 8, 9):
+                        return None
                     merchant_id_fk = order.get("merchant_order_id", "")
                     fk_internal_id = order.get("fk_order_id", "")
                     amount = order.get("amount", 0)
@@ -2113,7 +2121,9 @@ async def _show_profile(message: Message, user, edit: bool = False):
     except Exception:
         pass
 
+    from keyboards import esim_profile_row
     kb_profile = InlineKeyboardMarkup(inline_keyboard=[
+        *esim_profile_row(),
         *_claude_pending_btn,
         *_gw_btn,
         *_partner_btn,
@@ -3052,11 +3062,12 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
         # такие сервисы просто убираем из каталога и ленты рекомендаций.
         _gift_ui = "function openTelegramGift" in html
         for product, key, name in (("stars", "tgstars", "Telegram Stars"), ("premium", "telegram", "Telegram Premium"),
-                                   ("steam", "steam", "Пополнить Steam")):
+                                   ("steam", "steam", "Пополнить Steam"), ("esim", "esim", "eSIM для поездок")):
             if await gift_shop.enabled(product):
                 if _gift_ui:
                     _cat[key] = {"name": name, "gift": product, "plans": [],
-                                 "desc": "Кошелёк Steam · СНГ · 1–5 минут" if product == "steam"
+                                 "desc": "Интернет за границей без роуминга" if product == "esim"
+                                 else "Кошелёк Steam · СНГ · 1–5 минут" if product == "steam"
                                  else "Выдаётся автоматически за 1–2 минуты"}
                 else:
                     _cat.pop(key, None)
@@ -4167,6 +4178,8 @@ def _fin_pack(pack, credits=0, nsg_name=""):
         pn = snap or (plans[idx]["name"] if 0 <= idx < len(plans) else f"#{idx}")
         return k, cat.get("name", k or "Магазин"), cat.get("emoji", "🛍"), idx, pn
     if p.startswith("gft:"):
+        if p.startswith(("gft:esim:", "gft:esim_topup:")):
+            return "esim", "eSIM", "🌍", 0, gift_orders.label(p, nsg_name)
         if p.startswith("gft:steam:"):
             return "steam", "Steam", "🎮", 0, gift_orders.label(p, nsg_name)
         stars = p.startswith("gft:stars:")
@@ -5380,6 +5393,10 @@ async def api_admin_order_get_handler(request: web.Request) -> web.Response:
                 m = await _adm_items_for_stars(conn, [oid], off)
             else:
                 m = await _adm_items_for_orders(conn, [oid], off, cfg)
+                if oid in m and m[oid].get("svc") == "esim":
+                    issued = await gift_shop.esim.admin_list(conn, oid)
+                    if issued:
+                        m[oid]["esims"] = issued
         o = m.get(oid)
         if not o:
             return web.json_response({"ok": False, "msg": "Заказ не найден"})
@@ -9817,7 +9834,7 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
         if body.get("kind") == "giftapi":
             cfg = await gift_shop.settings()
             try:
-                info = await gift_shop.diagnostics(body.get("action"))
+                info = await gift_shop.diagnostics(body.get("action"), body.get("dest", "TR"))
             except Exception:
                 info = "GiftAPI недоступен. Проверь подключение."
             return web.json_response({"ok": True, "giftapi": cfg, "info": info, "cbr": await gift_shop.cbr_info()})
@@ -16273,7 +16290,7 @@ async def _gift_payment_review(order_id: str, expected, received, provider: str)
         logging.error(f"gift payment review {order_id}: {e}")
 
 
-async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webhook") -> bool:
+async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webhook", *, checked=None) -> bool:
     """Зачисляет кредиты по оплаченному заказу.
 
     Используется и в webhook, и в авто-проверке FK API.
@@ -16305,7 +16322,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
     # shop_/nsg_ пропускаем: там своя (мягкая) логика и отдельные проверки.
     if source not in ("webhook", "platega", "coins") and not order_id.startswith("shop_") and not order_id.startswith("nsg_"):
         try:
-            _fkchk = await fk_check_order_status(order_id)
+            _fkchk = checked if checked is not None else await fk_check_order_status(order_id)
             _recv = float((_fkchk or {}).get("amount") or 0)
             _exp = float(amount_rub or 0)
             if order_id.startswith("gft_") and (_recv != _exp or (_fkchk or {}).get("status") != "paid"):
@@ -17489,6 +17506,9 @@ async def setup_webhook_server():
     app.router.add_post("/api/gen/video-status", api_gen_video_status_handler)
     app.router.add_post("/api/gen/edit", api_gen_edit_handler)
     app.router.add_post("/api/gen/anim", api_gen_anim_handler)
+    for action in ("directions", "plans", "check", "pay", "my", "card", "status",
+                   "topup/plans", "topup/check", "topup/pay"):
+        app.router.add_post("/api/tg/esim/" + action, gift_shop.tg_api)
     app.router.add_post("/api/tg/prices", gift_shop.tg_api)
     app.router.add_post("/api/tg/pay", gift_shop.tg_api)
     app.router.add_post("/giftapi/webhook", gift_orders.webhook)
@@ -25052,7 +25072,9 @@ _CAB_ORDER_SQL = (
     "       f.paid_at, f.fulfilled_at, f.promo_code, n.status AS nst, n.delivered_at AS ndel, "
     "       f.fk_intid, f.payment_method, g.status AS gst, "
     "       CASE WHEN g.product='steam' THEN json_build_object('approx',g.fields_json->'approx', "
-    "            'currency',g.fields_json->'currency')::text ELSE g.fields_json->>'username' END AS recipient "
+    "            'currency',g.fields_json->'currency')::text "
+    "            WHEN g.product IN ('esim','esim_topup') THEN g.fields_json::text "
+    "            ELSE g.fields_json->>'username' END AS recipient "
     "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
     "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
     "WHERE f.user_id=$1 AND f.status IN ('paid','refunded','cancelled') AND f.paid_at IS NOT NULL ")
@@ -25160,6 +25182,11 @@ async def api_cabinet_order_handler(request: web.Request) -> web.Response:
                "doneAt": (_cab_dt(row["fulfilled_at"] or row["ndel"], off) if st["stage"] == "done" else ""),
                "chat": (f"https://t.me/{_uname}") if _uname else "",
                **st}
+        if k == "esim":
+            plan = json.loads(row["recipient"] or "{}")
+            out["esim"] = {key: plan.get(key) for key in ("dest", "dest_name", "gb", "days", "unlimited", "esim_id")}
+            out["esim"]["topup"] = row["pack"].startswith("gft:esim_topup:")
+            out["pay"] = {"card": "Картой", "sbp": "СБП"}.get(_pm, pay)
         if sub and sub["expires_at"]:
             out["subUntil"] = sub["expires_at"].strftime("%d.%m.%Y")
             out["subActive"] = bool(sub["is_active"])

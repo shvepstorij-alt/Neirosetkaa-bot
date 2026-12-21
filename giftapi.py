@@ -62,6 +62,8 @@ class GiftAPI:
         self.secret = os.getenv("GIFTAPI_SECRET", "").strip()
         self.proxy = os.getenv("GIFTAPI_PROXY") or None
         self.cache = {}
+        self._next_status = 0.0
+        self._next_purchase = 0.0
         self.locks = defaultdict(asyncio.Lock)
 
     @property
@@ -75,10 +77,26 @@ class GiftAPI:
         headers = {"Authorization": "Bearer " + self.token}
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12, connect=5)) as session:
             for attempt in range(3):
-                if body and path == "/orders":
+                if method == "POST" and (path in ("/orders", "/catalog/quote")
+                                         or re.fullmatch(r"/esim/[0-9]+/topup", path)):
+                    # Shared one-token bucket, refilled every 0.5 s (120/min), including retries.
+                    async with self.locks["purchase_rate"]:
+                        delay = self._next_purchase - time.monotonic()
+                        if delay > 0:
+                            await asyncio.sleep(delay)
+                        self._next_purchase = time.monotonic() + 60 / 120
+                if path.startswith("/services/esim/"):
+                    # Space all status calls, including retries and manual refreshes.
+                    async with self.locks["status_rate"]:
+                        delay = self._next_status - time.monotonic()
+                        if delay > 0:
+                            await asyncio.sleep(delay)
+                        self._next_status = time.monotonic() + 1.01
+                if body and (path == "/orders" or path.startswith("/esim/")):
+                    first = body["item"]["sku_id"] if path == "/orders" else path.split("/")[2]
                     ts = str(int(time.time()))
                     headers.update({"X-Timestamp": ts, "X-Signature": signature(
-                        self.secret, ts, body["item"]["sku_id"], body["external_id"])})
+                        self.secret, ts, first, body["external_id"])})
                 delay = 2 ** attempt
                 try:
                     async with session.request(method, BASE + path, json=body, params=params,
@@ -102,6 +120,62 @@ class GiftAPI:
                         raise GiftError() from None
                 await asyncio.sleep(delay)
 
+    async def _pages(self, path, **params):
+        result = []
+        seen = set()
+        while True:
+            page = await self._request(path, {**params, "per_page": 200, "locale": "en"})
+            result.extend(page["data"])
+            cursor = (page.get("meta") or {}).get("next_cursor")
+            if not cursor:
+                break
+            if cursor in seen:
+                raise GiftError()
+            seen.add(cursor)
+            params["cursor"] = cursor
+        return result
+
+    async def esim_catalog(self):
+        return await asyncio.gather(
+            self._pages("/catalog/products", type="esim", include_skus="true"),
+            self._pages("/catalog/pricelist", type="esim"))
+
+    async def fresh_product(self, uuid):
+        return (await self._request("/catalog/products/" + urlquote(uuid, safe="")))["data"]
+
+    async def invalidate_esim_status(self, iccid):
+        path = f"/services/esim/{iccid}/status"
+        async with self.locks[path]:
+            self.cache.pop(path, None)
+
+    async def esim_status(self, iccid):
+        if not re.fullmatch("[0-9]+", iccid):
+            raise GiftError()
+        path = f"/services/esim/{iccid}/status"
+        async with self.locks[path]:
+            old = self.cache.get(path)
+            if old and time.monotonic() - old[0] < 60:
+                return old[1]
+            data = (await self._request(path))["data"]
+            if (data.get("sim") or {}).get("iccid") != iccid:
+                raise GiftError()
+            entry = self.cache[path] = time.monotonic(), data
+
+            def expire():
+                if self.cache.get(path) is entry:
+                    self.cache.pop(path)
+                    if not self.locks[path].locked():
+                        self.locks.pop(path)
+
+            asyncio.get_running_loop().call_later(60, expire)
+            return data
+
+    async def esim_topup(self, iccid, sku, external_id):
+        if not re.fullmatch("[0-9]+", iccid):
+            raise GiftError()
+        return (await self._request(f"/esim/{iccid}/topup", body={
+            "external_id": external_id, "sku_uuid": sku}))["data"]
+
     async def _catalog(self, path, **params):
         async with self.locks[path]:
             old = self.cache.get(path)
@@ -111,18 +185,7 @@ class GiftAPI:
                 if path.startswith("/catalog/products/"):
                     result = (await self._request(path))["data"]
                 else:
-                    result = []
-                    seen = set()
-                    while True:
-                        page = await self._request(path, {**params, "per_page": 200, "locale": "en"})
-                        result.extend(page["data"])
-                        cursor = (page.get("meta") or {}).get("next_cursor")
-                        if not cursor:
-                            break
-                        if cursor in seen:
-                            raise GiftError()
-                        seen.add(cursor)
-                        params["cursor"] = cursor
+                    result = await self._pages(path, **params)
                 if not result:
                     raise GiftError()
                 self.cache[path] = time.monotonic(), result

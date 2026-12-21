@@ -86,10 +86,11 @@ def set_learn_button(on: bool) -> None:
 # Кнопки GiftAPI в главном меню: видны, только когда услуга включена
 # в админке GiftAPI (флаги обновляет gift_shop.sync_menu). Открывают магазин
 # сразу на экране заказа (?svc=tgstars / ?svc=telegram / ?svc=steam).
-_GIFT_BTNS = {"stars": False, "premium": False, "steam": False}
+_GIFT_BTNS = {"stars": False, "premium": False, "steam": False, "esim": False}
 
 
-def set_gift_buttons(stars: bool, premium: bool, steam: bool = False) -> None:
+def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool = False) -> None:
+    _GIFT_BTNS["esim"] = bool(esim)
     _GIFT_BTNS["steam"] = bool(steam)
     _GIFT_BTNS["stars"], _GIFT_BTNS["premium"] = bool(stars), bool(premium)
 
@@ -119,6 +120,13 @@ def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyb
     return InlineKeyboardButton(text=f"{fallback_emoji} {text}", callback_data=callback_data)
 
 
+def esim_profile_row():
+    if not _GIFT_BTNS["esim"] or not WEBAPP_BASE_URL:
+        return []
+    return [[InlineKeyboardButton(text="📶 Мои eSIM", web_app=WebAppInfo(
+        url=webapp_url("/webapp/shop", svc="esim", tab="my")))]]
+
+
 def kb_main():
     # 04.12.2026: шесть разделов генерации убраны в папку «Генерации»
     # (menu_gen), добавлена «VPN-подборка» (menu_vpn, модуль vpn_menu.py).
@@ -128,6 +136,8 @@ def kb_main():
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
+        *([[InlineKeyboardButton(text="📶 Связь и путешествия", callback_data="es:menu")]]
+          if _GIFT_BTNS["esim"] else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
         *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
            [_eib("Вопрос Александру", "menu_chat"), _eib("Мой профиль", "menu_profile")]]

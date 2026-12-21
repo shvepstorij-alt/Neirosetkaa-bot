@@ -149,7 +149,8 @@ async def _giftapi_sync(pool):
             elif status == "paid":
                 await gifts.giftapi_fulfill_after_payment(oid)
             elif not await gifts.reconcile(oid, row["giftapi_uuid"]):
-                await gifts.fail(oid, "Заказ не найден у поставщика. Проверь перед повтором.")
+                await gifts.fail(oid, "Заказ не найден у поставщика. Проверь перед повтором.",
+                                 version=row["updated_at"])
             else:
                 await pool.execute("UPDATE giftapi_orders SET updated_at=NOW(), attempts=0, "
                                    "next_retry_at=NOW()+INTERVAL '5 minutes' "
@@ -174,6 +175,16 @@ async def giftapi_stuck_orders_loop():
         except Exception as e:
             logging.warning("GiftAPI queue: %s", type(e).__name__)
         await asyncio.sleep(60)
+
+
+async def giftapi_esim_loop():
+    import gift_esim
+    while True:
+        try:
+            await gift_esim.check_esims(await get_pool(), await get_setting("esim_notify", "1") == "1")
+        except Exception as exc:
+            logging.warning("GiftAPI eSIM: %s", type(exc).__name__)
+        await asyncio.sleep(6 * 3600)
 
 
 async def giftapi_balance_alert_loop():
@@ -478,7 +489,7 @@ async def fk_auto_check_loop():
                         "SELECT order_id, user_id, amount_rub, pack FROM fk_orders "
                         "WHERE status='paid' AND fulfilled_at IS NULL "
                         "  AND NOT EXISTS (SELECT 1 FROM giftapi_orders g WHERE g.fk_order_id=fk_orders.order_id "
-                        "                  AND g.status IN ('failed','partially_completed','supplier_refunded')) "
+                        "                  AND g.status IN ('failed','partially_completed','supplier_refunded','needs_review')) "
                         "  AND paid_at < NOW() - INTERVAL '15 minutes' "
                         "  AND paid_at > NOW() - INTERVAL '7 days' "
                         # Отсев уже разобранных — в SQL, а НЕ в Python после

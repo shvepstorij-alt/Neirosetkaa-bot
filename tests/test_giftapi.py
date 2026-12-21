@@ -165,9 +165,9 @@ class GiftTests(unittest.IsolatedAsyncioTestCase):
 
 class FulfillmentTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.row = dict(paid=100, price_rub=100, price_usd=Decimal("1"), sku_id="sku",
+        self.row = dict(updated_at=1, paid=100, price_rub=100, price_usd=Decimal("1"), sku_id="sku",
                         giftapi_uuid=None, fields_json=json.dumps({"fields": {"username": "alice"}}))
-        self.pool = AsyncMock()
+        self.pool, self.conn = mock_pool()
         self.pool.fetchrow.side_effect = [self.row, None]
         self.api = AsyncMock()
         self.api.quote.return_value = {"currency": "USD", "total_amount": 1.05, "quote_id": "q"}
@@ -187,12 +187,22 @@ class FulfillmentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cost_from_delivery_quote_and_report_fallback(self):
         await gift_orders.giftapi_fulfill_after_payment("gft_test")
-        sql, oid, cost = self.pool.execute.call_args.args
+        sql, oid, cost, version = self.conn.fetchval.call_args.args
         self.assertIn("cost_usd", sql)
+        self.assertEqual(version, self.row["updated_at"])
         self.assertEqual((oid, cost), ("gft_test", Decimal("1.05")))
         for fn, count in ((common._fin_collect, 1), (common.api_admin_profit_handler, 2)):
             self.assertEqual(inspect.getsource(fn).count("GIFT_NET_COST_SQL"), count)
         self.assertIn("COALESCE(g.cost_usd,g.price_usd)", common.GIFT_NET_COST_SQL)
+
+    async def test_delayed_worker_loses_claim_before_post(self):
+        self.conn.fetchval.return_value = None
+        await gift_orders.giftapi_fulfill_after_payment("gft_test")
+        sql = self.conn.fetchval.call_args.args[0]
+        self.assertIn("status='processing'", sql)
+        self.assertIn("updated_at=$3 RETURNING", sql)
+        self.api.create_order.assert_not_called()
+        self.fail_order.assert_not_called()
 
     async def test_conflict(self):
         self.api.create_order.side_effect = giftapi.GiftError(409)
@@ -379,10 +389,21 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.pool.fetch.return_value = [problem(s) for s in gift_orders.PROBLEM_STATUSES]
         with patch.object(chat, "get_pool", AsyncMock(return_value=self.pool)):
             await chat.gift_admin(cb, AsyncMock())
-        self.assertEqual(self.notice.await_count, 3)
+        self.assertEqual(self.notice.await_count, len(gift_orders.PROBLEM_STATUSES))
         for call in self.notice.await_args_list:
             buttons = call.kwargs["reply_markup"].inline_keyboard
             self.assertIn("adm_gft:refund:gft_test", [r[0].callback_data for r in buttons])
+
+    async def test_background_miss_only_fails_reconciled_version(self):
+        row = dict(fk_order_id="gft_test", status="processing", giftapi_uuid=None, updated_at=123)
+        self.pool.fetch.side_effect = [[], [], [row]]
+        self.pool.fetchrow.return_value = None
+        await background._giftapi_sync(self.pool)
+        self.supplier.list_orders.assert_awaited_once_with("gft_test")
+        sql, oid, _, version = self.pool.fetchrow.call_args.args
+        self.assertIn("updated_at=$3 AND giftapi_uuid IS NULL", sql)
+        self.assertEqual((oid, version), ("gft_test", 123))
+        self.notice.assert_not_called()
 
     async def test_backoff_on_failed_events_and_orders(self):
         event = dict(idempotency_key="key", event="order.refunded", order_uuid="uuid")

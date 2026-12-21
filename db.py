@@ -961,11 +961,25 @@ async def init_db():
             DO $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='giftapi_orders'::regclass
-                               AND conname='giftapi_product_v2') THEN
+                               AND conname='giftapi_product_v3') THEN
                     ALTER TABLE giftapi_orders DROP CONSTRAINT IF EXISTS giftapi_orders_product_check,
-                        ADD CONSTRAINT giftapi_product_v2 CHECK (product IN ('stars','premium','steam'));
+                        DROP CONSTRAINT IF EXISTS giftapi_product_v2,
+                        ADD CONSTRAINT giftapi_product_v3 CHECK (
+                            product IN ('stars','premium','steam','esim','esim_topup'));
                 END IF;
             END $$;
+            CREATE TABLE IF NOT EXISTS giftapi_esims (
+                id BIGSERIAL PRIMARY KEY, uid BIGINT NOT NULL,
+                order_id TEXT UNIQUE NOT NULL REFERENCES giftapi_orders(fk_order_id),
+                iccid TEXT UNIQUE NOT NULL, dest TEXT NOT NULL, sku_name TEXT NOT NULL,
+                qr_code_text TEXT NOT NULL, smdp TEXT NOT NULL, matching_id TEXT NOT NULL,
+                universal_link TEXT, android_universal_link TEXT, can_renew BOOLEAN NOT NULL,
+                status TEXT NOT NULL, rem_gb DOUBLE PRECISION, total_gb DOUBLE PRECISION,
+                expires_at TIMESTAMPTZ, last_checked_at TIMESTAMPTZ,
+                details JSONB NOT NULL DEFAULT '{}', notified_flags JSONB NOT NULL DEFAULT '{}',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS giftapi_esims_user ON giftapi_esims(uid, id);
             CREATE INDEX IF NOT EXISTS giftapi_queue ON giftapi_orders(status, updated_at);
             CREATE TABLE IF NOT EXISTS giftapi_events (
                 idempotency_key TEXT PRIMARY KEY, event TEXT NOT NULL, order_uuid TEXT NOT NULL,
@@ -1067,6 +1081,11 @@ async def init_db():
             ("giftapi:enabled:premium", "0"),
             ("giftapi:enabled:steam", "0"),
             ("giftapi_markup:steam", ""),
+            ("giftapi:enabled:esim", "0"),
+            ("giftapi_markup:esim", "10"),
+            ("giftapi_min_margin:esim", "49"),
+            ("esim_notify", "1"),
+            ("esim_popular", "TR,AE,TH,EG,GE,VN,CN,EU,US,GLOBAL"),
             ("steam_adj", "0"),
             ("steam_min_rub", "100"),
             ("steam_max_rub", "15000"),

@@ -227,6 +227,8 @@ async def _build_shop_menu():
             row = []
     if row:
         rows.append(row)
+    if await gift_shop.enabled("esim"):
+        rows.insert(0, [InlineKeyboardButton(text="🌍 eSIM для поездок", callback_data="es:start")])
     if await gift_shop.enabled("steam"):
         rows.insert(0, [InlineKeyboardButton(text="🎮 Пополнить Steam", callback_data="gft:start:steam")])
     if await gift_shop.enabled("stars"):
