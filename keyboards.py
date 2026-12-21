@@ -127,12 +127,22 @@ def esim_profile_row():
         url=webapp_url("/webapp/shop", svc="esim", tab="my")))]]
 
 
+def welcome_services():
+    names = [label for key, label in (("stars", "Stars"), ("premium", "Premium"), ("steam", "Steam"))
+             if _GIFT_BTNS[key]]
+    extra = "\n⭐ <b>" + ", ".join(names) + "</b>" if names else ""
+    if _GIFT_BTNS["esim"]:
+        extra += "\n📶 <b>eSIM</b> · интернет в поездках"
+    return extra
+
+
+
 def kb_main():
     # 04.12.2026: шесть разделов генерации убраны в папку «Генерации»
     # (menu_gen), добавлена «VPN-подборка» (menu_vpn, модуль vpn_menu.py).
     # 05.12.2026: «Обучение» (menu_learn, модуль learning_menu.py).
     return InlineKeyboardMarkup(inline_keyboard=[
-        *([[InlineKeyboardButton(text=_GW_BTN["text"], url=_GW_BTN["url"])]]
+        *([[InlineKeyboardButton(text=_GW_BTN["text"][:24], url=_GW_BTN["url"])]]
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
@@ -198,18 +208,19 @@ def _brand_entry(kind: str, brand: str, label: str, eid_key: str, fallback_emoji
     else:
         text = f"{label} · от {min(_price(models[k]) for k in keys)} кр ›"
         cb = f"{'iband' if kind == 'image' else 'vband'}:{brand}"
-    if UI_EMOJI_IDS.get(eid_key):
-        return InlineKeyboardButton(text=text, callback_data=cb, icon_custom_emoji_id=UI_EMOJI_IDS[eid_key])
-    return InlineKeyboardButton(text=f"{fallback_emoji} {text}", callback_data=cb)
+    icon = UI_EMOJI_IDS.get(eid_key)
+    if not icon:
+        text = f"{fallback_emoji} {text}"
+    if len(text) > 24:
+        text = text.removesuffix(" ›").replace(" · ", " ").replace(" кр", "кр")
+    if len(text) > 24:
+        text = f"{label[:13]} от {min(_price(models[k]) for k in keys)} кр"
+    return InlineKeyboardButton(text=text, callback_data=cb, icon_custom_emoji_id=icon or None)
 
 
 def _brand_rows(kind: str, entries: list) -> list:
-    rows = []
-    for e in entries:
-        btn = _brand_entry(kind, *e)
-        if btn:
-            rows.append([btn])
-    return rows
+    buttons = [btn for e in entries if (btn := _brand_entry(kind, *e))]
+    return [buttons[i:i+2] for i in range(0, len(buttons), 2)]
 
 
 def kb_image_brands():
@@ -228,6 +239,18 @@ def kb_image_brands():
 
 
 # Маппинг бренда → ключи моделей (по возрастанию кредитов)
+def model_button_text(name, credits):
+    # Сохраняем версию и цену, в первую очередь убираем лишние слова.
+    label = name.replace("Grok Imagine", "Grok")
+    price = f" {credits} кр"
+    if len(label + price) > 24:
+        label = label.replace("Gemini Omni", "Omni").replace("GPT Image", "GPT")
+    if len(label + price) > 24:
+        label = label[:23-len(price)] + "…"
+    return label + price
+
+
+
 def kb_image_models_for_brand(brand: str):
     """Подменю конкретного бренда: список его моделей."""
     import re as _re
@@ -243,7 +266,7 @@ def kb_image_models_for_brand(brand: str):
                 clean_name = _re.sub(r'^[^\w\s]+\s*', '', clean_name).strip()
             btn_kwargs = {"icon_custom_emoji_id": brand_eid} if brand_eid else {}
             rows.append([InlineKeyboardButton(
-                text=f"{clean_name} - {m['credits']} кр",
+                text=model_button_text(clean_name, m['credits']),
                 callback_data=f"imodel:{key}",
                 **btn_kwargs
             )])
@@ -288,7 +311,7 @@ def kb_video_models_for_brand(brand: str):
                 clean_name = _re.sub(r'^[^\w\s]+\s*', '', clean_name).strip()
             btn_kwargs = {"icon_custom_emoji_id": brand_eid} if brand_eid else {}
             rows.append([InlineKeyboardButton(
-                text=f"{clean_name} - {m['credits']} кр",
+                text=model_button_text(clean_name, m['credits']),
                 callback_data=f"vmodel:{key}",
                 **btn_kwargs
             )])
@@ -302,7 +325,7 @@ def kb_video_models_for_brand(brand: str):
             _min_motion = 0
         _mc_kwargs = {"icon_custom_emoji_id": brand_eid} if brand_eid else {}
         rows.append([InlineKeyboardButton(
-            text=(f"Motion Control - от {_min_motion} кр" if _min_motion else "Motion Control"),
+            text=(f"Motion Control от {_min_motion}кр" if _min_motion else "Motion Control"),
             callback_data="menu_motion",
             **_mc_kwargs
         )])
@@ -327,14 +350,14 @@ def kb_buy():
     rows = []
     for key, p in CREDIT_PACKS.items():
         eid = UI_EMOJI_IDS.get(f"pack_{key}", "")
-        # Strip leading emoji from name since icon_custom_emoji_id is set separately
-        raw_name = p['name'].split(' ', 1)[-1] if ' ' in p['name'] else p['name']
         btn = InlineKeyboardButton(
-            text=f"{raw_name} - {p['credits']} кредитов | {p['price']}₽",
+            text=f"{p['credits']} кр · {p['price']} ₽",
             callback_data=f"buy:{key}",
             **{"icon_custom_emoji_id": eid} if eid else {}
         )
-        rows.append([btn])
+        if not rows or len(rows[-1]) == 2:
+            rows.append([])
+        rows[-1].append(btn)
     rows.append([_eib("Я оплатил, но не пришло", "payment_issue")])
     rows.append(kb_gen_back_row())
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -347,7 +370,7 @@ def kb_pay_method(pack_key: str):
             callback_data=f"payfk:{pack_key}:sbp",
             **pay_btn_kwargs()
         )],
-        [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu_buy")],
+        [InlineKeyboardButton(text="‹ Назад к пакетам", callback_data="menu_buy")],
     ])
 
 def kb_after(menu: str, model_key: str = ""):
@@ -358,9 +381,9 @@ def kb_after(menu: str, model_key: str = ""):
         ],
         [
             InlineKeyboardButton(text="❤️ В избранное",    callback_data="fav_save"),
-            _eib("Главное меню", "back_main"),
+            _eib("Купить кредиты", "menu_buy"),
         ],
-        [_eib("Купить кредиты", "menu_buy")],
+        [_eib("Главное меню", "new_main")],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -403,22 +426,22 @@ def kb_after_consultant_reply(intent: str | None = None, model_hint: str | None 
     rows = []
     if intent == "image":
         rows.append([InlineKeyboardButton(
-            text="🎨 Сгенерировать фото в боте",
+            text="🎨 Создать фото",
             callback_data="menu_image"
         )])
     elif intent == "video":
         rows.append([InlineKeyboardButton(
-            text="🎬 Сгенерировать видео в боте",
+            text="🎬 Создать видео",
             callback_data="menu_video"
         )])
     elif intent == "edit":
         rows.append([InlineKeyboardButton(
-            text="✏️ Отредактировать фото в боте",
+            text="✏️ Изменить фото",
             callback_data="menu_edit"
         )])
     elif intent == "animate":
         rows.append([InlineKeyboardButton(
-            text="🏃 Анимировать фото в боте",
+            text="🏃 Анимировать фото",
             callback_data="menu_anim"
         )])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="menu_chat"),

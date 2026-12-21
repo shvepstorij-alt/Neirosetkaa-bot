@@ -17,6 +17,21 @@ import gift_shop
 from config import dp, webapp_url
 from db import fk_get_order, get_coins, get_pool, is_blocked
 from esim_countries import flag
+from section_cover import RETRY_ADVICE
+
+# Валидация тарифов и системные библиотеки используют один и тот же ValueError.
+# В уведомление Telegram допускаем только известные клиентские подсказки.
+_ESIM_NOTICES = {
+    "Выбери срок тарифа.", "eSIM не найдена.", "eSIM отменена.",
+    "Эту eSIM нельзя пополнить. Выбери новую eSIM.",
+    "Тарифы закончились. Выбери другое направление.", "Проверь заказ ещё раз.",
+    "Услуга eSIM выключена.", "Тариф недоступен. Выбери другой.",
+    "Тариф закончился. Выбери другой.", "Выбери способ оплаты.",
+    "Подтверждение устарело. Открой заказ заново.",
+    "Ссылку создать не удалось. Попробуй ещё раз или выбери другой способ.",
+    "Проверяем оплату. Не плати повторно, проверь «Мои покупки».",
+    "Проверяем оплату монетками. Не плати повторно.",
+}
 
 BANNER = Path(__file__).with_name("webapp_assets") / "esim_banner.png"
 _banner_id = None
@@ -380,11 +395,11 @@ async def esim_callback(cb, state):
             else:
                 await show(cb.bot, state, uid, d, action)
         await cb.answer()
-    except ValueError as exc:
-        await cb.answer(str(exc)[:190], show_alert=True)
     except Exception as exc:
-        logging.warning("eSIM callback: %s", type(exc).__name__)
-        await cb.answer("Не удалось обновить eSIM. Попробуй ещё раз.", show_alert=True)
+        if isinstance(exc, ValueError) and str(exc) in _ESIM_NOTICES:
+            return await cb.answer(str(exc), show_alert=True)
+        logging.exception("Не удалось обновить eSIM")
+        await cb.answer("Не удалось обновить eSIM. " + RETRY_ADVICE, show_alert=True)
 
 
 @dp.message(Es.q, F.text, ~F.text.startswith("/"))
@@ -405,9 +420,9 @@ async def esim_search(message, state):
             pass
         try:
             await show(message.bot, state, uid, d, "find:0")
-        except Exception as exc:
-            logging.warning("eSIM search: %s", type(exc).__name__)
+        except Exception:
+            logging.exception("Ошибка поиска eSIM")
             card = await update_card(message.bot, uid, d["card"],
-                                     "🌍 eSIM · Шаг 1 из 4\nНе удалось найти страну. Попробуй ещё раз.",
+                                     "🌍 eSIM · Шаг 1 из 4\nНе удалось найти страну. " + RETRY_ADVICE,
                                      InlineKeyboardMarkup(inline_keyboard=[[cb_btn("‹ Назад", "menu")]]))
             await state.update_data(card=card)

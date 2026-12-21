@@ -16,6 +16,16 @@ async def initialize():
         await conn.execute("INSERT INTO settings (key,value) VALUES ('receipt_since', LOCALTIMESTAMP::text) ON CONFLICT (key) DO NOTHING")
 
 
+def receipt_keyboard():
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    # Чек остаётся в чате при переходе к истории или меню.
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🧾 Покупки", callback_data="profile_history:receipt")],
+        [InlineKeyboardButton(text="‹ Главное меню", callback_data="new_main")],
+    ])
+
+
+
 def render(o, *, product='', paid_at='', stars=None):
     from config import SHOP_CATALOG
     e = lambda x: html.escape(str(x))
@@ -31,8 +41,8 @@ def render(o, *, product='', paid_at='', stars=None):
     amount = o.get('amount_rub') or 0
     coins = o.get('coins_spent') or 0
     method = str(o.get('payment_method') or '').lower()
-    lines = ['✅ <b>Оплата получена</b>', '', '🧾 <b>Заказ #' + e(o.get('num') or o['order_id']) + '</b>',
-             '📦 ' + e(product), '🆔 <code>' + e(o['order_id']) + '</code>']
+    lines = ['✅ <b>Оплата получена</b>', '', '🧾 Заказ <code>#' + e(o.get('num') or o['order_id']) + '</code>',
+             '📦 ' + e(product), '', '<blockquote>🆔 <code>' + e(o['order_id']) + '</code>']
     if method == 'stars':
         lines.append('⭐ Оплачено: ' + (e(stars) + ' Stars' if stars is not None else 'Telegram Stars (сумма в квитанции Telegram)'))
     else:
@@ -47,7 +57,8 @@ def render(o, *, product='', paid_at='', stars=None):
     if o.get('fk_intid'):
         lines.append('Платёж FreeKassa: <code>' + e(o['fk_intid']) + '</code>')
     if o.get('promo_code'):
-        lines.append('🎟 Промокод: ' + e(o['promo_code']))
+        lines.append('🎟 Промокод: <code>' + e(o['promo_code']) + '</code>')
+    lines[-1] += '</blockquote>'
     if int(o.get('credits') or 0) > 0:
         lines.append('💎 Начислено: <b>' + e(o['credits']) + ' кредитов бота</b>')
     else:
@@ -91,7 +102,7 @@ async def send(oid):
             text = render(dict(o), product=product, paid_at=date, stars=stars or None)
             await save(conn, key, json.dumps({'dispatching': True}))
             try:
-                msg = await bot.send_message(o['user_id'], text, parse_mode='HTML')
+                msg = await bot.send_message(o['user_id'], text, parse_mode='HTML', reply_markup=receipt_keyboard())
             except Exception as exc:
                 # Telegram rejected before delivery; retry only rate-limited requests.
                 if type(exc).__name__ == 'TelegramRetryAfter':
@@ -131,7 +142,7 @@ async def safe_stars_receipt(charge, credits, name):
                 o = dict(order_id=oid, num=oid, pack='', credits=credits, payment_method='stars')
                 text = render(o, product=name, paid_at=row['created_at'].astimezone(_BOT_TZ).strftime('%d.%m.%Y %H:%M:%S'), stars=row['amount'])
                 await save(conn, key, json.dumps({'dispatching':True}))
-                msg = await bot.send_message(row['user_id'], text, parse_mode='HTML')
+                msg = await bot.send_message(row['user_id'], text, parse_mode='HTML', reply_markup=receipt_keyboard())
                 await save(conn, key, json.dumps({'message_id':msg.message_id}))
             finally:
                 await conn.execute('SELECT pg_advisory_unlock(734026, hashtext($1))', oid)

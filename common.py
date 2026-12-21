@@ -13,6 +13,7 @@ import gift_shop
 import aiohttp
 from aiohttp import web
 import anthropic
+from section_cover import RETRY_ADVICE, show_section, show_text
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
@@ -1299,12 +1300,7 @@ async def partner_cabinet(cb: CallbackQuery):
         [InlineKeyboardButton(text="🔄 Обновить", callback_data="partner_cab")],
         [_eib("Главное меню", "back_main")],
     ])
-    try:
-        await cb.message.edit_text("\n".join(lines), reply_markup=kb, parse_mode="HTML",
-                                   disable_web_page_preview=True)
-    except Exception:
-        await cb.message.answer("\n".join(lines), reply_markup=kb, parse_mode="HTML",
-                                disable_web_page_preview=True)
+    await show_text(cb.message, "\n".join(lines), reply_markup=kb, disable_web_page_preview=True)
 
 
 async def process_partner_earning(client_id: int, order_id: str, amount_rub) -> None:
@@ -1497,9 +1493,9 @@ _conv_loaded: set = set()
 
 
 CONSULT_MOVED_TEXT = (
-    "Консультации теперь только в личной переписке с Александром.\n\n"
-    "Напишите ему в личку: там отвечает ИИ-помощник и сразу помогает с вопросом. "
-    "Каталог, оплата и активация подписок по-прежнему в этом боте."
+    "<b>Вопрос Александру</b>\n\n"
+    "Напиши Александру в личку. Там на вопросы отвечает ИИ-помощник.\n\n"
+    "<blockquote>Каталог, оплата и активация подписок остаются в этом боте.</blockquote>"
 )
 ASSISTANT_OFF_TEXT = CONSULT_MOVED_TEXT
 
@@ -1525,6 +1521,7 @@ def _assistant_off_kb():
         pass
     _rows.append([InlineKeyboardButton(text="✍️ Написать Александру",
                                        url=f"https://t.me/{PERSONAL_USERNAME}")])
+    _rows.append([InlineKeyboardButton(text="‹ Главное меню", callback_data="back_main")])
     return InlineKeyboardMarkup(inline_keyboard=_rows)
 
 
@@ -1790,24 +1787,19 @@ async def _bot_ref_link(uid: int) -> str:
 
 
 async def _show_profile(message: Message, user, edit: bool = False):
+    try:
+        await _render_profile(message, user, edit)
+    except Exception:
+        logging.exception("Ошибка загрузки профиля uid=%s", user.id)
+        await message.answer("⚠️ <b>Не удалось открыть профиль.</b>\n" + RETRY_ADVICE,
+                             parse_mode="HTML")
+
+
+async def _render_profile(message: Message, user, edit: bool):
     uid = user.id
-    try:
-        # Имя передаём обязательно: раньше здесь был голый ensure_user(uid),
-        # и открытие профиля затирало username и full_name пустыми
-        # строками — оттуда «без имени» в списках и ложные флаги накрутки.
-        await ensure_user(uid, getattr(user, "username", "") or "",
-                          getattr(user, "full_name", "") or "")
-        cr = await get_credits(uid)
-    except Exception as e:
-        await message.answer(f"⚠️ Ошибка загрузки профиля: {e}")
-        return
-
-    try:
-        pool = await get_pool()
-    except Exception as e:
-        await message.answer(f"⚠️ Ошибка подключения к БД: {e}")
-        return
-
+    # Без имени ensure_user перезапишет сохранённые данные пустыми строками.
+    await ensure_user(uid, getattr(user, "username", "") or "", getattr(user, "full_name", "") or "")
+    cr = await get_credits(uid)
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -1823,59 +1815,30 @@ async def _show_profile(message: Message, user, edit: bool = False):
         total_refs = await conn.fetchval("SELECT COUNT(*) FROM users WHERE referred_by=$1", uid) or 0
         paid_refs  = await conn.fetchval("SELECT COUNT(*) FROM users WHERE referred_by=$1 AND ref_bonus_paid=TRUE", uid) or 0
 
-    MODEL_DISPLAY = {
-        # ключи IMAGE_MODELS
-        "img_fast":  "Imagen 4 Fast",
-        "img_std":   "Imagen 4 Standard",
-        "img_ultra": "Imagen 4 Ultra",
-        "nb_flash":  "Nano Banana 2 Lite / Nano Banana",
-        "nb_2":      "Nano Banana 2 / 2.1",
-        "nb_pro":    "Nano Banana Pro",
-        "flux_pro":  "Flux 3 / Flux 2 Pro",
-        "ideogram_v3": "Ideogram 4.6 / 4.5 / V3",
-        # ключи VIDEO_MODELS
-        "vid_lite":  "Gemini Omni Lite / Veo Lite",
-        "vid_fast":  "Gemini Omni Fast / Veo Fast",
-        "vid_pro":   "Gemini Omni Pro / Veo",
-        "kling_turbo": "Kling 4.0 Flash / 2.5 Turbo",
-        "kling_4":     "Kling 4.0",
-        "kling_pro":   "Kling 4.0 HD / 3.0 Pro",
-        "minimax_h3":  "MiniMax H3",
-        "minimax_h3_2k": "MiniMax H3 2K",
-        "flux3_max":   "FLUX 3 Max",
-        # специальные
-        "gemini-flash-image": "Редактирование фото",
-        "veo-3.1-animate":    "Анимация фото",
+    from config import ANIM_BRAND_MODELS, IMAGE_BRAND_MODELS, VIDEO_BRAND_MODELS, MOTION_MODEL_ID
+    brands = {
+        "gptimg": "GPT Image", "nano": "Nano Banana", "flux": "Flux",
+        "ideogram": "Ideogram", "grok": "Grok", "kling": "Kling",
+        "veo": "Gemini Omni / Veo", "seedance": "Seedance",
+        "minimax": "MiniMax", "wan": "Wan",
     }
-
+    labels = {key: brands.get(brand, brand) for group in (IMAGE_BRAND_MODELS, VIDEO_BRAND_MODELS, ANIM_BRAND_MODELS)
+              for brand, keys in group.items() for key in keys}
+    labels.update(dict.fromkeys(("img_fast", "img_std", "img_ultra"), "Imagen 4"))
+    labels.update({"gemini-flash-image": "Редактирование", "veo-3.1-animate": "Анимация"})
+    labels.update({"edit_gemini": "Nano Banana", "edit_grok": "Grok", "edit_gpt": "GPT Image",
+                   "edit_flux": "Flux", "edit_ideogram": "Ideogram", "clarity_4x": "Улучшение фото"})
+    labels[MOTION_MODEL_ID] = "Kling"
+    totals = {}
+    for item in by_model:
+        label = labels.get(item["model"])
+        if label:
+            totals[label] = totals.get(label, 0) + item["cnt"]
     model_lines = ""
-    if by_model:
-        by_model_dict = {r['model']: r['cnt'] for r in by_model}
-
-        def brand_total(*keys):
-            return sum(by_model_dict.get(k, 0) for k in keys)
-
-        # Бренды: (эмодзи + название, список ключей)
-        BRANDS = [
-            (f'{tg_emoji_ui("iband_imagen", "🌟")} Imagen 4',        ["img_fast", "img_std", "img_ultra"]),
-            (f'{tg_emoji_ui("iband_nano",   "🍌")} Nano Banana',      ["nb_flash", "nb_2", "nb_pro"]),
-            (f'{tg_emoji_ui("iband_flux",   "🎨")} Flux &amp; Ideogram', ["flux_pro", "ideogram_v3"]),
-            (f'{tg_emoji_ui("vband_veo",    "🎥")} Gemini Omni / Veo', ["vid_lite", "vid_fast", "vid_pro"]),
-            (f'{tg_emoji_ui("vband_kling",  "🎞")} Kling',            ["kling_turbo", "kling_4", "kling_pro"]),
-            (f'{tg_emoji_ui("vband_minimax", "🌀")} MiniMax H3',      ["minimax_h3", "minimax_h3_2k"]),
-            (f'{tg_emoji_ui("vband_flux",   "🚀")} FLUX 3 Max',       ["flux3_max"]),
-            ("✏️ Редактирование",                                      ["gemini-flash-image"]),
-            ("🎭 Анимация",                                            ["veo-3.1-animate"]),
-        ]
-
-        brand_parts = []
-        for label, keys in BRANDS:
-            total = brand_total(*keys)
-            if total:
-                brand_parts.append(f"  {label} — <b>{total}</b>")
-
-        if brand_parts:
-            model_lines = "\n" + "\n".join(brand_parts) + "\n"
+    if totals:
+        top = sorted(totals, key=totals.get, reverse=True)[:3]
+        stats = "\n".join(f"{tg_name(name)} · {totals[name]}" for name in top)
+        model_lines = f"\n\n<blockquote><b>Чаще всего</b>\n{stats}</blockquote>"
 
     # Загружаем историю покупок пользователя
     purchases = []
@@ -1925,7 +1888,7 @@ async def _show_profile(message: Message, user, edit: bool = False):
             else:
                 icon = "\u2705"  # зелёный
             plan = f" {s['plan_name']}" if s['plan_name'] else ""
-            _line = f"{icon} <b>{s['service_name']}{plan}</b> - до {exp} ({days_left} дн.)"
+            _line = f"{icon} <b>{tg_name(s['service_name'])}{tg_name(plan)}</b> - до {exp} ({days_left} дн.)"
             # детали аккаунта под подпиской: GPT → почта, Claude → Org ID + код,
             # creds → почта+пароль. Заказ по ссылке оплаты → деталей нет, только тариф.
             _sk = (s["service_key"] or "").lower()
@@ -1958,8 +1921,8 @@ async def _show_profile(message: Message, user, edit: bool = False):
                             "SELECT code, org_id FROM claude_codes WHERE used_by=$1 "
                             "AND org_id IS NOT NULL AND org_id<>'' ORDER BY used_at DESC LIMIT 1", uid)
                     if _r:
-                        if _r["org_id"]: _det.append(f"   🏢 Org ID: <code>{_r['org_id']}</code>")
-                        if _r["code"]:   _det.append(f"   🎟 Код: <code>{_r['code']}</code>")
+                        if _r["org_id"]: _det.append(f"   🏢 Org ID: <code>{tg_name(_r['org_id'])}</code>")
+                        if _r["code"]:   _det.append(f"   🎟 Код: <code>{tg_name(_r['code'])}</code>")
                 elif "gpt" in _sk or "chatgpt" in _sn or "gpt" in _sn:
                     _r = None
                     if _ord_id:
@@ -1970,15 +1933,15 @@ async def _show_profile(message: Message, user, edit: bool = False):
                         _r = await pool.fetchrow(
                             "SELECT code, email FROM gpt_codes WHERE used_by=$1 ORDER BY used_at DESC LIMIT 1", uid)
                     if _r:
-                        if _r["email"]: _det.append(f"   📧 Email: <code>{_r['email']}</code>")
-                        if _r["code"]:  _det.append(f"   🎟 Код: <code>{_r['code']}</code>")
+                        if _r["email"]: _det.append(f"   📧 Email: <code>{tg_name(_r['email'])}</code>")
+                        if _r["code"]:  _det.append(f"   🎟 Код: <code>{tg_name(_r['code'])}</code>")
                 else:
                     _r = await pool.fetchrow(
                         "SELECT account_email FROM linkpay_orders "
                         "WHERE user_id=$1 AND service_name=$2 AND account_email<>'' "
                         "ORDER BY created_at DESC LIMIT 1", uid, s["service_name"])
                     if _r:
-                        if _r["account_email"]: _det.append(f"   📧 Почта: <code>{_r['account_email']}</code>")
+                        if _r["account_email"]: _det.append(f"   📧 Почта: <code>{tg_name(_r['account_email'])}</code>")
                         # Пароль клиенту НЕ показываем: он его и так знает, а в истории
                         # переписки пароль оставаться не должен.
             except Exception:
@@ -1987,7 +1950,7 @@ async def _show_profile(message: Message, user, edit: bool = False):
                 _line += "\n" + "\n".join(_det)
             if s["expires_at"] <= now:
                 # \u0438\u0441\u0442\u0451\u043a\u0448\u0430\u044f: \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u043c \u00ab\u0438\u0441\u0442\u0435\u043a\u043b\u0430 DATE\u00bb, \u0431\u0435\u0437 \u0441\u0447\u0451\u0442\u0447\u0438\u043a\u0430 \u0434\u043d\u0435\u0439
-                _el = f"\u26d4 <b>{s['service_name']}{plan}</b> - \u0438\u0441\u0442\u0435\u043a\u043b\u0430 {exp}"
+                _el = f"\u26d4 <b>{tg_name(s['service_name'])}{tg_name(plan)}</b> - \u0438\u0441\u0442\u0435\u043a\u043b\u0430 {exp}"
                 if _det:
                     _el += "\n" + "\n".join(_det)
                 expired_lines.append(_el)
@@ -2032,32 +1995,13 @@ async def _show_profile(message: Message, user, edit: bool = False):
             pur_lines.append(f"  \u2022 {date_str} \u2014 {label} \u2014 <b>{amount}\u20bd</b>")
         purchases_block = "\n\n\ud83e\uddfe <b>\u0418\u0441\u0442\u043e\u0440\u0438\u044f \u043f\u043e\u043a\u0443\u043f\u043e\u043a:</b>\n" + "\n".join(pur_lines)
 
-    # Имя идёт в HTML-текст профиля: без экранирования «<» в имени
-    # отменял всё сообщение и клиент вместо профиля видел ошибку.
-    safe_name = tg_name(user.full_name)
-    # \u0411\u043b\u043e\u043a \u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043e\u0432. \u0421\u0441\u044b\u043b\u043a\u0443 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u043c \u0412\u0421\u0415\u0413\u0414\u0410, \u0430 \u043d\u0435 \u0442\u043e\u043b\u044c\u043a\u043e \u0442\u0435\u043c, \u043a\u0442\u043e \u0443\u0436\u0435
-    # \u043a\u043e\u0433\u043e-\u0442\u043e \u043f\u0440\u0438\u0432\u0451\u043b: \u0440\u0430\u043d\u044c\u0448\u0435 \u043d\u043e\u0432\u0438\u0447\u043e\u043a \u0432\u0438\u0434\u0435\u043b \u043f\u0443\u0441\u0442\u043e\u0442\u0443 \u0438 \u043d\u0435 \u043f\u043e\u043d\u0438\u043c\u0430\u043b, \u0433\u0434\u0435 \u0435\u0451 \u0432\u0437\u044f\u0442\u044c,
-    # \u0430 \u0432\u043e \u0432\u0440\u0435\u043c\u044f \u043a\u043e\u043d\u043a\u0443\u0440\u0441\u0430 \u0441\u0441\u044b\u043b\u043a\u0430 \u043d\u0443\u0436\u043d\u0430 \u0432 \u043f\u0435\u0440\u0432\u0443\u044e \u043e\u0447\u0435\u0440\u0435\u0434\u044c \u0438\u043c\u0435\u043d\u043d\u043e \u043d\u043e\u0432\u0438\u0447\u043a\u0443.
-    refs_block = ""
-    _ref_link = ""
+    refs_block = f"\n\nПриглашено: <b>{total_refs}</b> · с покупкой: <b>{paid_refs}</b>"
     try:
-        _ref_link = await _bot_ref_link(uid)
-    except Exception as _e_rl:
-        import logging as _lg_rl
-        _lg_rl.warning(f"\u043f\u0440\u043e\u0444\u0438\u043b\u044c: \u0441\u0441\u044b\u043b\u043a\u0430 \u043f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u0438\u044f {uid}: {_e_rl}")
-    if _ref_link:
-        refs_block = (
-            f"\n\n\U0001f517 <b>\u0422\u0432\u043e\u044f \u0441\u0441\u044b\u043b\u043a\u0430 \u0434\u043b\u044f \u0434\u0440\u0443\u0437\u0435\u0439:</b>\n"
-            f"<code>{_ref_link}</code>\n"
-            f"<i>\u041d\u0430\u0436\u043c\u0438 \u043d\u0430 \u0441\u0441\u044b\u043b\u043a\u0443 \u2014 \u043e\u043d\u0430 \u0441\u043a\u043e\u043f\u0438\u0440\u0443\u0435\u0442\u0441\u044f.</i>"
-        )
-        if total_refs > 0:
-            refs_block += (f"\n\U0001f91d \u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e: <b>{total_refs}</b>"
-                           f" \u00b7 \u0441 \u043f\u043e\u043a\u0443\u043f\u043a\u043e\u0439: <b>{paid_refs}</b>")
-    elif total_refs > 0:
-        # \u0418\u043c\u044f \u0431\u043e\u0442\u0430 \u0443\u0437\u043d\u0430\u0442\u044c \u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u2014 \u0441\u0441\u044b\u043b\u043a\u0443 \u043d\u0435 \u0432\u044b\u0434\u0443\u043c\u044b\u0432\u0430\u0435\u043c, \u043d\u043e \u0446\u0438\u0444\u0440\u044b \u043f\u043e\u043a\u0430\u0436\u0435\u043c.
-        refs_block = (f"\n\n\U0001f91d <b>\u0420\u0435\u0444\u0435\u0440\u0430\u043b\u044b:</b> {total_refs} \u043f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u043e"
-                      f" \u00b7 {paid_refs} \u0441 \u043f\u043e\u043a\u0443\u043f\u043a\u043e\u0439")
+        link = await _bot_ref_link(uid)
+        if link:
+            refs_block += f"\nСсылка для друзей:\n<code>{tg_name(link)}</code>"
+    except Exception:
+        logging.warning("Не удалось получить ссылку для uid=%s", uid, exc_info=True)
 
     # \u0418\u0434\u0451\u0442 \u043a\u043e\u043d\u043a\u0443\u0440\u0441 \u2014 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u043c, \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0434\u0440\u0443\u0437\u0435\u0439 \u0443\u0436\u0435 \u0437\u0430\u0441\u0447\u0438\u0442\u0430\u043d\u043e \u0438\u043c\u0435\u043d\u043d\u043e \u043f\u043e \u043d\u0435\u043c\u0443.
     # \u041e\u0431\u0449\u0435\u0435 \u0447\u0438\u0441\u043b\u043e \u0440\u0435\u0444\u0435\u0440\u0430\u043b\u043e\u0432 \u0442\u0443\u0442 \u043d\u0435 \u043f\u043e\u0434\u0445\u043e\u0434\u0438\u0442: \u0432 \u0440\u043e\u0437\u044b\u0433\u0440\u044b\u0448\u0435 \u0441\u0447\u0438\u0442\u0430\u044e\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e
@@ -2076,7 +2020,7 @@ async def _show_profile(message: Message, user, edit: bool = False):
             # Засчитываются все пришедшие по ссылке; подписка друга — подсказка.
             _gw_have = len(_gw_ok) + len(_gw_nosub)
             _gw_ttl = strip_surrogates(str(_gw_p.get("title") or "\u0420\u043e\u0437\u044b\u0433\u0440\u044b\u0448"))
-            _gw_block = (f"\n\n\U0001f381 <b>{_gw_ttl}</b>\n"
+            _gw_block = (f"\n\n\U0001f381 <b>{tg_name(_gw_ttl)}</b>\n"
                          f"\u0414\u0440\u0443\u0437\u0435\u0439 \u043f\u043e \u043a\u043e\u043d\u043a\u0443\u0440\u0441\u0443: <b>{_gw_have}</b> \u0438\u0437 {_gw_need}")
             if _gw_nosub:
                 _gw_block += (f"\n\U0001f4a1 \u0418\u0437 \u043d\u0438\u0445 \u043d\u0435 \u043f\u043e\u0434\u043f\u0438\u0441\u0430\u043d\u044b \u043d\u0430 \u043a\u0430\u043d\u0430\u043b: {len(_gw_nosub)} \u2014 \u043f\u043e\u0437\u043e\u0432\u0438 \u0438\u0445")
@@ -2085,27 +2029,15 @@ async def _show_profile(message: Message, user, edit: bool = False):
         import logging as _lg_gw
         _lg_gw.warning(f"\u043f\u0440\u043e\u0444\u0438\u043b\u044c: \u043a\u043e\u043d\u043a\u0443\u0440\u0441 {uid}: {_e_gw}")
 
-    text = (
-        f"\ud83d\udc64 <b>\u041f\u0440\u043e\u0444\u0438\u043b\u044c</b>\n\n"
-        f"\ud83c\udd94 ID: <code>{uid}</code>\n"
-        f"\ud83d\udc4b \u0418\u043c\u044f: {safe_name}\n\n"
-        f"\ud83d\udcb5 <b>\u0411\u0430\u043b\u0430\u043d\u0441: {cr} \u043a\u0440\u0435\u0434\u0438\u0442\u043e\u0432</b>"
-        f"{coins_block}"
-        f"{refs_block}\n\n"
-        f"\ud83d\udcca <b>\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430:</b>\n"
-        f"  <b>\u0413\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0439:</b> {total_gens}\n"
-        f"  <b>\u041a\u0440\u0435\u0434\u0438\u0442\u043e\u0432 \u043f\u043e\u0442\u0440\u0430\u0447\u0435\u043d\u043e:</b> {total_credits_spent}"
-        + model_lines
-        + subs_block
-        + _gw_block
-    )
+    text = (f"<b>Баланс: {cr} кр</b> · генераций: {total_gens}"
+            f"{coins_block}{model_lines}{refs_block}{_gw_block}{subs_block}")
     # БАГ 6 FIX: кнопка Активировать Claude если есть pending
     _claude_pending_btn = []
     try:
         _cp = await get_claude_pending_activation(uid)
         if _cp:
             _claude_pending_btn = [[InlineKeyboardButton(
-                text=f"⚡ Активировать Claude {_cp.get('plan_name', '')}", style="success",
+                text="⚡ Активировать Claude", style="success",
                 callback_data="claude_reopen_webapp"
             )]]
     except Exception:
@@ -2122,37 +2054,19 @@ async def _show_profile(message: Message, user, edit: bool = False):
         pass
 
     from keyboards import esim_profile_row
+    purchases_row = [btn for row in esim_profile_row() for btn in row]
+    purchases_row.append(InlineKeyboardButton(text="🧾 Покупки", callback_data="profile_history"))
     kb_profile = InlineKeyboardMarkup(inline_keyboard=[
-        *esim_profile_row(),
+        [_eib("Купить кредиты", "menu_buy"),
+         InlineKeyboardButton(text="⭐ Избранное", callback_data="menu_favorites")],
+        purchases_row,
+        [_eib("Пригласить друга", "menu_ref"), _eib("Мои подписки", "menu_subs")],
         *_claude_pending_btn,
         *_gw_btn,
         *_partner_btn,
-        [_eib("Пригласить друга", "menu_ref")],
-        [_eib("Мои подписки", "menu_subs"),
-         _eib("Покупки", "profile_history")],
-        [_eib("Главное меню", "back_main")],
-        [_eib("Купить кредиты", "menu_buy"),
-         _eib("Избранное", "menu_favorites")],
+        [InlineKeyboardButton(text="‹ Главное меню", callback_data="back_main")],
     ])
-    _txt = strip_surrogates(text)
-    if edit:
-        try:
-            await message.edit_text(_txt, reply_markup=kb_profile, parse_mode="HTML",
-                                    disable_web_page_preview=True)
-            return
-        except Exception:
-            # сообщение с медиа/уже удалено — заменяем новым
-            try:
-                await message.delete()
-            except Exception:
-                pass
-    try:
-        await message.answer(_txt, reply_markup=kb_profile, parse_mode="HTML",
-                             disable_web_page_preview=True)
-    except Exception as e:
-        import logging
-        logging.error(f"reply_profile send error uid={uid}: {e}")
-        await message.answer("⚠️ Не удалось отобразить профиль. Попробуй позже.")
+    await show_section(message, "profile", strip_surrogates(text), kb_profile, edit=edit)
 
 
 
@@ -16292,6 +16206,10 @@ async def _gift_payment_review(order_id: str, expected, received, provider: str)
         logging.error(f"gift payment review {order_id}: {e}")
 
 
+def fk_amount_short(received, expected) -> bool:
+    return bool(received and expected and received < expected - 1.0)
+
+
 async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webhook", *, checked=None) -> bool:
     """Зачисляет кредиты по оплаченному заказу.
 
@@ -16303,7 +16221,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
         payment: dict с полями user_id, credits, amount, [promo_code]
         source: "webhook" или "auto_check" - для логирования
 
-    Returns: True если зачислили, False если уже было зачислено
+    False возможен при повторе, несовпадении суммы или сбое зачисления.
     """
     user_id    = payment["user_id"]
     credits    = payment["credits"]
@@ -16331,7 +16249,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 if (_fkchk or {}).get("status") == "paid" and _recv != _exp:
                     await _gift_payment_review(order_id, _exp, _recv, "FreeKassa")
                 return False
-            if _recv and _exp and _recv < _exp - 1.0:
+            if fk_amount_short(_recv, _exp):
                 logging.error(f"FK AMOUNT MISMATCH ({source}) order={order_id} exp={_exp} recv={_recv}")
                 try:
                     await gpt_card_send(order_id, 

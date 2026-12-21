@@ -7,6 +7,7 @@ import asyncpg
 import aiohttp
 from aiohttp import web
 import anthropic
+from section_cover import show_section, show_text
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
@@ -37,6 +38,7 @@ from db import (
 )
 from keyboards import (
     _eib, kb_after, kb_aspect_image, kb_aspect_video, kb_back, kb_cancel,
+    model_button_text,
     kb_confirm, kb_error_with_alt, kb_image_brands, kb_image_models_for_brand, kb_main, kb_vid_duration,
     kb_video_brands, kb_video_models_for_brand, tg_emoji_ui, kb_gen_back_row,
 )
@@ -200,11 +202,7 @@ async def menu_image(cb: CallbackQuery, state: FSMContext):
         f'{tg_emoji_ui("iband_ideogram", "✒️")} <b>Ideogram</b> - лучший текст в картинке\n'
         f'{tg_emoji_ui("iband_grok", "⚡")} <b>Grok Imagine</b> - xAI, быстрый реализм'
     )
-    try:
-        await cb.message.edit_text(text, reply_markup=kb_image_brands(), parse_mode="HTML")
-    except Exception:
-        # Не получилось отредактировать (напр. это сообщение с фото)
-        await cb.message.answer(text, reply_markup=kb_image_brands(), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb_image_brands())
     await cb.answer()
 
 
@@ -661,7 +659,7 @@ async def after_gen_again(cb: CallbackQuery, state: FSMContext):
             reply_markup=kb_cancel(), parse_mode="HTML"
         )
     else:
-        await cb.message.answer("Выбери действие 👇", reply_markup=kb_main())
+        await show_section(cb.message, "start", "<b>Главное меню</b>", kb_main())
     await cb.answer()
 
 
@@ -746,10 +744,7 @@ async def menu_video(cb: CallbackQuery, state: FSMContext):
         f'{tg_emoji_ui("vband_flux", "🚀")} <b>FLUX 3 Max</b> - видео за секунды, от {brand_min_credits("video", "flux")} кр\n\n'
         f"⏱ <i>Время генерации: 1–10 минут</i>"
     )
-    try:
-        await cb.message.edit_text(text, reply_markup=kb_video_brands(), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb_video_brands(), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb_video_brands())
     await cb.answer()
 
 
@@ -1486,17 +1481,12 @@ async def menu_upscale(cb: CallbackQuery, state: FSMContext):
     await state.clear()
     cr = await get_credits(cb.from_user.id)
     if cr < UPSCALE_CREDIT_COST:
-        try:
-            await cb.message.edit_text(
-                f"💸 Недостаточно кредитов\n\nНужно {UPSCALE_CREDIT_COST} кр, у тебя {cr} кр.",
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [_eib("Купить кредиты", "menu_buy")],
-                    [_eib("Главное меню", "back_main")],
-                ]),
-                parse_mode="HTML"
-            )
-        except Exception:
-            pass
+        await show_text(cb.message,
+            f"💸 Недостаточно кредитов\n\nНужно {UPSCALE_CREDIT_COST} кр, у тебя {cr} кр.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [_eib("Купить кредиты", "menu_buy")],
+                [_eib("Главное меню", "back_main")],
+            ]))
         await cb.answer()
         return
     text = (
@@ -1666,9 +1656,9 @@ async def do_upscale(message: Message, state: FSMContext):
                 caption="👀 Превью",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="🔍 Улучшить ещё фото", callback_data="menu_upscale"),
-                     _eib("Главное меню", "back_main")],
-                    [InlineKeyboardButton(text="❤️ В избранное", callback_data="fav_save"),
                      _eib("Купить кредиты", "menu_buy")],
+                    [InlineKeyboardButton(text="❤️ В избранное", callback_data="fav_save"),
+                     _eib("Главное меню", "new_main")],
                 ])
             )
         except Exception as _pv_err:
@@ -2020,7 +2010,7 @@ async def menu_edit(cb: CallbackQuery, state: FSMContext):
 
     if cr < min_cost:
         try:
-            await cb.message.edit_text(
+            await show_text(cb.message,
                 f"💸 Недостаточно кредитов\n\nНужно {min_cost} кредитов, у тебя {cr} кредитов.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [_eib("Купить кредиты", "menu_buy")],
@@ -2071,17 +2061,16 @@ async def menu_edit(cb: CallbackQuery, state: FSMContext):
         eid = UI_EMOJI_IDS.get(ek, "")
         clean_name = _re_edit.sub(r'^[^\w\s]+\s*', '', m['name']).strip()
         btn = InlineKeyboardButton(
-            text=f"{clean_name} - {m['credits']} кр",
+            text=model_button_text(clean_name, m['credits']),
             callback_data=f"edit_model:{key}",
             **{"icon_custom_emoji_id": eid} if eid else {}
         )
-        rows.append([btn])
+        if not rows or len(rows[-1]) == 2:
+            rows.append([])
+        rows[-1].append(btn)
     rows.append(kb_gen_back_row())
 
-    try:
-        await cb.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
 
 
@@ -2404,7 +2393,7 @@ async def menu_anim(cb: CallbackQuery, state: FSMContext):
     min_cost = min(m["credits"] for m in active_anim.values()) if active_anim else 0
     if cr < min_cost:
         try:
-            await cb.message.edit_text(
+            await show_text(cb.message,
                 f"❌ Недостаточно кредитов\nНужно минимум {min_cost} кр, у тебя {cr} кр.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [_eib("Купить кредиты", "menu_buy")],
@@ -2417,10 +2406,7 @@ async def menu_anim(cb: CallbackQuery, state: FSMContext):
         return
 
     text, kb = _anim_menu_view(cr)
-    try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb)
     await cb.answer()
 
 
@@ -2479,7 +2465,8 @@ def _anim_brand_rows() -> list:
         if k not in seen:
             m = ANIM_MODELS[k]
             rows.append([_anim_btn(f"{_anim_clean(m)} · {m['credits']} кр", f"anim_model:{k}", k)])
-    return rows
+    buttons = [row[0] for row in rows]
+    return [buttons[i:i+2] for i in range(0, len(buttons), 2)]
 
 
 def _anim_menu_view(cr: int, back_row=None):
@@ -2882,9 +2869,9 @@ async def go_anim_confirmed(cb: CallbackQuery, state: FSMContext):
         cr_left = await get_credits(uid)
         kb_after_anim = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Ещё раз", callback_data="menu_anim"),
-             _eib("Главное меню", "back_main")],
-            [InlineKeyboardButton(text="❤️ В избранное", callback_data="fav_save"),
              _eib("Купить кредиты", "menu_buy")],
+            [InlineKeyboardButton(text="❤️ В избранное", callback_data="fav_save"),
+             _eib("Главное меню", "new_main")],
         ])
 
         # Не удаляем сообщение, а превращаем его в статус загрузки: отправка видео

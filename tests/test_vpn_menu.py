@@ -144,12 +144,15 @@ class VpnTests(unittest.TestCase):
 
     def test_client_menu_and_card_kb(self):
         text, kb = run(vm._client_view(1))
-        self.assertEqual(len(kb.inline_keyboard), 6)
-        self.assertIn("<b>BlancVPN</b>\n<i>", text)
+        self.assertEqual([len(row) for row in kb.inline_keyboard], [2, 2, 1, 1])
+        self.assertEqual(kb.inline_keyboard[-1][0].callback_data, "back_main")
+        self.assertIn("<blockquote><b>BlancVPN</b>", text)
+        self.assertLessEqual(len(text), 1024)
         s = run(vm.service("blancvpn"))
         ckb = vm._card_kb(s, 1)
         self.assertEqual(ckb.inline_keyboard[0][0].url, "https://getblancvpn.deals/?ref=alexkk")
-        self.assertEqual(ckb.inline_keyboard[1][0].callback_data, "vpn:g:blancvpn")
+        self.assertEqual(ckb.inline_keyboard[0][1].callback_data, "vpn:g:blancvpn")
+        self.assertIn("<blockquote><b>Оплата", vm.render_card(s, 1))
         # счётчик включён: сайт через редирект, Telegram-бот всё равно прямо
         self.assertTrue(vm._card_kb(s, 1, counted=True).inline_keyboard[0][0].url.startswith("https://bot.example/vpn/"))
         d = run(vm.service("durevvpn"))
@@ -180,7 +183,7 @@ class VpnTests(unittest.TestCase):
             def __init__(self):
                 super().__init__(); self.st = []
             def handle_starttag(self, t, a):
-                assert t in ("b", "i", "u", "code", "a"), t; self.st.append(t)
+                assert t in ("b", "i", "u", "code", "a", "blockquote"), t; self.st.append(t)
             def handle_endtag(self, t):
                 assert self.st and self.st.pop() == t, t
         for s in run(vm.services()):

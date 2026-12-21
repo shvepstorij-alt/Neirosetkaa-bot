@@ -7,6 +7,12 @@ import time
 import unittest
 from decimal import Decimal
 from unittest.mock import AsyncMock, Mock, patch
+from pathlib import Path
+
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.storage.base import StorageKey
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.methods import SendMessage
 
 os.environ.setdefault("BOT_TOKEN", "123:test")
 with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
@@ -16,6 +22,7 @@ with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
     import gift_orders
     import gift_shop
     import handlers_shop
+    import handlers_user
     import handlers_giftapi as chat
     import background
     import platega
@@ -246,6 +253,14 @@ class CheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.multiple(gift_shop, get_pool=AsyncMock(return_value=self.pool),
                                          offers=self.offers, deduct_coins=self.debit))
 
+    async def test_card_is_stored_outside_supplier_fields_before_coin_delivery(self):
+        card = dict(chat=123, msg=42, photo=True)
+        self.conn.fetchval.side_effect = [1, 120]
+        await gift_shop.checkout(123, self.body, card=card)
+        saved = json.loads(self.conn.fetchval.await_args_list[0].args[5])
+        self.assertEqual(saved, dict(username="alice", fields={}, card=card))
+        self.deliver.assert_awaited_once()
+
     async def test_checkout_replay_and_concurrent_conflict(self):
         self.conn.fetchval.side_effect = [1, 120, None]
         result = await gift_shop.checkout(123, self.body)
@@ -291,8 +306,10 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.state = AsyncMock()
         self.state.key = "user"
-        self.message = AsyncMock()
-        self.data = dict(product="stars", username="alice", token="selection")
+        self.message = AsyncMock(message_id=42)
+        self.message.chat.id = 123
+        self.data = dict(product="stars", username="alice", token="selection",
+                         card=dict(chat=123, msg=42, photo=True))
         self.state.get_data.side_effect = lambda: self.data.copy()
         self.state.set_data.side_effect = lambda data: setattr(self, "data", data)
         self.enterContext(patch.multiple(chat, get_coins=AsyncMock(return_value=30),
@@ -320,7 +337,8 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
             for key, value in (("username", "bobby"), ("quantity", 60), ("expPrice", 100), ("expCoins", 50)):
                 self.data = dict(original, **{key: value})
                 await chat.gift_callback(cb, self.state)
-                self.assertIn("устарел", self.message.answer.call_args.args[0])
+                self.assertIn("устарел", cb.answer.await_args.args[0])
+                self.assertTrue(cb.answer.await_args.kwargs["show_alert"])
             checkout.assert_not_awaited()
 
     async def test_chat_one_use_and_fresh_confirmation_on_coin_change(self):
@@ -339,7 +357,248 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
                           body["checkout_id"]), ("alice", 50, 90, 30, token))
         self.assertNotEqual(token, self.data["token"])
         self.assertEqual(self.data["expCoins"], 40)
-        self.assertIn("устарел", self.message.answer.call_args.args[0])
+        self.assertIn("устарел", cb.answer.await_args.args[0])
+
+
+class GiftCardTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.state = FSMContext(storage=MemoryStorage(), key=StorageKey(bot_id=1, chat_id=123, user_id=123))
+        self.client = AsyncMock()
+        self.msg = AsyncMock(bot=self.client, message_id=42, photo=[Mock()])
+        self.msg.chat.id = 123
+        self.msg.answer_photo.return_value = Mock(message_id=42, photo=[Mock(file_id="cover-id")])
+        self.cb = AsyncMock(message=self.msg, bot=self.client)
+        self.cb.from_user.id = 123
+        self.cb.from_user.username = "alice"
+        self.pool = AsyncMock()
+        self.enterContext(patch.dict("sys.modules", common=common))
+        self.enterContext(patch.object(common, "_order_ref_line", AsyncMock(return_value="Заказ #1")))
+        self.enterContext(patch.multiple(chat, is_blocked=AsyncMock(return_value=False),
+                                         get_coins=AsyncMock(return_value=0), get_pool=AsyncMock(return_value=self.pool),
+                                         _file_ids={}, _COVERS={p: Path(__file__) for p in chat._TITLES}))
+        self.enterContext(patch.multiple(gift_orders, bot=self.client, get_pool=AsyncMock(return_value=self.pool)))
+        self.enterContext(patch.multiple(gift_shop, enabled=AsyncMock(return_value=True),
+                                         offers=AsyncMock(return_value={50: (90,)})))
+
+    async def click(self, data):
+        self.cb.data = data
+        await chat.gift_callback(self.cb, self.state)
+
+    def check_screen(self, kwargs):
+        self.assertEqual(kwargs["parse_mode"], "HTML")
+        self.assertLessEqual(len(kwargs["caption"]), 1024)
+        rows = kwargs["reply_markup"].inline_keyboard
+        buttons = {b.text: b.callback_data for row in rows for b in row}
+        self.assertTrue(all(len(label) <= 24 for label in buttons))
+        self.assertIn("‹ Назад", buttons)
+        self.assertIn("Отмена", buttons)
+        return buttons
+
+    async def test_stars_input_back_invoice_and_delivery_edit_one_card(self):
+        await self.click("gft:start:stars")
+        self.check_screen(self.msg.answer_photo.await_args.kwargs)
+        await self.click("gft:other:stars")
+        text = AsyncMock(bot=self.client, text="@alice")
+        text.chat.id = text.from_user.id = 123
+        await chat.gift_input(text, self.state)
+        token = (await self.state.get_data())["token"]
+        await self.click(f"gft:custom:stars:{token}")
+        text.text = "50"
+        text.delete.side_effect = RuntimeError("deletion denied")
+        await chat.gift_input(text, self.state)
+        edit = self.client.edit_message_caption
+        buttons = self.check_screen(edit.await_args.kwargs)
+        self.assertIn("Получатель: <code>@alice</code>", edit.await_args.kwargs["caption"])
+        await self.click(buttons["‹ Назад"])
+        self.assertEqual(await self.state.get_state(), chat.GiftInput.number.state)
+        await chat.gift_input(text, self.state)
+        self.assertEqual(text.delete.await_count, 3)
+        text.answer.assert_not_awaited()
+        text.answer_photo.assert_not_awaited()
+        token = (await self.state.get_data())["token"]
+        result = dict(ok=True, paidByCoins=False, orderId="gft_test", rest=90, url="https://example.org")
+        with patch.object(gift_shop, "checkout", AsyncMock(return_value=result)) as checkout:
+            await self.click(f"gft:pay:stars:{token}:sbp")
+            card = checkout.await_args.kwargs["card"]
+            self.assertEqual(card, dict(chat=123, msg=42, photo=True))
+        self.assertIn("⏳ Ждём оплату", edit.await_args.kwargs["caption"])
+        self.assertEqual(edit.await_count, 7)
+        for call in edit.await_args_list:
+            self.check_screen(call.kwargs)
+            self.assertEqual(call.kwargs["message_id"], 42)
+        row = problem("processing")
+        row["fields_json"] = json.dumps(dict(username="alice", card=card))
+        await gift_orders.paid_card(row)
+        self.assertIn("Оплата получена", edit.await_args.kwargs["caption"])
+        row["status"] = "completed"
+        await gift_orders.complete(row)
+        self.assertIn("✅ Готово", edit.await_args.kwargs["caption"])
+        buttons = edit.await_args.kwargs["reply_markup"].inline_keyboard[0]
+        self.assertEqual([(b.text, b.callback_data) for b in buttons],
+                         [("🧾 Покупки", "profile_history:receipt"), ("‹ Главное меню", "new_main")])
+        self.assertEqual(edit.await_args.kwargs["message_id"], 42)
+        self.msg.answer_photo.assert_awaited_once()
+        self.msg.answer.assert_not_awaited()
+        self.client.send_message.assert_not_awaited()
+
+    async def test_cancel_mixed_after_provider_check_and_detach_card(self):
+        order = dict(user_id=123, status="pending", amount_rub=700, coins_spent=100, pack="gft:stars:500")
+        view = dict(product="stars", rest=700, expPrice=800)
+        for review in (False, True):
+            caption, markup = chat._invoice(view, "gft_test", "https://example.org", review=review)
+            self.assertNotIn("останется в покупках", caption)
+            cancel = markup.inline_keyboard[-1][-1].callback_data
+            self.assertEqual(cancel, "gft:cancel:stars:gft_test")
+        with patch.object(chat, "fk_get_order", AsyncMock(side_effect=[order, dict(order, status="cancelled")])), \
+                patch.multiple(common, fk_check_order_status=AsyncMock(return_value={"status": "new"}),
+                               _web_pay_rollback=AsyncMock(), fk_credit_paid_order=AsyncMock()):
+            await self.click(cancel)
+            common.fk_check_order_status.assert_awaited_once_with("gft_test", for_cancel=True)
+            common._web_pay_rollback.assert_awaited_once_with("gft_test", 123, 100)
+            common.fk_credit_paid_order.assert_not_awaited()
+        sql, oid, uid = self.pool.execute.await_args.args
+        self.assertEqual((oid, uid), ("gft_test", 123))
+        self.assertIn("client_msg_id=NULL", sql)
+        self.assertIn("fields_json-'card'", sql)
+        self.assertIn("Счёт отменён", self.client.edit_message_caption.await_args.kwargs["caption"])
+
+    async def test_cancel_checks_owner_uncertainty_payment_and_racing_webhook(self):
+        order = dict(user_id=123, status="pending", amount_rub=700, coins_spent=100, pack="gft:stars:500")
+        paid = dict(status="paid", amount=700)
+        cancel = "gft:cancel:stars:gft_test"
+        with patch.object(chat, "fk_get_order", AsyncMock(side_effect=[
+                dict(order, user_id=456), order, order, order, dict(order, status="paid")])), \
+                patch.multiple(common, fk_check_order_status=AsyncMock(side_effect=[None, paid, {"status": "new"}]),
+                               _web_pay_rollback=AsyncMock(), fk_credit_paid_order=AsyncMock()):
+            await self.click(cancel)
+            common.fk_check_order_status.assert_not_awaited()
+            await self.click(cancel)
+            self.assertIn("остаётся открыт", self.cb.answer.await_args.args[0])
+            await self.click(cancel)
+            common.fk_credit_paid_order.assert_awaited_once_with(
+                "gft_test", dict(user_id=123, credits=0, amount=700), source="manual_check", checked=paid)
+            common._web_pay_rollback.assert_not_awaited()
+            await self.click(cancel)
+            self.assertIn("не подтверждена", self.cb.answer.await_args.args[0])
+        self.client.edit_message_caption.assert_not_awaited()
+        self.pool.execute.assert_not_awaited()
+
+    async def test_back_during_checkout_preserves_selection_and_separate_invoice(self):
+        await self.click("gft:self:stars")
+        await self.click(f"gft:pick:stars:{(await self.state.get_data())['token']}:50")
+        token = (await self.state.get_data())["token"]
+        edit = self.client.edit_message_caption
+        back = self.check_screen(edit.await_args.kwargs)["‹ Назад"]
+        self.msg.answer_photo.return_value.message_id = 91
+        async def checkout(*args, **kwargs):
+            cb = AsyncMock(message=self.msg, bot=self.client, data=back)
+            cb.from_user.id = 123
+            await chat.gift_callback(cb, self.state)
+            return dict(ok=True, paidByCoins=False, orderId="gft_test", rest=90, url="https://example.org")
+        with patch.object(gift_shop, "checkout", checkout):
+            await self.click(f"gft:pay:stars:{token}:sbp")
+        self.assertIn("Сколько звёзд", edit.await_args.kwargs["caption"])
+        self.assertEqual((await self.state.get_data())["card"]["msg"], 42)
+        invoice = self.msg.answer_photo.await_args.kwargs["reply_markup"]
+        self.assertEqual(invoice.inline_keyboard[0][0].url, "https://example.org")
+        binding, cleanup = self.pool.execute.await_args_list
+        self.assertEqual(json.loads(binding.args[-1])["msg"], 91)
+        self.assertEqual(cleanup.args[1:], ("gft_test", 91))
+
+    async def test_menu_during_checkout_does_not_reuse_delivery_target(self):
+        await self.state.set_data(dict(checkout_method="coins", card=dict(chat=123, msg=42)))
+        with patch.multiple(handlers_user, get_credits=AsyncMock(return_value=1), show_section=AsyncMock()):
+            await handlers_user.back_main(self.cb, self.state)
+            self.assertFalse(handlers_user.show_section.await_args.kwargs.get("edit"))
+        row = problem("processing")
+        row["fields_json"] = json.dumps(dict(username="alice", card=dict(chat=123, msg=42)))
+        await gift_orders.paid_card(row)
+        self.assertEqual(self.client.edit_message_caption.await_args.kwargs["message_id"], 42)
+
+    async def test_cancelled_provider_hides_link_and_offers_restart(self):
+        self.pool.fetchrow.return_value = dict(problem("pending"), checkout_url="https://example.org",
+                                              payment_review_at=None)
+        self.pool.fetchval.return_value = "pending"
+        order = dict(user_id=123, status="pending", amount_rub=700, pack="gft:stars:500")
+        with patch.object(common, "fk_check_order_status", AsyncMock(return_value={"status": "cancelled"})):
+            await chat.payment_status(self.cb, order, "gft_test")
+        screen = self.client.edit_message_caption.await_args.kwargs
+        self.assertIn("Счёт отменён", screen["caption"])
+        buttons = [b for row in screen["reply_markup"].inline_keyboard for b in row]
+        self.assertFalse(any(b.url for b in buttons))
+        self.assertEqual((buttons[0].text, buttons[0].callback_data), ("Новый заказ", "gft:start:stars"))
+
+    async def test_invalid_input_then_navigation_clears_gift_state(self):
+        await self.click("gft:other:stars")
+        text = AsyncMock(bot=self.client, text="!")
+        text.chat.id = text.from_user.id = 123
+        await chat.gift_input(text, self.state)
+        error = self.client.edit_message_caption.await_args.kwargs
+        history = self.check_screen(error)["🧾 Покупки"]
+        self.assertEqual(await self.state.get_state(), chat.GiftInput.recipient.state)
+        for destination in (history, "menu_shop", "menu_profile", "back_main"):
+            self.cb.data = destination
+            await chat._leave_gift_input(AsyncMock(), self.cb, {"state": self.state})
+            self.assertIsNone(await self.state.get_state())
+            self.assertEqual(await self.state.get_data(), {})
+            await self.state.set_state(chat.GiftInput.number)
+
+    async def test_escaped_name_and_back(self):
+        await chat.choose(self.msg, self.state, "premium", 'a<&"b', card=dict(chat=123, msg=42, photo=True))
+        kwargs = self.client.edit_message_caption.await_args.kwargs
+        self.assertIn("<code>@a&lt;&amp;&quot;b</code>", kwargs["caption"])
+        self.assertEqual(self.check_screen(kwargs)["‹ Назад"], "gft:home:premium")
+
+    async def test_pending_check_and_back_keep_original_invoice(self):
+        row = problem("pending")
+        card = dict(chat=123, msg=42, photo=True)
+        row.update(fields_json=json.dumps(dict(username="alice", card=card)),
+                   checkout_url="https://example.org", payment_review_at=None)
+        order = dict(user_id=123, status="pending", amount_rub=700, pack="gft:stars:500")
+        self.pool.fetchrow.return_value = row
+        self.pool.fetchval.return_value = "pending"
+        edit = self.client.edit_message_caption
+        with patch.object(common, "fk_check_order_status", AsyncMock(return_value={"status": "new"})), \
+                patch.object(chat, "fk_get_order", AsyncMock(return_value=order)), \
+                patch.object(gift_shop, "checkout", AsyncMock()) as checkout:
+            await chat.payment_status(self.cb, order, "gft_test")
+            kwargs = edit.await_args.kwargs
+            self.assertIn("Платёж пока не виден", kwargs["caption"])
+            self.assertIn("Монетками: <b>100</b>", kwargs["caption"])
+            await self.click(self.check_screen(kwargs)["‹ Назад"])
+            await self.click(self.check_screen(edit.await_args.kwargs)["К счёту"])
+            self.assertEqual(edit.await_args.kwargs["reply_markup"].inline_keyboard[0][0].url, row["checkout_url"])
+            self.assertEqual(edit.await_count, 3)
+            checkout.assert_not_awaited()
+
+    async def test_missing_cover_and_input_error(self):
+        chat._COVERS["premium"] = Path(__file__).with_name("missing.png")
+        self.msg.photo = []
+        self.msg.answer.return_value.message_id = 42
+        await self.click("gft:start:premium")
+        self.msg.answer_photo.assert_not_awaited()
+        await self.click("gft:other:premium")
+        text = AsyncMock(bot=self.client, text="@alice")
+        text.chat.id = text.from_user.id = 123
+        gift_shop.offers.side_effect = ValueError("provider details")
+        await chat.gift_input(text, self.state)
+        kwargs = self.client.edit_message_text.await_args.kwargs
+        self.assertEqual(kwargs["message_id"], 42)
+        self.assertIn(chat._RETRY, kwargs["text"])
+        self.assertNotIn("provider details", kwargs["text"])
+        self.msg.answer.assert_awaited_once()
+
+    async def test_entry_from_shop_and_deleted_card_reuse_file_id(self):
+        caption, markup = chat.start_screen("premium", "alice")
+        self.client.send_photo.return_value = Mock(photo=[Mock(file_id="cached")])
+        request = SendMessage(chat_id=123, text=caption, reply_markup=markup)
+        await chat._shop_entry(AsyncMock(), self.client, request)
+        self.client.send_photo.assert_awaited_once()
+        self.client.edit_message_caption.side_effect = RuntimeError("message to edit not found")
+        self.msg.answer_photo.return_value.message_id = 77
+        await self.click("gft:other:premium")
+        self.assertEqual(self.msg.answer_photo.await_args.kwargs["photo"], "cached")
+        self.assertEqual((await self.state.get_data())["card"]["msg"], 77)
 
 
 class RecoveryTests(unittest.IsolatedAsyncioTestCase):

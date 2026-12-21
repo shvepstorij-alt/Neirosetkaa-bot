@@ -4,6 +4,7 @@
 Каталог и кнопка «Написать Александру» остаются. Продажа и активация
 подписок Claude живут в handlers_claude.py и сюда не входят.
 """
+from section_cover import show_section
 from aiogram import F
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
@@ -14,11 +15,7 @@ from states import ChatState
 
 
 async def _show_moved(message):
-    kb = _assistant_off_kb()
-    try:
-        await message.edit_text(CONSULT_MOVED_TEXT, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await message.answer(CONSULT_MOVED_TEXT, reply_markup=kb, parse_mode="HTML")
+    await show_section(message, "chat", CONSULT_MOVED_TEXT, _assistant_off_kb(), edit=True)
 
 
 @dp.callback_query(F.data == "menu_chat")
@@ -61,4 +58,4 @@ async def chat_message(message: Message, state: FSMContext):
     if not message.text or message.text.startswith("/"):
         return
     await state.clear()
-    await message.answer(CONSULT_MOVED_TEXT, reply_markup=_assistant_off_kb(), parse_mode="HTML")
+    await show_section(message, "chat", CONSULT_MOVED_TEXT, _assistant_off_kb())

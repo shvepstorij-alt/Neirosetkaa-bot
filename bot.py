@@ -8,6 +8,7 @@ import asyncpg
 import aiohttp
 from aiohttp import web
 import anthropic
+from section_cover import show_section, RETRY_ADVICE
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
@@ -109,7 +110,7 @@ async def handle_message(message: Message, state: FSMContext):
         pass
 
     # Консультации только в личке Александра. Каталог, оплата и ссылки остаются здесь.
-    await message.answer(CONSULT_MOVED_TEXT, reply_markup=_assistant_off_kb(), parse_mode="HTML")
+    await show_section(message, "chat", CONSULT_MOVED_TEXT, _assistant_off_kb())
 
 # ══════════════════════════════════════════════════════════
 #  ЗАПУСК
@@ -274,15 +275,14 @@ def _register_global_error_handler():
                 if cbq is not None:
                     _uid = cbq.from_user.id
                     try:
-                        await cbq.answer("⚠️ Что-то пошло не так. Попробуй ещё раз 🙏", show_alert=True)
+                        await cbq.answer("Не удалось выполнить запрос. " + RETRY_ADVICE, show_alert=True)
                     except Exception:
                         pass
                 elif msg is not None:
                     _uid = msg.from_user.id if msg.from_user else None
                     try:
                         await msg.answer(
-                            "⚠️ Что-то пошло не так при обработке запроса.\n"
-                            "Попробуй ещё раз или напиши @neirosetkaalex."
+                            "⚠️ <b>Не удалось выполнить запрос.</b>\n" + RETRY_ADVICE, parse_mode="HTML"
                         )
                     except Exception:
                         pass

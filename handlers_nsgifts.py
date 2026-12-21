@@ -12,6 +12,7 @@ import datetime as _dt_tz
 class _NoCoins(Exception):
     pass
 import time as _time_module
+from section_cover import show_text
 import asyncpg
 import aiohttp
 from aiohttp import web
@@ -410,10 +411,7 @@ async def nsg_shop(cb: CallbackQuery):
         "сразу после оплаты.\n\n"
         "<b>Выбери раздел:</b>"
     )
-    try:
-        await cb.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def _render_type_page(cb: CallbackQuery, bucket: str, page: int):
@@ -559,10 +557,7 @@ async def nsg_start(cb: CallbackQuery):
         "Подходит для App Store, iCloud+, Apple Music, Apple TV+.\n\n"
         "<b>Выбери регион пополнения:</b>"
     )
-    try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb)
 
 
 @dp.callback_query(F.data.startswith("nsg_cat:"))

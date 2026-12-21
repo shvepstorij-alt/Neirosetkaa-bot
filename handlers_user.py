@@ -8,6 +8,7 @@ import asyncpg
 import aiohttp
 from aiohttp import web
 import anthropic
+from section_cover import show_section, show_text, RETRY_ADVICE
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
@@ -33,7 +34,7 @@ from db import (
 )
 from keyboards import (
     _eib, kb_image_brands, kb_main, kb_reply, kb_video_brands, tg_emoji_ui,
-    kb_generations, kb_gen_back_row,
+    kb_generations, kb_gen_back_row, welcome_services,
 )
 from common import (
     _who_user,
@@ -240,7 +241,8 @@ async def cmd_start(message: Message, state: FSMContext):
     if is_new:
         ref_line = "🤝 Тебя пригласил друг — бонус уже на балансе!\n" if referred_by else ""
         text = WELCOME_NEW.format(
-            name=message.from_user.first_name,
+            name=tg_name(message.from_user.first_name),
+            services=welcome_services(),
             credits=credits,
             channel=ADMIN_USERNAME,
             ref_line=ref_line,
@@ -258,15 +260,16 @@ async def cmd_start(message: Message, state: FSMContext):
         _coins_line = (f"\n🪙 Монетки: <b>{_coins:.0f} ₽</b> — ими можно оплатить "
                        f"подписку в магазине") if _coins >= 1 else ""
         text = WELCOME_BACK.format(
-            name=message.from_user.first_name,
+            name=tg_name(message.from_user.first_name),
             credits=credits,
             gen_count=gen_count,
             channel=ADMIN_USERNAME,
             coins_line=_coins_line,
         )
 
-    await message.answer("👇", reply_markup=kb_reply(is_admin))
-    await message.answer(text, reply_markup=kb_main(), parse_mode="HTML", disable_web_page_preview=True)
+    await message.answer("Быстрые действия доступны на клавиатуре под чатом.",
+                         reply_markup=kb_reply(is_admin), parse_mode="HTML")
+    await show_section(message, "start", text, kb_main())
 
     # Deep-link из мини-аппки (лента рекомендаций): /start shop_<key> — открыть сервис
     if len(parts) > 1 and parts[1].startswith("shop_"):
@@ -294,7 +297,7 @@ async def cmd_start(message: Message, state: FSMContext):
 @dp.callback_query(F.data == "show_profile")
 async def show_profile_cb(cb: CallbackQuery):
     await cb.answer()
-    await reply_profile(cb.message)
+    await _show_profile(cb.message, cb.from_user, edit=True)
 
 
 @dp.message(F.text.startswith("/sub"), StateFilter("*"))
@@ -492,19 +495,16 @@ async def noop_handler(cb: CallbackQuery):
 
 @dp.callback_query(F.data == "back_main")
 async def back_main(cb: CallbackQuery, state: FSMContext):
+    current = await state.get_data()
+    # A queued Cancel from the confirmation screen can arrive during checkout.
+    # The invoice or instant coin delivery still owns this message.
+    if (current.get("checkout_method") or current.get("oid")) and isinstance(current.get("card"), dict) and (
+            current["card"].get("msg") == cb.message.message_id):
+        return await new_main_from_photo(cb, state)
     await state.clear()
     credits = await get_credits(cb.from_user.id)
-    _bm_text = (f"👋 {tg_name(cb.from_user.first_name)}, баланс: "
-                f"<b>{credits} кредитов</b>\n\nВыбери действие 👇")
-    try:
-        await cb.message.edit_text(_bm_text, reply_markup=kb_main(), parse_mode="HTML")
-    except Exception:
-        # фото/видео-сообщение — edit_text невозможен, отправляем новым
-        try:
-            await cb.message.delete()
-        except Exception:
-            pass
-        await cb.message.answer(_bm_text, reply_markup=kb_main(), parse_mode="HTML")
+    text = f"<b>Главное меню</b>\n\n{tg_name(cb.from_user.first_name)}, твой баланс: <b>{credits} кр</b>"
+    await show_section(cb.message, "start", text, kb_main(), edit=True)
     await cb.answer()
 
 @dp.callback_query(F.data == "menu_gen")
@@ -513,18 +513,9 @@ async def menu_gen(cb: CallbackQuery, state: FSMContext):
     анимация, избранное и покупка кредитов. Кнопки ведут в те же разделы."""
     await state.clear()
     credits = await get_credits(cb.from_user.id)
-    _text = (
-        f"🎨 <b>Генерации</b>\n\n"
-        f"💵 Баланс: <b>{credits} кредитов</b>\n\n"
-        f"Создавай картинки и видео лучшими нейросетями прямо здесь, "
-        f"без VPN и иностранных карт.\n\n"
-        f"Выбери раздел 👇"
-    )
-    try:
-        await cb.message.edit_text(_text, reply_markup=kb_generations(), parse_mode="HTML")
-    except Exception:
-        # сообщение с фото/видео (например, после избранного) — шлём новым
-        await cb.message.answer(_text, reply_markup=kb_generations(), parse_mode="HTML")
+    text = (f"<b>Генерации</b> · баланс: <b>{credits} кр</b>\n\n"
+            "<i>Создай фото или видео, отредактируй снимок или оживи его.</i>")
+    await show_section(cb.message, "gen", text, kb_generations(), edit=True)
     await cb.answer()
 
 
@@ -577,10 +568,7 @@ async def new_main_from_photo(cb: CallbackQuery, state: FSMContext):
     """Главное меню новым сообщением (для фото/видео где нельзя edit_text)."""
     await state.clear()
     credits = await get_credits(cb.from_user.id)
-    await cb.message.answer(
-        f"👋 Баланс: <b>{credits} кредитов</b>\n\nВыбери действие 👇",
-        reply_markup=kb_main(), parse_mode="HTML"
-    )
+    await show_section(cb.message, "start", f"<b>Главное меню</b>\n\n<b>Баланс: {credits} кр</b>", kb_main())
     await cb.answer()
 
 # ══════════════════════════════════════════════════════════
@@ -617,8 +605,8 @@ async def on_new_member(event: ChatMemberUpdated):
                  f"💳 Оформить подписку - оплата в рублях\n\n"
                  f"Жми /start — баланс и все разделы внутри 👇",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [_eib("Главное меню", "back_main")],
                 [InlineKeyboardButton(text="💌 Написать Александру", url=f"https://t.me/{PERSONAL_USERNAME}")],
+                [_eib("Главное меню", "back_main")],
             ]),
             parse_mode="HTML"
         )
@@ -634,11 +622,8 @@ async def on_new_member(event: ChatMemberUpdated):
 async def reply_main_menu(message: Message, state: FSMContext):
     await state.clear()
     credits = await get_credits(message.from_user.id)
-    await message.answer(
-        f"👋 {tg_name(message.from_user.first_name)}, баланс: "
-        f"<b>{credits} кредитов</b>\n\nВыбери действие 👇",
-        reply_markup=kb_main(), parse_mode="HTML"
-    )
+    text = f"<b>Главное меню</b>\n\n{tg_name(message.from_user.first_name)}, твой баланс: <b>{credits} кр</b>"
+    await show_section(message, "start", text, kb_main())
 
 
 @dp.message(F.text.contains("Создать фото"), StateFilter("*"))
@@ -684,7 +669,8 @@ async def menu_profile_cb(cb: CallbackQuery):
 
 
 @dp.message(F.text.contains("Мой профиль"), StateFilter("*"))
-async def reply_profile(message: Message):
+async def reply_profile(message: Message, state: FSMContext):
+    await state.clear()
     await _show_profile(message, message.from_user)
 
 
@@ -794,13 +780,13 @@ def _purchase_card(p) -> str:
     else:
         give_state = ""
     pm = _PURCHASE_PAY.get((p["payment_method"] or "").lower(), (p["payment_method"] or ""))
-    lines = [f"🧾 <b>Заказ #{p['num']}</b> — {title}",
+    lines = [f"🧾 Заказ <code>#{p['num']}</code> — {tg_name(title)}",
              f"📅 {date_str} · 💰 <b>{p['amount_rub'] or 0}₽</b>" + (f" · {pm}" if pm else ""),
              f"💳 Оплата: {pay_state}" + (f" · 📦 Выдача: {give_state}" if give_state else "")]
     if p["fk_intid"]:
-        lines.append(f"🔖 Номер платежа FreeKassa: <code>{p['fk_intid']}</code>")
+        lines.append(f"🔖 Номер платежа FreeKassa: <code>{tg_name(str(p['fk_intid']))}</code>")
     if p["promo_code"]:
-        lines.append(f"🏷 Промокод: <code>{p['promo_code']}</code>")
+        lines.append(f"🏷 Промокод: <code>{tg_name(p['promo_code'])}</code>")
     return "\n".join(lines)
 
 
@@ -838,14 +824,8 @@ async def profile_history(cb: CallbackQuery):
 
         async def _out(txt):
             txt = strip_surrogates(txt)
-            try:
-                await cb.message.edit_text(txt, reply_markup=_kb_back, parse_mode="HTML")
-            except Exception:
-                try:
-                    await cb.message.delete()
-                except Exception:
-                    pass
-                await cb.message.answer(txt, reply_markup=_kb_back, parse_mode="HTML")
+            await show_text(cb.message, txt, reply_markup=_kb_back,
+                            edit=cb.data != "profile_history:receipt")
 
         if not rows:
             await _out("🧾 <b>Мои покупки</b>\n\nПокупок пока нет.")
@@ -871,7 +851,7 @@ async def profile_history(cb: CallbackQuery):
         await _out(text)
     except Exception as e:
         logging.error(f"profile_history error uid={uid}: {e}")
-        await cb.message.answer("⚠️ Не удалось загрузить историю покупок.")
+        await cb.message.answer("Не удалось загрузить историю покупок. " + RETRY_ADVICE, parse_mode="HTML")
 
 
 FAV_PAGE = 20  # сколько избранных показывать за раз (2 альбома по 10)
@@ -949,16 +929,9 @@ async def menu_favorites(cb: CallbackQuery):
         count = await conn.fetchval("SELECT COUNT(*) FROM favorites WHERE user_id=$1", uid) or 0
 
     if count == 0:
-        try:
-            await cb.message.edit_text(
-                "❤️ <b>Избранное</b>\n\nПока пусто. Нажми ❤️ после генерации чтобы сохранить.",
-                parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    kb_gen_back_row(),
-                ])
-            )
-        except Exception:
-            pass
+        await show_text(cb.message,
+            "⭐ <b>Избранное</b>\n\nПока пусто. Нажми «В избранное» после генерации.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[kb_gen_back_row()]))
         await cb.answer()
         return
 

@@ -45,6 +45,7 @@ import logging
 import os
 import re
 
+from section_cover import show_section, show_text
 from aiogram import F
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
@@ -342,7 +343,21 @@ def render_html(s: dict, text: str, uid: int | None) -> str:
 
 
 def render_card(s: dict, uid: int, src: str = "bot") -> str:
-    return render_html(s, s["card_html"], uid)
+    card = s["card_html"]
+    # Сокращаем только стандартную карточку. Авторские тексты остаются целиком.
+    if src == "bot" and card == (s.get("base") or {}).get("card_html"):
+        parts = card.split("\n\n")
+        if len(parts) > 3 and parts[2].startswith("<b>Что внутри"):
+            parts = [parts[0], *parts[3:]]
+        # Основная ссылка уже есть в инструкции и на кнопке под карточкой.
+        main = "{link:" + s["main_link"] + "|"
+        if parts[-1].startswith("👉 " + main) and any(main in p for p in parts[:-1]):
+            parts.pop()
+        if len(parts) > 2 and parts[1].startswith("<b>Оплата") and parts[2].startswith("<b>Что учесть</b>"):
+            notes = parts.pop(2).removeprefix("<b>Что учесть</b>").strip()
+            parts[1] = f"<blockquote>{parts[1]}\n{notes}</blockquote>"
+        card = "\n\n".join(parts)
+    return render_html(s, card, uid)
 
 
 async def count_on() -> bool:
@@ -656,38 +671,42 @@ async def _client_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             _back_main_kb(),
         ])
         return text, kb
-    parts = [f"🛡 <b>VPN-подборка</b>\n\n{html.escape(await intro_lead())}"]
+    lead = await intro_lead()
+    if lead == default_intro_lead():
+        lead = "Выбери VPN с оплатой из России. У каждого сервиса есть инструкция."
+    options = []
+    buttons = []
     for s in items:
-        line = f"{_emoji_of(s)} <b>{html.escape(s['name'])}</b>"
+        line = f"<b>{html.escape(s['name'])}</b>"
         if s["short"]:
-            line += f"\n<i>{html.escape(s['short'])}</i>"
-        parts.append(line)
-    parts.append("👇 <b>Выберите сервис:</b> внутри подробности, условия и инструкция с фото.")
-    rows = [[InlineKeyboardButton(text=s["menu_button"], callback_data=f"vpn:c:{s['key']}")] for s in items]
+            line += f" · {html.escape(s['short'])}"
+        options.append(line)
+        buttons.append(InlineKeyboardButton(text=s["menu_button"][:24], callback_data=f"vpn:c:{s['key']}"))
+    text = (f"<b>VPN-подборка</b>\n<i>{html.escape(lead)}</i>\n\n"
+            "<blockquote>" + "\n".join(options) + "</blockquote>")
+    rows = [buttons[i:i+2] for i in range(0, len(buttons), 2)]
     rows.append(_back_main_kb())
-    return "\n\n".join(parts), InlineKeyboardMarkup(inline_keyboard=rows)
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _card_kb(s: dict, uid: int, counted: bool = False) -> InlineKeyboardMarkup:
     rows = []
     if s["links"].get(s["main_link"]):
-        rows.append([InlineKeyboardButton(text=f"🔗 {s['link_text']}", url=button_link(s, uid, counted))])
+        rows.append([InlineKeyboardButton(text=f"🔗 {s['link_text']}"[:24], url=button_link(s, uid, counted))])
     if s["platforms"]:
-        rows.append([InlineKeyboardButton(text=s["guide_button"] or "📸 Инструкция с фото",
-                                          callback_data=f"vpn:g:{s['key']}")])
+        guide = InlineKeyboardButton(text=(s["guide_button"] or "📸 Инструкция с фото")[:24],
+                                     callback_data=f"vpn:g:{s['key']}")
+        if rows:
+            rows[0].append(guide)
+        else:
+            rows.append([guide])
     rows.append([InlineKeyboardButton(text="⬅️ Назад к подборке", callback_data="menu_vpn")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 async def _edit_or_send(cb: CallbackQuery, text: str, kb: InlineKeyboardMarkup) -> None:
     try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
-        return
-    except Exception as e:
-        if "not modified" in str(e):
-            return
-    try:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML", disable_web_page_preview=True)
+        await show_text(cb.message, text, reply_markup=kb, disable_web_page_preview=True)
     except Exception as e:
         # Карточку правят руками в админке: битый HTML не должен оставлять
         # клиента без ответа — шлём тем же текстом без разметки.
@@ -700,7 +719,7 @@ async def _edit_or_send(cb: CallbackQuery, text: str, kb: InlineKeyboardMarkup) 
 async def menu_vpn(cb: CallbackQuery, state: FSMContext):
     await state.clear()
     text, kb = await _client_view(cb.from_user.id)
-    await _edit_or_send(cb, text, kb)
+    await show_section(cb.message, "vpn", text, kb, edit=True)
     await cb.answer()
     await log_event(cb.from_user.id, "menu", None, "bot")
 
@@ -732,7 +751,7 @@ async def vpn_guide_pick(cb: CallbackQuery):
                 pair = []
     if pair:
         rows.append(pair)
-    rows.append([InlineKeyboardButton(text=f"⬅️ Назад к {s['name']}", callback_data=f"vpn:c:{s['key']}")])
+    rows.append([InlineKeyboardButton(text="‹ К описанию VPN", callback_data=f"vpn:c:{s['key']}")])
     await _edit_or_send(cb, f"📸 <b>Инструкция: {html.escape(s['name'])}</b>\n\nНа каком устройстве подключаете?",
                         InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()

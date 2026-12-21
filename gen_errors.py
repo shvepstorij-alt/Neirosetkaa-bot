@@ -29,7 +29,9 @@ class GenError(Exception):
                  found=None):
         super().__init__(client)
         self.kind = kind
-        self.client = client
+        head, sep, advice = client.partition("\n\n")
+        self.client = (f"{head}\n\n<blockquote>{advice}</blockquote>" if sep
+                       else f"<blockquote>{client}</blockquote>")
         self.category = category
         self.raw = str(raw or "")[:1500]
         self.labels = list(labels or [])

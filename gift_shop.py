@@ -647,7 +647,11 @@ async def checkout(uid, body, *, card=None):
     use_coins = body.get("useCoins") is True or method == "coins"
     coins = body.get("expCoins", 0)
     oid = "gft_" + secrets.token_hex(12)
-    snapshot = json.dumps(fields if steam or is_esim else {"username": recipient, "fields": fields})
+    details = fields if steam or is_esim else {"username": recipient, "fields": fields}
+    if card and not is_esim:
+        # Keep Telegram presentation metadata separate from the supplier's fields.
+        details = dict(details, card=card)
+    snapshot = json.dumps(details)
     try:
         async with pool.acquire() as conn, conn.transaction():
             if product == "esim_topup":

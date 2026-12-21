@@ -58,6 +58,7 @@ import asyncpg
 import aiohttp
 from aiohttp import web
 import anthropic
+from section_cover import show_section, show_text, RETRY_ADVICE
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
@@ -90,7 +91,7 @@ from common import (
     _who_user, _pack_shop, _mark_order_fulfilled,
     shop_price_for, partner_tag, shop_price_pair,
     check_not_blocked, fk_check_order_status, fk_create_order, fk_credit_paid_order, fk_monitor_order, process_referral_bonus,
-    fk_card_line, admin_order_card_track,
+    fk_card_line, admin_order_card_track, fk_amount_short,
 )
 
 # Старые дубликаты сервисов из БД, которые надо скрыть из магазина (по названию).
@@ -168,10 +169,8 @@ async def shop_renew(cb: CallbackQuery):
 async def _build_shop_menu():
     """Строит (text, kb) магазина. Используется и inline-кнопкой, и нижней reply-кнопкой."""
     text = (
-        "🛍 <b>Магазин подписок Neirosetka</b>\n\n"
-        "<i>Оплата в рублях - по СБП, без иностранных карт.\n"
-        "Активация в течение 5-30 минут после оплаты.</i>\n\n"
-        "<b>👇 Выбери сервис:</b>"
+        "<b>Магазин подписок</b>\n\n"
+        "<i>Оплата по СБП в рублях. Активация за 5–30 минут после оплаты.</i>"
     )
     # Порядок кнопок задаётся SHOP_ORDER (по ключу ИЛИ имени, регистронезависимо).
     # Всё, что не попало в SHOP_ORDER — в конец (в порядке словаря), чтобы ничего не пропало.
@@ -206,7 +205,7 @@ async def _build_shop_menu():
         if s.get("_nsgifts"):
             _eid = _btn_emoji_id(key, s)
             row.append(InlineKeyboardButton(
-                text=s['name'] if _eid else f"{s['emoji']} {s['name']}",
+                text=(s['name'] if _eid else f"{s['emoji']} {s['name']}")[:24],
                 callback_data="nsg_start",
                 **{"icon_custom_emoji_id": _eid} if _eid else {}
             ))
@@ -218,7 +217,7 @@ async def _build_shop_menu():
             continue
         _eid = _btn_emoji_id(key, s)
         row.append(InlineKeyboardButton(
-            text=s['name'] if _eid else f"{s['emoji']} {s['name']}",
+            text=(s['name'] if _eid else f"{s['emoji']} {s['name']}")[:24],
             callback_data=f"shop_svc:{key}",
             **{"icon_custom_emoji_id": _eid} if _eid else {}
         ))
@@ -239,7 +238,7 @@ async def _build_shop_menu():
         callback_data="nsg_shop"
     )])
     rows.append([InlineKeyboardButton(
-        text="💬 Другой сервис - написать Александру",
+        text="💬 Другой сервис",
         callback_data="shop_other"
     )])
     rows.append([_eib("Главное меню", "back_main")])
@@ -250,10 +249,7 @@ async def _build_shop_menu():
 @dp.callback_query(F.data == "menu_shop")
 async def menu_shop(cb: CallbackQuery):
     text, kb = await _build_shop_menu()
-    try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_section(cb.message, "shop", text, kb, edit=True)
     await cb.answer()
 
 
@@ -262,7 +258,7 @@ async def reply_shop(message: Message, state: FSMContext):
     """Нижняя reply-кнопка «🛍️ Магазин» — открывает каталог новым сообщением."""
     await state.clear()
     text, kb = await _build_shop_menu()
-    await message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_section(message, "shop", text, kb)
 
 
 @dp.callback_query(F.data == "shop_other")
@@ -278,15 +274,12 @@ async def shop_other(cb: CallbackQuery):
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
-            text="✍️ Написать @neirosetkaalex",
+            text="✍️ Написать Александру",
             url=f"https://t.me/{PERSONAL_USERNAME}"
         )],
         [InlineKeyboardButton(text="⬅️ В магазин", callback_data="menu_shop")],
     ])
-    try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb)
     await cb.answer()
 
 
@@ -305,16 +298,12 @@ async def menu_subs(cb: CallbackQuery):
             "SELECT service_key, service_name, plan_name, expires_at FROM user_subscriptions "
             "WHERE user_id=$1 AND is_active=TRUE AND expires_at>NOW() ORDER BY expires_at", uid)
     if not rows:
-        try:
-            await cb.message.edit_text(
-                "📋 <b>Мои подписки</b>\n\nУ тебя пока нет активных подписок.\nОформи в разделе 🛍 Магазин.",
-                parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [_eib("Магазин", "menu_shop")],
-                    [_eib("Главное меню", "back_main")],
-                ]))
-        except Exception:
-            pass
+        await show_text(cb.message,
+            "📋 <b>Мои подписки</b>\n\nУ тебя пока нет активных подписок. Выбери подписку в магазине.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [_eib("Магазин", "menu_shop")],
+                [_eib("Главное меню", "back_main")],
+            ]))
         await cb.answer()
         return
     import datetime as _dt_s
@@ -333,19 +322,14 @@ async def menu_subs(cb: CallbackQuery):
         except Exception:
             days = 0
         nm = r["service_name"]; pl = r["plan_name"] or ""
-        lines.append(f"\n• <b>{nm}{(' ' + pl) if pl else ''}</b>\n  ещё {days} дн. (до {r['expires_at'].strftime('%d.%m.%Y')})")
+        lines.append(f"\n• <b>{tg_name(nm)}{(' ' + tg_name(pl)) if pl else ''}</b>\n  ещё {days} дн. (до {r['expires_at'].strftime('%d.%m.%Y')})")
         scat = SHOP_CATALOG.get(r["service_key"], {}) or {}
         plans = scat.get("plans", [])
         idx = next((i for i, p in enumerate(plans) if (p.get("name") or "") == pl), 0)
         if r["service_key"] in SHOP_CATALOG:
-            kb_rows.append([InlineKeyboardButton(text=f"🔄 Продлить {nm}", callback_data=f"sub_renew:{r['service_key']}:{idx}")])
+            kb_rows.append([InlineKeyboardButton(text=f"🔄 Продлить {nm}"[:24], callback_data=f"sub_renew:{r['service_key']}:{idx}")])
     kb_rows.append([_eib("Главное меню", "back_main")])
-    try:
-        await cb.message.edit_text("\n".join(lines), parse_mode="HTML",
-                                   reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
-    except Exception:
-        await cb.message.answer("\n".join(lines), parse_mode="HTML",
-                                reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
+    await show_text(cb.message, "\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
     await cb.answer()
 
 
@@ -411,8 +395,8 @@ async def build_service_screen(key: str, uid: int = 0, username=None):
                 if (_promo_pct > 0 and _full[i] > _prices[i]) else "")
         _pr = f"<b>{_prices[i]}₽/мес</b>{_dsc}"
         _pd = (p.get('desc') or '').strip()
-        plans_text += (f"  {_n}. <b>{p.get('name','')}</b> - {_pr}\n"
-                       + (f"     <i>{_pd}</i>\n" if _pd else ""))
+        plans_text += (f"  {_n}. <b>{tg_name(p.get('name',''))}</b> - {_pr}\n"
+                       + (f"     <blockquote>{tg_name(_pd)}</blockquote>\n" if _pd else ""))
     # Лимит Telegram — 4096 символов. У «Другого сервиса» 90+ тарифов,
     # у Cursor длинные описания → «message is too long» (20.11.2026).
     # Если не влезает — список без описаний, а если и так много — только
@@ -420,7 +404,7 @@ async def build_service_screen(key: str, uid: int = 0, username=None):
     _many = len(s["plans"]) > 12
     if len(plans_text) + len(s.get('desc') or '') > 3300:
         plans_text = "".join(
-            f"  {_n}. <b>{s['plans'][i].get('name','')}</b> - <b>{_prices[i]}₽</b>\n"
+            f"  {_n}. <b>{tg_name(s['plans'][i].get('name',''))}</b> - <b>{_prices[i]}₽</b>\n"
             for _n, i in enumerate(_order, 1))
     if len(plans_text) + len(s.get('desc') or '') > 3300 or _many:
         plans_text = "<i>Цены — на кнопках ниже.</i>\n"
@@ -433,33 +417,22 @@ async def build_service_screen(key: str, uid: int = 0, username=None):
     if len(_sd) > 1500:
         _sd = _sd[:1500].rsplit(' ', 1)[0] + '…'
     text = (
-        f"{tg_emoji(s)} <b>{s['name']}</b>\n\n"
-        + (f"<i>{_sd}</i>\n\n" if _sd else "") +
+        f"{tg_emoji(s)} <b>{tg_name(s['name'])}</b>\n\n"
+        + (f"<blockquote>{tg_name(_sd)}</blockquote>\n\n" if _sd else "") +
         f"{_promo_line}"
         f"Доступные тарифы:\n{plans_text}\n"
         f"<b>👇 Выбери тариф:</b>"
     )
-    rows = []
-    _row = []
-    for i in _order:
-        p = s["plans"][i]
-        # Одна итоговая цена; процент скидки — подписью рядом.
-        _bd = (f" (−{_promo_pct}%)"
-               if (_promo_pct > 0 and _full[i] > _prices[i]) else "")
-        if _many:
-            # Много тарифов — сетка по 3 в ряд, коротко: «21$ · 2090₽»
-            _row.append(InlineKeyboardButton(
-                text=f"{p.get('name','')} · {_prices[i]}₽",
-                callback_data=f"shop_confirm:{key}:{i}"))
-            if len(_row) == 3:
-                rows.append(_row); _row = []
-            continue
-        _btxt = f"{p.get('name','')} - {_prices[i]}₽/мес{_bd}"
-        rows.append([InlineKeyboardButton(
-            text=_btxt, callback_data=f"shop_confirm:{key}:{i}"
-        )])
-    if _row:
-        rows.append(_row)
+    buttons = []
+    for n, i in enumerate(_order, 1):
+        name = s["plans"][i].get("name") or f"Тариф {n}"
+        price = f" · {_prices[i]}₽"
+        if len(name + price) > 24:
+            # Номер совпадает с полным названием над клавиатурой. Цену не обрезаем.
+            prefix = f"{n}. "
+            name = prefix + name[:23 - len(prefix + price)].rstrip() + "…"
+        buttons.append(InlineKeyboardButton(text=name + price, callback_data=f"shop_confirm:{key}:{i}"))
+    rows = [buttons[i:i+2] for i in range(0, len(buttons), 2)]
     # Только для ChatGPT: кнопка «Установить Приложение» с премиум-эмодзи.
     if key == "chatgpt":
         try:
@@ -498,10 +471,7 @@ async def _sms_redirect(cb: CallbackQuery, key: str) -> None:
             "Нажмите «Выбрать номер»: выберите сервис и страну, оплатите — номер "
             "и код придут сюда в чат автоматически. Если код не придёт, номер "
             "можно бесплатно заменить или вернуть деньги монетками.")
-    try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb)
     await cb.answer()
 
 
@@ -526,10 +496,7 @@ async def shop_service(cb: CallbackQuery):
         await cb.answer("У этого сервиса пока нет тарифов. Напишите Александру.", show_alert=True)
         return
     text, kb = await build_service_screen(key, cb.from_user.id, cb.from_user.username)
-    try:
-        await cb.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb, parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb)
     await cb.answer()
 
 
@@ -586,6 +553,8 @@ async def gpt_install_platform(cb: CallbackQuery):
 @dp.callback_query(F.data.startswith("shop_confirm:"))
 async def shop_confirm(cb: CallbackQuery, state: FSMContext):
     """Экран подтверждения заказа - до оплаты."""
+    if await state.get_state() == ShopPromoState.waiting_code.state:
+        await state.set_state(None)
     parts = cb.data.split(":")
     key = parts[1]
     plan_idx = int(parts[2])
@@ -593,7 +562,7 @@ async def shop_confirm(cb: CallbackQuery, state: FSMContext):
         return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s["plans"]):
-        await cb.answer("Ошибка", show_alert=True)
+        await cb.answer("Тариф недоступен. " + RETRY_ADVICE, show_alert=True)
         return
     if is_sms_service(key, s.get("name", "")):
         await _sms_redirect(cb, key)
@@ -617,16 +586,16 @@ async def shop_confirm(cb: CallbackQuery, state: FSMContext):
         _psvc = (promo or {}).get("service_key")
         if ok_p and promo and promo["kind"] == "percent" and (not _psvc or _psvc == key):
             promo_discount = promo["value"]
-            promo_text = f"\n🎟 Промокод <b>{promo_code}</b>: -{promo_discount}%"
+            promo_text = f"\n🎟 Промокод <code>{tg_name(promo_code)}</code>: -{promo_discount}%"
 
     final_price = max(1, int(base_price * (100 - promo_discount) / 100)) if promo_discount > 0 else base_price
     price_line = f"<s>{base_price}₽</s> → <b>{final_price}₽</b>/мес{promo_text}" if promo_discount > 0 else f"<b>{base_price}₽/мес</b>"
 
     text = (
         f"📋 <b>Подтверждение заказа</b>\n\n"
-        f"{tg_emoji(s)} <b>{s['name']} {p['name']}</b>\n"
+        f"{tg_emoji(s)} <b>{tg_name(s['name'])} {tg_name(p['name'])}</b>\n"
         f"💵 Стоимость: {price_line}\n\n"
-        + (f"<b>Что входит:</b>\n<i>{p['desc']}</i>\n\n" if (p.get('desc') or '').strip() else "") +
+        + (f"<blockquote><b>Что входит</b>\n{tg_name(p['desc'])}</blockquote>\n\n" if (p.get('desc') or '').strip() else "") +
         f"Выбери способ оплаты:"
     )
 
@@ -644,7 +613,7 @@ async def shop_confirm(cb: CallbackQuery, state: FSMContext):
         )])
     else:
         rows.append([InlineKeyboardButton(
-            text=f"❌ Убрать промокод ({promo_code})",
+            text="Убрать промокод",
             callback_data=f"shop_promo_remove:{key}:{plan_idx}"
         )])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data=f"shop_svc:{key}")])
@@ -663,11 +632,11 @@ async def shop_promo_apply(cb: CallbackQuery, state: FSMContext):
     key, plan_idx = parts[1], parts[2]
     await state.set_state(ShopPromoState.waiting_code)
     await state.update_data(shop_promo_key=key, shop_promo_plan=plan_idx)
-    await cb.message.answer(
+    await show_text(cb.message,
         "🎟 <b>Введи промокод</b>\n\nОтправь код одним сообщением:",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🚫 Отмена", callback_data=f"shop_confirm:{key}:{plan_idx}")]
+            [InlineKeyboardButton(text="Отмена", callback_data=f"shop_confirm:{key}:{plan_idx}")]
         ])
     )
     await cb.answer()
@@ -684,7 +653,7 @@ async def shop_promo_receive(message: Message, state: FSMContext):
     ok, msg_txt, promo = await check_promo_for_user(code, uid)
     if not ok:
         await message.answer(
-            f"❌ {msg_txt}",
+            f"❌ {tg_name(msg_txt)}", parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="⬅️ Назад", callback_data=f"shop_confirm:{key}:{plan_idx}")]
             ])
@@ -707,7 +676,7 @@ async def shop_promo_receive(message: Message, state: FSMContext):
     if _psvc and _psvc != key:
         _svcname = (SHOP_CATALOG.get(_psvc, {}) or {}).get("name", _psvc)
         await message.answer(
-            f"⚠️ Этот промокод действует только на <b>{_svcname}</b> и не применяется к этому сервису.",
+            f"⚠️ Этот промокод действует только на <b>{tg_name(_svcname)}</b> и не применяется к этому сервису.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="⬅️ Назад", callback_data=f"shop_confirm:{key}:{plan_idx}")]
@@ -719,7 +688,7 @@ async def shop_promo_receive(message: Message, state: FSMContext):
     await state.update_data(**{f"shop_promo_{key}_{plan_idx}": code})
     await state.set_state(None)
     await message.answer(
-        f"✅ Промокод <b>{code}</b> применён — скидка {promo['value']}%!",
+        f"✅ Промокод <code>{tg_name(code)}</code> применён — скидка {promo['value']}%!",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="✅ Перейти к оплате", callback_data=f"shop_confirm:{key}:{plan_idx}")]
@@ -756,7 +725,7 @@ async def shop_pay_sbp(cb: CallbackQuery, state: FSMContext):
         return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s.get("plans", [])):
-        await cb.answer("Ошибка", show_alert=True)
+        await cb.answer("Тариф недоступен. " + RETRY_ADVICE, show_alert=True)
         return
     if is_sms_service(key, s.get("name", "")):
         await _sms_redirect(cb, key)
@@ -832,37 +801,37 @@ async def shop_pay_sbp(cb: CallbackQuery, state: FSMContext):
 
     text = (
         f"🏦 <b>Оплата</b>\n\n"
-        f"{tg_emoji(s)} <b>{s['name']} {p['name']}</b>\n"
-        f"💵 Сумма: {price_line}{coins_line}\n"
-        f"🧾 Номер заказа: <code>{_num_disp}</code>\n\n"
+        f"{tg_emoji(s)} <b>{tg_name(s['name'])} {tg_name(p['name'])}</b>\n"
+        f"<blockquote>💵 Сумма: {price_line}{coins_line}\n"
+        f"🧾 Номер заказа: <code>{tg_name(_num_disp)}</code></blockquote>\n\n"
         f"Выберите способ оплаты 👇"
     )
     shop_buttons = []
     if coins_used > 0 and final_shop_price == 0:
         # Полностью покрыто монетками
         shop_buttons.append([InlineKeyboardButton(
-            text=f"✅ Оплатить монетками ({coins_used}₽)",
+            text=f"🪙 Монетками · {coins_used}₽",
             callback_data=f"shop_full_coins:{key}:{plan_idx}:{coins_used}"
         )])
     elif coins_used > 0:
         # Частично монетками + остаток СБП/картой
         shop_buttons.append([InlineKeyboardButton(
-            text=f"🪙 Применить {coins_used}₽ монетками + СБП {final_shop_price}₽",
+            text=f"🪙 {coins_used}₽ + СБП {final_shop_price}₽",
             callback_data=f"shop_coins_sbp:{key}:{plan_idx}:{coins_used}"
         )])
         # «без монеток» = цена с учётом промокода, но без списания монеток.
         # Раньше тут стояла полная цена p['price'], из-за чего клиент с промокодом
         # платил больше, чем записано в заказе.
-        shop_buttons.append([InlineKeyboardButton(text=f"Оплатить СБП без монеток {price_for_link}₽", url=fk_pay_url(price_for_link, order_id), **pay_btn_kwargs())])
+        shop_buttons.append([InlineKeyboardButton(text=f"СБП без монеток {price_for_link}₽", url=fk_pay_url(price_for_link, order_id), **pay_btn_kwargs())])
         shop_buttons.append([InlineKeyboardButton(text=f"Оплатить картой {price_for_link}₽", callback_data=f"shop_pay_card:{order_id}", icon_custom_emoji_id="5357079680002310747")])
     else:
         # Два способа: СБП (форма, работает сейчас) и Карта (через API)
-        shop_buttons.append([InlineKeyboardButton(text=f"Оплатить через СБП {price_for_link}₽", url=pay_url, **pay_btn_kwargs())])
+        shop_buttons.append([InlineKeyboardButton(text=f"СБП · {price_for_link}₽", url=pay_url, **pay_btn_kwargs())])
         shop_buttons.append([InlineKeyboardButton(text=f"Оплатить картой {price_for_link}₽", callback_data=f"shop_pay_card:{order_id}", icon_custom_emoji_id="5357079680002310747")])
 
     kb = InlineKeyboardMarkup(inline_keyboard=shop_buttons + [
         [InlineKeyboardButton(
-            text="✅ Я оплатил - написать Александру",
+            text="✅ Я оплатил · написать",
             callback_data=f"shop_paid:{order_id}")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data=f"shop_confirm:{key}:{plan_idx}")],
     ])
@@ -984,7 +953,7 @@ async def shop_pay_card(cb: CallbackQuery):
         logging.error(f"shop_pay_card order={order_id}: {e}")
         # Клиенту — мягко (с возвратом к выбору), админу — точная ошибка FK
         try:
-            await cb.message.edit_text(
+            await show_text(cb.message,
                 "⚠️ Оплата картой временно недоступна. Пожалуйста, оплати через СБП.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="⬅️ Назад к оплате", callback_data=_back_cb)]]))
@@ -1002,11 +971,12 @@ async def shop_pay_card(cb: CallbackQuery):
         await cb.answer()
         return
     _txt = (f"💳 <b>Оплата картой — {int(float(amount))}₽</b>\n\n"
-            f"Нажми кнопку ниже — откроется страница оплаты картой (Visa/MasterCard/МИР). "
-            f"После оплаты подписка активируется автоматически 👇")
+            f"Заказ <code>{tg_name(order_id)}</code>\n\n"
+            "<blockquote>Открой страницу оплаты и оплати картой Visa, Mastercard или МИР. "
+            "Подписка активируется автоматически.</blockquote>")
     _kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Перейти к оплате картой", url=card_url, icon_custom_emoji_id="5357079680002310747")],
-        [InlineKeyboardButton(text="✅ Я оплатил - написать Александру", callback_data=f"shop_paid:{order_id}")],
+        [InlineKeyboardButton(text="✅ Я оплатил · написать", callback_data=f"shop_paid:{order_id}")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data=_back_cb)]])
     try:
         await cb.message.edit_text(_txt, reply_markup=_kb, parse_mode="HTML")
@@ -1026,7 +996,7 @@ async def pay_coins_credits(cb: CallbackQuery, state: FSMContext):
     key = parts[1]
     p = CREDIT_PACKS.get(key)
     if not p:
-        await cb.answer("Ошибка", show_alert=True)
+        await cb.answer("Пакет недоступен. " + RETRY_ADVICE, show_alert=True)
         return
     uid = cb.from_user.id
     # SECURITY: остаток к доплате считаем на сервере, не из callback_data.
@@ -1123,11 +1093,12 @@ async def pay_coins_credits(cb: CallbackQuery, state: FSMContext):
         await cb.message.edit_text(
             "\U0001fa99 <b>\u041c\u043e\u043d\u0435\u0442\u043a\u0438 \u043f\u0440\u0438\u043c\u0435\u043d\u0435\u043d\u044b!</b>\n\n"
             f"📦 {p['name']} - {p['credits']} кредитов\n"
+            f"Заказ <code>{order_id}</code>\n"
             f"🪙 Списано монетками: <b>{coins_used}₽</b>\n"
             f"💵 Осталось доплатить: <b>{rest}₽</b> через СБП",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text=f"Доплатить {rest}₽ через СБП", url=pay_url, **pay_btn_kwargs())],
+                [InlineKeyboardButton(text=f"СБП · {rest}₽", url=pay_url, **pay_btn_kwargs())],
                 [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu_buy")],
             ])
         )
@@ -1142,7 +1113,7 @@ async def shop_full_coins(cb: CallbackQuery, state: FSMContext):
         return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s.get("plans", [])):
-        await cb.answer("Ошибка", show_alert=True)
+        await cb.answer("Тариф недоступен. " + RETRY_ADVICE, show_alert=True)
         return
     if is_sms_service(key, s.get("name", "")):
         await _sms_redirect(cb, key)
@@ -1261,7 +1232,7 @@ async def shop_coins_sbp(cb: CallbackQuery, state: FSMContext):
         return await shop_service(cb)
     s = SHOP_CATALOG.get(key)
     if not s or plan_idx >= len(s.get("plans", [])):
-        await cb.answer("Ошибка", show_alert=True)
+        await cb.answer("Тариф недоступен. " + RETRY_ADVICE, show_alert=True)
         return
     if is_sms_service(key, s.get("name", "")):
         await _sms_redirect(cb, key)
@@ -1324,13 +1295,14 @@ async def shop_coins_sbp(cb: CallbackQuery, state: FSMContext):
     )
     await cb.message.edit_text(
         f"\U0001fa99 <b>Монетки применены!</b>\n\n"
-        f"{tg_emoji(s)} <b>{s['name']} {p['name']}</b>\n"
+        f"{tg_emoji(s)} <b>{tg_name(s['name'])} {tg_name(p['name'])}</b>\n"
+        f"Заказ <code>{tg_name(_onum_str)}</code>\n"
         f"\U0001fa99 Монетками: <b>{coins_used}\u20bd</b>\n"
         f"\U0001f4b5 Доплата СБП: <b>{rest}\u20bd</b>\n\n"
         f"После оплаты напиши Александру \U0001f447",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=f"\U0001f3e6 Оплатить {rest}\u20bd через СБП", url=pay_url)],
+            [InlineKeyboardButton(text=f"\U0001f3e6 СБП · {rest}₽", url=pay_url)],
             [InlineKeyboardButton(text="\u2705 Написать Александру", url=f"https://t.me/{PERSONAL_USERNAME}?text={msg_text}")],
             [InlineKeyboardButton(text="\u2b05\ufe0f Назад", callback_data=f"shop_confirm:{key}:{plan_idx}")],
         ])
@@ -1616,7 +1588,7 @@ async def menu_ref(cb: CallbackQuery):
                 recent_refs = []
     except Exception as e:
         logging.error(f"menu_ref DB error uid={uid}: {e}")
-        await cb.answer("⚠️ Ошибка загрузки. Попробуй снова.", show_alert=True)
+        await cb.answer("Не удалось загрузить приглашения. " + RETRY_ADVICE, show_alert=True)
         return
 
     me = await bot.get_me()
@@ -1686,14 +1658,9 @@ async def menu_ref(cb: CallbackQuery):
         f"<code>{ref_link}</code>\n\n"
         f"<i>Нажми на ссылку чтобы скопировать и отправь другу</i>"
     )
-    try:
-        await cb.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [_eib("Главное меню", "back_main")],
-        ]), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [_eib("Главное меню", "back_main")],
-        ]), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [_eib("Главное меню", "back_main")],
+    ]))
     await cb.answer()
 
 
@@ -1730,10 +1697,7 @@ async def menu_balance(cb: CallbackQuery):
         f"🎞 <b>KLING</b>\n" + "\n".join(kling_lines) + "\n\n"
         f"<i>🔹 доступно · 🔸 нужно пополнить</i>"
     )
-    try:
-        await cb.message.edit_text(text, reply_markup=kb_buy(), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb_buy(), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb_buy())
     await cb.answer()
 
 
@@ -1850,7 +1814,7 @@ async def payment_issue_handler(cb: CallbackQuery):
         except Exception:
             pass
         await cb.message.answer(
-            "⚠️ Не удалось проверить автоматически. Напиши @neirosetkaalex - он разберётся вручную.",
+            "Не удалось проверить оплату. " + RETRY_ADVICE, parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [_eib("Главное меню", "back_main")],
             ])
@@ -1861,24 +1825,23 @@ async def payment_issue_handler(cb: CallbackQuery):
 async def menu_buy(cb: CallbackQuery):
     cr = await get_credits(cb.from_user.id)
     _pack_fallbacks = {"p15": "🎯", "p25": "🥉", "p50": "🥈", "p150": "🏅", "p500": "🥇", "p1200": "💎"}
-    lines = [f"💵 <b>Баланс: {cr} кредитов</b>\n"]
+    lines = [f"<b>Баланс: {cr} кр</b> · выбери пакет"]
     for key, p in CREDIT_PACKS.items():
         raw_name = p['name'].split(' ', 1)[-1] if ' ' in p['name'] else p['name']
         ename = tg_emoji_ui(f"pack_{key}", _pack_fallbacks.get(key, ""))
         lines.append(
-            f"{ename} <b>{raw_name} - {p['credits']} кредитов - {p['price']}₽</b>\n"
-            f"<i>{p['desc']}</i>"
+            f"{ename} <b>{tg_name(raw_name)} · {p['credits']} кр · {p['price']} ₽</b>\n"
+            f"<i>{tg_name(p['desc'])}</i>"
         )
     text = "\n\n".join(lines)
-    try:
-        await cb.message.edit_text(text, reply_markup=kb_buy(), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb_buy(), parse_mode="HTML")
+    await show_text(cb.message, text, reply_markup=kb_buy())
     await cb.answer()
 
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy_pack(cb: CallbackQuery, state: FSMContext):
+    if await state.get_state() == PromoState.waiting_code.state:
+        await state.set_state(None)
     uid = cb.from_user.id
     # Блокировка распространяется и на покупку - иначе заблокированный мог бы купить пакет
     if not await check_not_blocked(cb, uid):
@@ -1898,7 +1861,7 @@ async def buy_pack(cb: CallbackQuery, state: FSMContext):
         # Код, привязанный к сервису магазина, на пакеты кредитов не действует.
         if ok_p and promo["kind"] == "percent" and not promo.get("service_key"):
             promo_discount = promo["value"]
-            promo_text = f"\n🎟 Промокод <b>{promo_code}</b>: -{promo_discount}%"
+            promo_text = f"\n🎟 Промокод <code>{tg_name(promo_code)}</code>: -{promo_discount}%"
 
     base_price = p["price"]
     final_price = max(1, int(base_price * (100 - promo_discount) / 100)) if promo_discount > 0 else base_price
@@ -1907,7 +1870,7 @@ async def buy_pack(cb: CallbackQuery, state: FSMContext):
     _pack_orig_emoji = p['name'].split(' ', 1)[0] if ' ' in p['name'] else ""
     _pack_ename = tg_emoji_ui(f"pack_{key}", _pack_orig_emoji)
     msg = (
-        f"{_pack_ename} {_pack_raw_name} - <b>{p.get('badge', '')}</b>\n\n"
+        f"{_pack_ename} {tg_name(_pack_raw_name)} · <b>{tg_name(p.get('badge'))}</b>\n\n"
         f"💎 <b>{p['credits']} кредитов</b>\n"
     )
     if promo_discount > 0:
@@ -1915,7 +1878,7 @@ async def buy_pack(cb: CallbackQuery, state: FSMContext):
     else:
         msg += f"💰 Цена: <b>{final_price}₽</b>\n\n"
     msg += (
-        f"📦 <i>{p['desc']}</i>\n\n"
+        f"<blockquote>{tg_name(p['desc'])}</blockquote>\n\n"
         f"Выбери способ оплаты:"
     )
 
@@ -1927,27 +1890,26 @@ async def buy_pack(cb: CallbackQuery, state: FSMContext):
         rest = max(0, final_price - int(coins_cover))
         if rest == 0:
             rows.append([InlineKeyboardButton(
-                text=f"🪙 Оплатить монетками ({int(coins_cover)}₽)",
+                text=f"🪙 Монетками · {int(coins_cover)}₽",
                 callback_data=f"pay_coins:{key}:0"
             )])
         else:
             rows.append([InlineKeyboardButton(
-                text=f"🪙 Частично монетками ({int(coins_cover)}₽) + СБП ({rest}₽)",
+                text=f"🪙 {int(coins_cover)}₽ + СБП {rest}₽",
                 callback_data=f"pay_coins:{key}:{rest}"
             )])
-    rows.append([InlineKeyboardButton(text=f"Оплатить через СБП - {final_price}₽", callback_data=f"payfk:{key}:sbp", **pay_btn_kwargs())])
+    rows.append([InlineKeyboardButton(text=f"СБП · {final_price}₽", callback_data=f"payfk:{key}:sbp", **pay_btn_kwargs())])
     if not promo_code:
         rows.append([InlineKeyboardButton(text="🎟 Применить промокод", callback_data=f"promo_apply:{key}")])
     else:
         rows.append([InlineKeyboardButton(text="❌ Убрать промокод", callback_data=f"promo_remove:{key}")])
+    rows.append([InlineKeyboardButton(text="‹ Назад к пакетам", callback_data="menu_buy")])
     rows.append([_eib("Главное меню", "back_main")])
 
     await state.update_data(promo_pack=key, promo_final_price=final_price)
 
-    try:
-        await cb.message.edit_text(msg, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(msg, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+    await show_text(cb.message, msg, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+                    edit=getattr(cb, "edit_card", True))
     await cb.answer()
 
 
@@ -1956,11 +1918,11 @@ async def promo_apply(cb: CallbackQuery, state: FSMContext):
     key = cb.data.split(":")[1]
     await state.update_data(promo_pack=key)
     await state.set_state(PromoState.waiting_code)
-    await cb.message.answer(
+    await show_text(cb.message,
         "🎟 <b>Введи промокод:</b>\n\n"
-        "<i>Например: NEWYEAR25</i>",
+        "<blockquote>Отправь код одним сообщением, например <code>NEWYEAR25</code>.</blockquote>",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="❌ Отмена", callback_data=f"buy:{key}")],
+            [InlineKeyboardButton(text="Отмена", callback_data=f"buy:{key}")],
         ]),
         parse_mode="HTML"
     )
@@ -1980,14 +1942,14 @@ async def promo_code_input(message: Message, state: FSMContext):
 
     ok, msg_err, promo = await check_promo_for_user(code, uid)
     if not ok:
-        await message.answer(f"❌ {msg_err}")
+        await message.answer(f"❌ {tg_name(msg_err)}", parse_mode="HTML")
         return
 
     if promo["kind"] == "percent" and promo.get("service_key"):
         # Скидка привязана к сервису магазина (ChatGPT, App Store…) — на
         # пакеты кредитов не действует. Раньше применялась. 08.10.2026
         _svcn = (SHOP_CATALOG.get(promo["service_key"], {}) or {}).get("name", promo["service_key"])
-        await message.answer(f"❌ Этот промокод действует только для {_svcn}")
+        await message.answer(f"❌ Этот промокод действует только для {tg_name(_svcn)}", parse_mode="HTML")
         return
 
     if promo["kind"] == "percent":
@@ -1995,13 +1957,14 @@ async def promo_code_input(message: Message, state: FSMContext):
         await state.update_data(promo_code=code)
         await state.set_state(None)
         await message.answer(
-            f"✅ Промокод применён: скидка <b>{promo['value']}%</b>\n\n"
+            f"✅ Промокод <code>{tg_name(code)}</code> применён: скидка <b>{promo['value']}%</b>\n\n"
             f"Возвращаемся к выбору оплаты...",
             parse_mode="HTML"
         )
         # Перерисовываем окно покупки
         class _FakeCB:
             def __init__(self, msg, uid):
+                self.edit_card = False  # Промокод прислал клиент. Его сообщение не редактируем.
                 self.message = msg
                 self.from_user = type("U", (), {"id": uid})
                 self.data = f"buy:{key}"
@@ -2089,10 +2052,9 @@ async def pay_fk(cb: CallbackQuery, state: FSMContext):
         # 29.09.2026. Лучше честный отказ, чем принятые деньги без товара.
         pending_fk_payments.pop(order_id, None)
         try:
-            await cb.message.answer(
+            await show_text(cb.message,
                 "\u26a0\ufe0f <b>Не получилось создать счёт</b>\n\n"
-                "Попробуй ещё раз через минуту. Если повторится — напиши "
-                f"@{PERSONAL_USERNAME}, он поможет.",
+                + RETRY_ADVICE,
                 parse_mode="HTML")
         except Exception:
             pass
@@ -2100,7 +2062,7 @@ async def pay_fk(cb: CallbackQuery, state: FSMContext):
 
     wait_msg = None
     try:
-        wait_msg = await cb.message.answer("⏳ Создаю ссылку на оплату...")
+        wait_msg = await show_text(cb.message, "⏳ Создаю ссылку на оплату…")
     except Exception:
         pass
     try:
@@ -2144,19 +2106,12 @@ async def pay_fk(cb: CallbackQuery, state: FSMContext):
             logging.error(f"pay_fk admin notify error: {_adm_err}")
 
         # Показываем платёжную ссылку пользователю ПОСЛЕ сохранения admin_msg_id
-        if wait_msg:
-            try:
-                await wait_msg.delete()
-            except Exception:
-                pass
-        await cb.message.answer(
-            f"{label}\n\n"
-            f"📦 <b>{p['credits']} кредитов</b> - {amount}₽\n\n"
-            f"<b>Шаги:</b>\n"
-            f"1️⃣ Нажми кнопку <b>«{label}»</b> и оплати\n"
-            f"2️⃣ Возвращайся в бот - кредиты придут <b>автоматически</b> в течение 5-30 секунд\n\n"
-            f"<i>Бот проверяет статус оплаты каждые 5 секунд и зачислит кредиты сразу как только платёж пройдёт. "
-            f"Если что-то пошло не так - нажми «🔍 Проверить оплату».</i>",
+        await show_text(wait_msg or cb.message,
+            f"<b>{p['credits']} кредитов · {amount} ₽</b>\n"
+            f"Заказ <code>{order_id}</code>\n\n"
+            f"<blockquote>1. Нажми «{label}» и оплати счёт.\n"
+            "2. Вернись в бот. Кредиты обычно приходят за 5–30 секунд.\n"
+            "3. Если баланс не изменился, нажми «Проверить оплату».</blockquote>",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text=label, url=pay_url, **(pay_btn_kwargs() if method != "card" else {}))],
                 [InlineKeyboardButton(text="🔍 Проверить оплату", callback_data=f"check_pay:{order_id}")],
@@ -2171,15 +2126,23 @@ async def pay_fk(cb: CallbackQuery, state: FSMContext):
     except Exception as e:
         logging.error(f"pay_fk error: {e}")
         try:
-            if wait_msg:
-                await wait_msg.edit_text(f"❌ Ошибка создания платежа: {e}")
-            else:
-                await cb.message.answer(f"❌ Ошибка создания платежа: {e}")
+            await show_text(wait_msg or cb.message, "Не удалось создать ссылку на оплату. " + RETRY_ADVICE,
+                            reply_markup=kb_buy())
         except Exception:
             pass
         pending_fk_payments.pop(order_id, None)
     finally:
         await cb.answer()
+
+
+def _credited_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🖼️ Создать фото", callback_data="menu_image"),
+         InlineKeyboardButton(text="🎬 Создать видео", callback_data="menu_video")],
+        [InlineKeyboardButton(text="🧾 Покупки", callback_data="profile_history")],
+        [InlineKeyboardButton(text="‹ Главное меню", callback_data="back_main")],
+    ])
+
 
 
 @dp.callback_query(F.data.startswith("check_pay:"))
@@ -2189,12 +2152,16 @@ async def check_pay_handler(cb: CallbackQuery):
     uid = cb.from_user.id
 
     await cb.answer("Проверяю...")
+    # При обновлении статуса оставляем ссылку на тот же счёт.
+    markup = getattr(cb.message, "reply_markup", None)
+    pay_rows = [[button] for row in (markup.inline_keyboard if markup else [])
+                for button in row if getattr(button, "url", None)]
 
     try:
         # 1. Достаём заказ из БД
         db_order = await fk_get_order(order_id)
         if not db_order:
-            await cb.message.answer(
+            await show_text(cb.message,
                 "❌ Заказ не найден в системе.\n\n"
                 "Если ты только что создал ссылку - попробуй через 30 секунд.\n"
                 "Если ссылка была давно - создай новую через 💵 Баланс.",
@@ -2206,7 +2173,7 @@ async def check_pay_handler(cb: CallbackQuery):
 
         # 2. Проверка что это заказ этого юзера (защита)
         if db_order["user_id"] != uid:
-            await cb.message.answer("⚠️ Этот заказ принадлежит другому аккаунту.")
+            await show_text(cb.message, "⚠️ Этот заказ принадлежит другому аккаунту.")
             return
 
         if order_id.startswith("gft_"):
@@ -2216,19 +2183,15 @@ async def check_pay_handler(cb: CallbackQuery):
         # 3. Уже оплачен?
         if db_order["status"] == "paid":
             cr = await get_credits(uid)
-            await cb.message.answer(
-                f"✅ <b>Оплата уже зачислена!</b>\n\n"
+            await show_text(cb.message,
+                f"✅ <b>Оплата уже зачислена!</b>\nЗаказ <code>{tg_name(order_id)}</code>\n\n"
                 f"💵 Текущий баланс: <b>{cr} кредитов</b>",
                 parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="🖼️ Создать фото", callback_data="menu_image")],
-                    [InlineKeyboardButton(text="🎬 Создать видео", callback_data="menu_video")],
-                ])
+                reply_markup=_credited_keyboard(),
             )
             return
 
         # 4. Спрашиваем FK API
-        wait_msg = await cb.message.answer("⏳ <b>Проверяю статус оплаты...</b>", parse_mode="HTML")
         fk_status = await fk_check_order_status(order_id)
 
         if fk_status and fk_status.get("status") == "paid":
@@ -2239,36 +2202,38 @@ async def check_pay_handler(cb: CallbackQuery):
                 "amount":  db_order["amount_rub"],
                 "promo_code": db_order.get("promo_code"),
             }
-            success = await fk_credit_paid_order(order_id, payment, source="manual_check")
-            try:
-                await wait_msg.delete()
-            except Exception:
-                pass
+            success = await fk_credit_paid_order(order_id, payment, source="manual_check", checked=fk_status)
             if success:
                 cr = await get_credits(uid)
-                await cb.message.answer(
-                    f"🎉 <b>Оплата найдена и зачислена!</b>\n\n"
+                await show_text(cb.message,
+                    f"🎉 <b>Оплата найдена и зачислена!</b>\nЗаказ <code>{tg_name(order_id)}</code>\n\n"
                     f"➕ Начислено: <b>{db_order['credits']} кредитов</b>\n"
                     f"💵 Баланс: <b>{cr} кредитов</b>",
                     parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🖼️ Создать фото", callback_data="menu_image")],
-                        [InlineKeyboardButton(text="🎬 Создать видео", callback_data="menu_video")],
-                    ])
+                    reply_markup=_credited_keyboard(),
+                )
+            elif (await fk_get_order(order_id) or {}).get("status") == "paid":
+                cr = await get_credits(uid)
+                await show_text(cb.message,
+                    f"✅ Оплата уже зачислена. Заказ <code>{tg_name(order_id)}</code>\n"
+                    f"Текущий баланс: <b>{cr} кр</b>",
+                    reply_markup=_credited_keyboard(),
                 )
             else:
-                # Уже было зачислено пока проверяли (race condition)
-                cr = await get_credits(uid)
-                await cb.message.answer(
-                    f"✅ Оплата уже зачислена. Текущий баланс: <b>{cr} кр</b>",
-                    parse_mode="HTML"
-                )
+                short = fk_amount_short(float(fk_status.get("amount") or 0), float(payment["amount"]))
+                reason = ("Сумма платежа меньше суммы счёта." if short
+                          else "Не удалось подтвердить зачисление.")
+                await show_text(cb.message,
+                    f"⚠️ {reason}\nЗаказ <code>{tg_name(order_id)}</code>\n\n"
+                    "Не плати повторно. Проверь через минуту. Если кредиты не пришли, "
+                    "нажми «Сообщить об оплате» и приложи чек.",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        *pay_rows,
+                        [InlineKeyboardButton(text="🔄 Проверить ещё раз", callback_data=f"check_pay:{order_id}")],
+                        [InlineKeyboardButton(text="📩 Сообщить об оплате", callback_data=f"report_pay:{order_id}")],
+                    ]))
         else:
             # Платёж не найден или ещё не прошёл
-            try:
-                await wait_msg.delete()
-            except Exception:
-                pass
 
             status_label = ""
             if fk_status:
@@ -2277,25 +2242,27 @@ async def check_pay_handler(cb: CallbackQuery):
                 elif fk_status.get("status") == "new":
                     status_label = "\n\n<b>Статус в FreeKassa:</b> ожидает оплаты"
 
-            await cb.message.answer(
-                f"⏳ <b>Платёж пока не виден.</b>{status_label}\n\n"
-                f"<b>Что делать:</b>\n"
-                f"• Если только что оплатил - подожди 30-60 секунд и нажми «Проверить» снова\n"
-                f"• Если оплачивал давно - оплата может быть в обработке банка (до 30 минут)\n"
-                f"• Если уверен что оплатил - нажми <b>«Сообщить администратору»</b>\n\n"
-                f"<i>Бот сам автоматически зачислит кредиты в течение 20 минут после оплаты.</i>",
+            await show_text(cb.message,
+                f"⏳ <b>Платёж пока не виден.</b>{status_label}\n"
+                f"Заказ <code>{tg_name(order_id)}</code>\n\n"
+                "<blockquote>Если уже оплатил, подожди 30–60 секунд и проверь ещё раз. "
+                "Обработка в банке может занять до 30 минут.\n"
+                "Если деньги списаны, а кредиты не пришли, нажми «Сообщить об оплате».</blockquote>",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    *pay_rows,
                     [InlineKeyboardButton(text="🔄 Проверить ещё раз", callback_data=f"check_pay:{order_id}")],
-                    [InlineKeyboardButton(text="📩 Сообщить администратору", callback_data=f"report_pay:{order_id}")],
-                    [InlineKeyboardButton(text="💵 К пакетам", callback_data="menu_buy")],
+                    [InlineKeyboardButton(text="📩 Сообщить об оплате", callback_data=f"report_pay:{order_id}")],
+                    [InlineKeyboardButton(text="‹ Назад к пакетам", callback_data="menu_buy")],
+                    [InlineKeyboardButton(text="‹ Главное меню", callback_data="back_main")],
                 ])
             )
     except Exception as e:
         logging.error(f"check_pay handler error: {e}")
-        await cb.message.answer(
-            "⚠️ Ошибка при проверке. Попробуй ещё раз через минуту или напиши @neirosetkaalex.",
+        await show_text(cb.message,
+            "Не удалось проверить оплату. " + RETRY_ADVICE,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                *pay_rows,
                 [InlineKeyboardButton(text="🔄 Повторить", callback_data=f"check_pay:{order_id}")],
             ])
         )
@@ -2353,7 +2320,7 @@ async def report_pay_handler(cb: CallbackQuery):
     except Exception as e:
         logging.error(f"report_pay error: {e}")
         await cb.message.answer(
-            "⚠️ Не удалось отправить заявку. Напиши лично @neirosetkaalex.",
+            "Не удалось отправить заявку. " + RETRY_ADVICE, parse_mode="HTML",
         )
 
 
