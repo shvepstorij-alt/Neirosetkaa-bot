@@ -85,7 +85,7 @@ from db import (
     get_credits, get_pool, get_user, log_payment, redeem_promo, get_order_num, get_setting,
 )
 from keyboards import (
-    _btn_emoji_id, _eib, kb_buy, pay_btn_kwargs, tg_emoji, tg_emoji_ui,
+    _btn_emoji_id, _eib, _icon_btn, kb_buy, pay_btn_kwargs, tg_emoji, tg_emoji_ui,
 )
 from common import (
     _who_user, _pack_shop, _mark_order_fulfilled,
@@ -227,11 +227,11 @@ async def _build_shop_menu():
     if row:
         rows.append(row)
     if await gift_shop.enabled("esim"):
-        rows.insert(0, [InlineKeyboardButton(text="🌍 eSIM для поездок", callback_data="es:start")])
+        rows.insert(0, [_icon_btn("eSIM для поездок", "🌍", "gift_esim", callback_data="es:start")])
     if await gift_shop.enabled("steam"):
-        rows.insert(0, [InlineKeyboardButton(text="🎮 Пополнить Steam", callback_data="gft:start:steam")])
+        rows.insert(0, [_icon_btn("Пополнить Steam", "🎮", "gift_steam", callback_data="gft:start:steam")])
     if await gift_shop.enabled("stars"):
-        rows.insert(0, [InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="gft:start:stars")])
+        rows.insert(0, [_icon_btn("Telegram Stars", "⭐", "gift_stars", callback_data="gft:start:stars")])
     # Каталог NS Gifts: гифт-карты игр и сервисов (Battle.net, EA, Nintendo, PS, Roblox…)
     rows.append([InlineKeyboardButton(
         text="🎁 Гифт-карты и игры",

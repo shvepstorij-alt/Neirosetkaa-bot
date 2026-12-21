@@ -13,6 +13,7 @@ from aiogram.methods import EditMessageText, SendMessage
 from aiogram.types import FSInputFile, InlineKeyboardButton as Button, InlineKeyboardMarkup, InputMediaPhoto
 
 from config import ADMIN_ID, bot, dp
+import config as _cfg
 from db import fk_get_order, get_coins, get_pool, is_blocked
 import gift_orders
 import gift_shop
@@ -25,7 +26,23 @@ class GiftInput(StatesGroup):
     setting = State()
 
 
-_TITLES = {"stars": "⭐ Telegram Stars", "premium": "💎 Telegram Premium", "steam": "🎮 Пополнение Steam"}
+_TITLES = {"stars": ("gift_stars", "⭐", "Telegram Stars"), "premium": ("gift_premium", "💎", "Telegram Premium"),
+           "steam": ("gift_steam", "🎮", "Пополнение Steam")}
+
+
+def _icon_id(key):
+    ids = getattr(_cfg, "UI_EMOJI_IDS", None)
+    return ids.get(key, "") if isinstance(ids, dict) else ""
+
+
+def _emoji(key, fallback):
+    eid = _icon_id(key)
+    return f'<tg-emoji emoji-id="{eid}">{fallback}</tg-emoji>' if eid else fallback
+
+
+def _title(product):
+    key, emoji, name = _TITLES[product]
+    return _emoji(key, emoji) + " " + name
 _HINTS = {"stars": "Звёзды придут за 1–2 минуты после оплаты.",
           "premium": "Premium подключится за 1–2 минуты после оплаты.",
           "steam": "Деньги поступят на кошелёк Steam за 1–5 минут после оплаты."}
@@ -93,7 +110,7 @@ def _caption(product, prompt, data=None, *, hint=None, extra=()):
         if due < price:
             lines.append(f"Монетками: <b>{price-due}</b>")
         lines.append(f"К оплате: <b>{escape(str(due))} ₽</b>")
-    parts = [f"<b>{_TITLES[product]}</b>"]
+    parts = [f"<b>{_title(product)}</b>"]
     if lines:
         parts.append("<blockquote>" + "\n".join(lines) + "</blockquote>")
     parts.extend([escape(prompt), f"<i>{escape(hint or _HINTS[product])}</i>"])

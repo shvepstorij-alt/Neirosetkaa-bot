@@ -95,19 +95,27 @@ def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool
     _GIFT_BTNS["stars"], _GIFT_BTNS["premium"] = bool(stars), bool(premium)
 
 
+def _icon_btn(text: str, fallback: str, key: str, **kw) -> "InlineKeyboardButton":
+    """Кнопка с премиум-иконкой из UI_EMOJI_IDS; без иконки — обычное эмодзи в тексте."""
+    eid = UI_EMOJI_IDS.get(key, "")
+    if eid:
+        return InlineKeyboardButton(text=text, icon_custom_emoji_id=eid, **kw)
+    return InlineKeyboardButton(text=f"{fallback} {text}", **kw)
+
+
 def _gift_row():
     if not WEBAPP_BASE_URL:
         return []
     row = []
     if _GIFT_BTNS["stars"]:
-        row.append(InlineKeyboardButton(text="⭐ Telegram Stars",
+        row.append(_icon_btn("Telegram Stars", "⭐", "gift_stars",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="tgstars"))))
     if _GIFT_BTNS["premium"]:
-        row.append(InlineKeyboardButton(text="💎 Telegram Premium",
+        row.append(_icon_btn("Telegram Premium", "💎", "gift_premium",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="telegram"))))
     rows = [row] if row else []
     if _GIFT_BTNS["steam"]:
-        rows.append([InlineKeyboardButton(text="🎮 Пополнить Steam",
+        rows.append([_icon_btn("Пополнить Steam", "🎮", "gift_steam",
                                           web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="steam")))])
     return rows
 
@@ -123,16 +131,16 @@ def _menu_btn(text: str, callback_data: str, fallback_emoji: str) -> "InlineKeyb
 def esim_profile_row():
     if not _GIFT_BTNS["esim"] or not WEBAPP_BASE_URL:
         return []
-    return [[InlineKeyboardButton(text="📶 Мои eSIM", web_app=WebAppInfo(
+    return [[_icon_btn("Мои eSIM", "📶", "gift_esim", web_app=WebAppInfo(
         url=webapp_url("/webapp/shop", svc="esim", tab="my")))]]
 
 
 def welcome_services():
     names = [label for key, label in (("stars", "Stars"), ("premium", "Premium"), ("steam", "Steam"))
              if _GIFT_BTNS[key]]
-    extra = "\n⭐ <b>" + ", ".join(names) + "</b>" if names else ""
+    extra = "\n" + tg_emoji_ui("gift_stars", "⭐") + " <b>" + ", ".join(names) + "</b>" if names else ""
     if _GIFT_BTNS["esim"]:
-        extra += "\n📶 <b>eSIM</b> · интернет в поездках"
+        extra += "\n" + tg_emoji_ui("gift_esim", "📶") + " <b>eSIM</b> · интернет в поездках"
     return extra
 
 
@@ -147,10 +155,10 @@ def kb_main():
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
         # eSIM: кнопка открывает Mini App; без Mini App — путь в чате через «Магазин» → «eSIM для поездок».
-        *([[InlineKeyboardButton(text="📶 Связь и путешествия",
+        *([[_icon_btn("Связь и путешествия", "📶", "gift_esim",
                                  web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="esim")))]]
           if _GIFT_BTNS["esim"] and WEBAPP_BASE_URL else
-          [[InlineKeyboardButton(text="📶 Связь и путешествия", callback_data="es:menu")]]
+          [[_icon_btn("Связь и путешествия", "📶", "gift_esim", callback_data="es:menu")]]
           if _GIFT_BTNS["esim"] else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
         *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],

@@ -15,6 +15,7 @@ from aiogram.types import (BufferedInputFile, FSInputFile, InlineKeyboardButton 
 import gift_esim as esim
 import gift_shop
 from config import dp, webapp_url
+import config as _cfg
 from db import fk_get_order, get_coins, get_pool, is_blocked
 from esim_countries import flag
 from section_cover import RETRY_ADVICE
@@ -70,6 +71,27 @@ def network(p):
 
 def app_button(text="📱 Мои eSIM в Mini App", **params):
     return Button(text=text, web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="esim", tab="my", **params)))
+
+
+def _icon_id(key):
+    ids = getattr(_cfg, "UI_EMOJI_IDS", None)
+    return ids.get(key, "") if isinstance(ids, dict) else ""
+
+
+def _emoji(key, fallback):
+    eid = _icon_id(key)
+    return f'<tg-emoji emoji-id="{eid}">{fallback}</tg-emoji>' if eid else fallback
+
+
+def _E():
+    return _emoji("gift_esim", "🌍")
+
+
+def _ebtn(text, data):
+    eid = _icon_id("gift_esim")
+    if eid:
+        return Button(text=text, callback_data=data, icon_custom_emoji_id=eid)
+    return Button(text="🌍 " + text, callback_data=data)
 
 
 def cb_btn(text, data):
@@ -144,7 +166,7 @@ async def order_card(bot, row, head, status, footer):
         if order.get("coins_spent") and method == "СБП":
             method += " + монетки"
         action = "добавляем пакет" if topup else "готовим eSIM"
-        caption = (f"<b>🌍 eSIM{ref}</b>" + LINE + choice(plan) + f"\n💰 Оплачено {amount}"
+        caption = (f"<b>{_E()} eSIM{ref}</b>" + LINE + choice(plan) + f"\n💰 Оплачено {amount}"
                    + (f" · {method}" if method else "") + f"\n\nСтатус: ⚙️ {action}… обычно 10–60 секунд")
         rows = [[app_button("📱 Открыть в Mini App", order=oid)]]
     else:
@@ -171,7 +193,7 @@ def page_buttons(page, total, size, prefix):
 async def screen(uid, d, action):
     """Return caption and rows. Only the actions shown on this screen will be accepted."""
     key, _, arg = action.partition(":")
-    step, title = 1, "🌍 eSIM для поездки"
+    step, title = 1, _E() + " eSIM для поездки"
     rows, back = [], "menu"
     if key in ("home", "search", "regions", "find"):
         data = await gift_shop.esim_api(uid, "directions", {"q": d.get("q", "") if key == "find" else ""})
@@ -229,7 +251,7 @@ async def screen(uid, d, action):
                                              "country_names", "can_renew", "throttled")}, net=network(p),
                      coins=int(await get_coins(uid)), checkout_id=uuid4().hex)
         p = d["plan"]
-        title = "🌍 eSIM" + (f" · заказ #{d['num']}" if d.get("num") else " · проверка заказа")
+        title = _E() + " eSIM" + (f" · заказ #{d['num']}" if d.get("num") else " · проверка заказа")
         text = choice(p) + (" · " + d["net"] if d["net"] else "")
         location = "в Турции" if p["dest"] == "TR" else "в поездке"
         text += f"\n⏱ Срок пойдёт с первого подключения {location}"
@@ -382,7 +404,7 @@ async def esim_callback(cb, state):
             elif action in ("menu", "cancel"):
                 await state.clear()
                 markup = InlineKeyboardMarkup(inline_keyboard=[
-                    [cb_btn("🌍 eSIM для поездок", "start")],
+                    [_ebtn("eSIM для поездок", "es:start")],
                     [Button(text="‹ Главное меню", callback_data="back_main")]])
                 if key == "menu":
                     await cb.message.answer("📶 Связь и путешествия", reply_markup=markup)
