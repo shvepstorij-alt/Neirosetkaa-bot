@@ -557,8 +557,15 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.5}
 .empty .art{width:200px;height:211px;margin-bottom:14px}
 .empty h2{color:var(--ink);margin-bottom:18px}
 #vpnTile{margin-top:14px}
+#vpnTile.rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding:0 16px 6px;scroll-padding:0 16px}
+#vpnTile.rail::-webkit-scrollbar{display:none}
+#vpnTile.rail .vpn-tile{flex:0 0 86%;scroll-snap-align:start}
+#vpnTile .rail-esim .vt-tx,#vpnTile .rail-tgstars .vt-tx,#vpnTile .rail-telegram .vt-tx,#vpnTile .rail-steam .vt-tx{padding-right:22px}
 #vpnTile .vpn-tile{position:relative;overflow:hidden;margin:0;min-height:76px;padding:14px 16px;color:var(--text);background:linear-gradient(120deg,color-mix(in srgb,var(--cta) 16%,var(--card)),var(--card) 70%)}
 #vpnTile .vt-ic{width:44px;height:44px;flex:0 0 44px;border-radius:14px;display:grid;place-items:center;background:var(--cta);color:var(--on,#fff);font-size:0}
+#vpnTile .vt-ic.vt-gift{position:relative;overflow:hidden;background:var(--card);border:1px solid color-mix(in srgb,var(--cta) 25%,transparent)}
+#vpnTile .vt-gift>img{display:none!important}
+#vpnTile .vt-gift>svg{position:absolute;left:4px;top:4px;width:34px!important;height:34px!important;max-width:none;margin:0;transform:none;filter:none}
 #vpnTile .vt-tx{flex:1;min-width:0;padding-right:58px}
 #vpnTile .vt-t{color:var(--text)}
 #vpnTile .vt-s{color:var(--sub);opacity:1;line-height:1.3}
@@ -1207,10 +1214,24 @@ function _vpnEv(ev,svc,plat){ try{ fetch('/api/vpn/ev',{method:'POST',headers:{'
   body:JSON.stringify({initData:_getInitData(),ev:ev,service:svc||'',platform:plat||''})}).catch(function(){}); }catch(e){} }
 function renderVpnTile(){
   var el=document.getElementById('vpnTile'); if(!el) return;
-  var V=_vpn(); if(!V.on||!(V.items||[]).length){ el.innerHTML=''; return; }
-  el.innerHTML='<div class="vpn-tile" role="button" tabindex="0" onclick="openVpn()"><span class="vt-ic">'+studioIcon('shield',22)+'</span><div class="vt-tx"><div class="vt-t">VPN-подборка</div>'
+  var V=_vpn(), cards=[];
+  /* 21.12.2026: лента подборок — VPN, eSIM и автоматические Telegram/Steam, листается вбок. */
+  if(V.on&&(V.items||[]).length) cards.push('<div class="vpn-tile" role="button" tabindex="0" onclick="openVpn()"><span class="vt-ic">'+studioIcon('shield',22)+'</span><div class="vt-tx"><div class="vt-t">VPN-подборка</div>'
     +'<div class="vt-s">'+(V.items.length)+' проверенных VPN для нейросетей: условия и инструкции с фото</div></div>'
-    +'<i class="vt-fig art model-vpn" aria-hidden="true"></i><span class="vt-ch">'+studioIcon('right',18)+'</span></div>';
+    +'<i class="vt-fig art model-vpn" aria-hidden="true"></i><span class="vt-ch">'+studioIcon('right',18)+'</span></div>');
+  var C=window.CATALOG||{};
+  [['esim','eSIM для поездок','Интернет за границей без роуминга — QR-код за пару минут'],
+   ['tgstars','Telegram Stars','Звёзды на любой аккаунт по @username, придут за 1–2 минуты'],
+   ['telegram','Telegram Premium','Подписка на 3, 6 или 12 месяцев — выдаётся автоматически'],
+   ['steam','Пополнить Steam','Кошелёк по логину, СНГ — зачисление за 1–5 минут']].forEach(function(r){
+    var c=C[r[0]]; if(!c||!c.gift) return;
+    var ic=''; try{ ic=giftIcon(c.gift); }catch(e){}
+    cards.push('<div class="vpn-tile rail-'+r[0]+'" role="button" tabindex="0" onclick="openCard(\''+r[0]+'\')"><span class="vt-ic vt-gift">'+ic+'</span><div class="vt-tx"><div class="vt-t">'+r[1]+'</div>'
+      +'<div class="vt-s">'+r[2]+'</div></div><span class="vt-ch">'+studioIcon('right',18)+'</span></div>');
+  });
+  if(!cards.length){ el.innerHTML=''; return; }
+  el.className=cards.length>1?'rail':'';
+  el.innerHTML=cards.join('');
 }
 function _vpnShow(html){
   ['home','cabinet','card','gen'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('active');});
