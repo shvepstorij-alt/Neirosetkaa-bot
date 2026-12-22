@@ -279,7 +279,8 @@ def keyboard(data, card):
         for row in card.get('actions', []):
             buttons = [B(**b) for b in row if (b.get('callback_data') or b.get('url') or b.get('web_app')) and not
                        b.get('callback_data', '').startswith(('gptrc:', 'adm_gpt_retry:', 'gcard:', 'adm_resend:', 'adm_resend2:'))
-                       and b.get('callback_data') != 'noop']
+                       and b.get('callback_data') != 'noop'
+                       and not (card.get('no_user_link') and b.get('url', '').lower().startswith('tg://user?'))]
             if buttons:
                 rows.append(buttons)
     if card.get('token_key'):
@@ -287,6 +288,12 @@ def keyboard(data, card):
         rows.append([B(text='📄 Токен файлом', callback_data='gcard:token:' + str(data['order']['num']))])
     rows.append([B(text='📜 История и данные', callback_data='gcard:history:' + str(data['order']['num']))])
     return K(inline_keyboard=unique_button_rows(rows))
+
+
+def _keyboard_and_signature(data, card, content):
+    kb = keyboard(data, card)
+    signature = hashlib.sha256((content + kb.model_dump_json(exclude_none=True)).encode()).hexdigest()
+    return kb, signature
 
 
 async def update(oid, text='', reply_markup=None, token=None, delivery=None):
@@ -336,30 +343,36 @@ async def update(oid, text='', reply_markup=None, token=None, delivery=None):
                     except (ValueError, AttributeError):
                         card['account'] = ''
             content = render(data, card)
-            kb = keyboard(data, card)
-            signature = hashlib.sha256((content + kb.model_dump_json(exclude_none=True)).encode()).hexdigest()
+            kb, signature = _keyboard_and_signature(data, card, content)
             mid = card.get('message_id') or _sent.get(oid) or data['order'].get('admin_msg_id')
             # Persist desired state first, so a failed Telegram edit is retried by the worker.
             card['state'] = data['state']
             card['dirty'] = True
             await save(conn, PREFIX + oid, json.dumps(card, ensure_ascii=False))
             if card.get('rendered') != signature:
-                if mid:
+                while True:
                     try:
-                        await bot.edit_message_text(chat_id=ADMIN_ID, message_id=mid,
-                                                    text=content, parse_mode='HTML', reply_markup=kb)
+                        if mid:
+                            await bot.edit_message_text(chat_id=ADMIN_ID, message_id=mid,
+                                                        text=content, parse_mode='HTML', reply_markup=kb)
+                        else:
+                            msg = await bot.send_message(ADMIN_ID, content, parse_mode='HTML', reply_markup=kb)
+                            mid = msg.message_id
+                            _sent[oid] = mid
+                        break
                     except Exception as exc:
                         error = str(exc).lower()
-                        if 'message is not modified' in error:
-                            pass
-                        elif 'message to edit not found' in error:
+                        if mid and 'message is not modified' in error:
+                            break
+                        if mid and 'message to edit not found' in error:
                             mid = None
-                        else:
-                            raise
-                if not mid:
-                    msg = await bot.send_message(ADMIN_ID, content, parse_mode='HTML', reply_markup=kb)
-                    mid = msg.message_id
-                    _sent[oid] = mid
+                            continue
+                        if 'button_user_privacy_restricted' in error and not card.get('no_user_link'):
+                            card['no_user_link'] = True
+                            await save(conn, PREFIX + oid, json.dumps(card, ensure_ascii=False))
+                            kb, signature = _keyboard_and_signature(data, card, content)
+                            continue
+                        raise
                 card.update(message_id=mid, rendered=signature, dirty=bool(card.get('pending_alert')))
                 await save(conn, PREFIX + oid, json.dumps(card, ensure_ascii=False))
                 _sent.pop(oid, None)

@@ -17,8 +17,7 @@
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
   .screen{display:none}
-  .screen.active{display:block;animation:fade .25s ease}
-  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .screen.active{display:block}
   .wrap{padding:14px 14px 30px;max-width:640px;margin:0 auto}
 
   /* Верхняя мини-панель */
@@ -32,7 +31,6 @@
   .banners{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 14px;scrollbar-width:none}
   .banners::-webkit-scrollbar{height:0}
   .banner{flex:0 0 92%;scroll-snap-align:center;border-radius:16px;overflow:hidden;position:relative;cursor:pointer;display:block;padding:0;color:#fff;background:linear-gradient(135deg,#10a37f,#0c7d61)}
-  .banner:active{transform:scale(.99)}
   .banner .b-bg{position:absolute;inset:0;background-size:cover;background-position:center;z-index:0}
   .banner .b-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.05));z-index:1}
   .banner .b-content{position:relative;z-index:2;display:flex;align-items:center}
@@ -68,7 +66,6 @@
   .grid.c3 .nm,.grid.c4 .nm{font-size:12px;line-height:1.15}
   .grid.c3 .pr,.grid.c4 .pr{font-size:10.5px}
   .tile{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:9px}
-  .tile:active{transform:scale(.98)}
   .tile .ic{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.06);overflow:hidden}
   .tile .ic svg{width:30px;height:30px;display:block;fill:#fff}
   .tile .ic svg *{fill:#fff}
@@ -81,7 +78,6 @@
 
   /* ─── VPN-подборка (08.12.2026) ─── */
   .vpn-tile{display:flex;align-items:center;gap:12px;margin:0 2px 14px;padding:14px;border-radius:16px;cursor:pointer;background:linear-gradient(135deg,#1e3a8a,#0f766e);color:#fff}
-  .vpn-tile:active{transform:scale(.99)}
   .vpn-tile .vt-ic{font-size:34px;line-height:1}
   .vpn-tile .vt-t{font-size:16px;font-weight:800}
   .vpn-tile .vt-s{font-size:12px;opacity:.9;margin-top:2px}
@@ -137,7 +133,7 @@
   .pm-err{text-align:center;font-size:12.5px;color:#e5484d;padding:6px}
   .as-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .as-region{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer;font-weight:600;font-size:13px}
-  .as-region:active{transform:scale(.97)}.as-region .as-flag{font-size:20px}
+  .as-region .as-flag{font-size:20px}
   .as-region .as-rname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .empty{color:var(--text2);text-align:center;padding:40px 10px;font-size:14px}
   /* Вкладки снизу */
@@ -161,7 +157,6 @@
   .ord .o-l{color:var(--text)}.ord .o-s{color:var(--text2);font-size:11px}
   .ord .o-a{font-weight:700;white-space:nowrap}
 .ord.tap{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:12px}
-.ord.tap:active{transform:scale(.985)}
 .o-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .o-chip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--cta) 14%,transparent);color:var(--cta);white-space:nowrap}
 .o-chip.st-done{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
@@ -193,7 +188,6 @@
   .pm-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;align-items:center;justify-content:center;padding:18px}
   .pm-card{background:var(--bg2);border:1px solid var(--border);border-radius:18px;padding:14px;max-width:420px;width:100%;max-height:88vh;overflow:auto}
   .upl-btn{border:1.5px dashed var(--border);border-radius:14px;padding:22px 12px;text-align:center;color:var(--text2);font-weight:600;font-size:14px;cursor:pointer}
-  .upl-btn:active{transform:scale(.99)}
   .upl-prev{position:relative;border-radius:14px;overflow:hidden}
   .upl-prev img{width:100%;display:block;border-radius:14px;max-height:320px;object-fit:cover}
   .upl-re{margin-top:8px;text-align:center;font-size:13px;font-weight:600;color:var(--green);cursor:pointer}
@@ -232,7 +226,6 @@
   .prof .pu{font-size:12px;color:var(--text2);margin-top:2px}
   .accents{display:flex;flex-wrap:wrap;gap:12px}
   .acc{width:42px;height:42px;border-radius:50%;cursor:pointer;border:3px solid transparent;transition:transform .1s}
-  .acc:active{transform:scale(.9)}
   .acc.on{border-color:var(--text)}
 
 /* Виртуальные номера */
@@ -649,7 +642,6 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.5}
 #card-body .model-success~.plan-buy{max-width:360px;margin:0 auto}
 #card-body .pm-err:before{height:122px;margin-bottom:10px}
 #gen-body .gm-list .gm{cursor:pointer}
-#gen-body .gm-list .gm:active{transform:scale(.98)}
 
 body.kb-open .tabbar{display:none}
 #gen .gen-ta{min-height:100px}
@@ -839,7 +831,6 @@ html.ny .art{animation:nyBreathe 5s ease-in-out infinite;transform-origin:50% 10
 .es-coin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;margin:0 0 10px;padding:8px 12px;border-radius:var(--rad);background:var(--card);color:var(--ink);border:1.5px solid color-mix(in srgb,var(--gold) 70%,transparent);box-shadow:var(--shadow);cursor:pointer;text-align:center}
 .es-coin b{font-size:14px;font-weight:700}
 .es-coin small{font-size:12px;color:var(--sub)}
-.es-coin:active,.es-pay span:active{transform:scale(.98)}
 .es-wait{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin:14px 6px 16px;padding:16px 14px;border-radius:var(--rad);background:var(--card);box-shadow:var(--shadow);color:var(--sub);font-size:13.5px;line-height:1.45}
 .es-wait b{color:var(--ink);font-size:15px}
 .es-sum .p,.es-item .es-chip{flex:none}
@@ -965,6 +956,75 @@ function bannerFigure(b){
 @keyframes nkShine{from{background-position:120% 0,0 0}to{background-position:-120% 0,0 0}}
 @keyframes nkOut{to{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.nk-ld,.pm-wait::before,.pm-wait::after,.nk-wait::before,#nk-splash .nk-ld{animation:none!important}}
+</style>
+<style id="nk-motion">
+:root{
+  --nk-brand:var(--cta);
+  --nk-press:scale(.97);
+  --nk-ease:cubic-bezier(.2,.8,.2,1);
+  --nk-glow:color-mix(in srgb,var(--nk-brand) 32%,transparent);
+  --nk-rim:inset 0 0 0 1.5px var(--nk-brand),inset 0 0 14px var(--nk-glow),0 0 16px var(--nk-glow);
+}
+*{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--nk-brand)!important;outline-offset:3px}
+:is(.tile,.banner,.scene,.vpn-tile,.product-info,.plan,.gm,.es-item,.es-dest,.es-plan,.as-region,.ord,.vpn-item,.vpn-card,.sms-line,.bal,.pm-card):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)),
+:is(button:not(.product),[role="button"],[onclick]:not(.product),.ord.tap,.plan-buy,.pm,.chip,.promo-btn,.ref-copy,.vpn-btn):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)){
+  transition:transform 160ms var(--nk-ease),box-shadow 200ms ease,filter 140ms ease;
+}
+.tile:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):has(.product:active),.tile:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary))[data-nk-down],
+:is(button:not(.product),[role="button"],[onclick]:not(.product),.ord.tap,.plan-buy,.pm,.chip,.promo-btn,.ref-copy,.vpn-btn):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):not(:disabled,[aria-disabled="true"],.es-disabled *):is(:active,[data-nk-down]){
+  transform:var(--nk-press)!important;filter:brightness(1.09);box-shadow:var(--nk-rim);transition-duration:120ms;
+}
+@keyframes nk-sheen{
+  from{transform:translateX(-85%);opacity:0}
+  40%{opacity:.85}
+  to{transform:translateX(85%);opacity:0}
+}
+@media (hover:hover) and (pointer:fine){
+  :is(.tile,.banner,.scene,.vpn-tile,.product-info,.plan,.gm,.es-item,.es-dest,.es-plan,.as-region,.ord,.vpn-item,.vpn-card,.sms-line,.bal,.pm-card):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):hover,
+  :is(button:not(.product),[role="button"],[onclick]:not(.product),.ord.tap,.plan-buy,.pm,.chip,.promo-btn,.ref-copy,.vpn-btn):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):not(:disabled,[aria-disabled="true"],.es-disabled *):hover{box-shadow:var(--nk-rim)!important}
+  [data-nk-tilt]:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):hover{
+    will-change:transform;
+    transform:perspective(650px) translateY(-2px) rotateX(var(--nk-rx)) rotateY(var(--nk-ry));
+  }
+  :is(.ic,.piece,.card-ic,.vt-ic,.as-flag,.es-flag,.es-ico,.figure,.b-emoji,.es-tabs i,.tab svg,.circle svg,.heart svg,.quick svg):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)){transition:transform 260ms var(--nk-ease)}
+  @media (prefers-reduced-motion:no-preference){
+    :is(.tile,.banner,.scene,.vpn-tile,.product-info,.plan,.gm,.es-item,.es-dest,.es-plan,.as-region,.ord,.vpn-item,.vpn-card,.sms-line,.bal,.pm-card,button,a,[role="button"]):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):hover
+      :is(.ic,.piece,.card-ic,.vt-ic,.as-flag,.es-flag,.es-ico,.figure,.b-emoji,.es-tabs i,.tab svg,.circle svg,.heart svg,.quick svg){transform:translateY(-2px) rotate(-6deg) scale(1.06)}
+  }
+  :is(.plan-buy,.promo-btn,.o-btn,.vpn-btn,.pm,.ref-copy,.es-pay span,.scene .action,.chips button,.choice,#tariffs button):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)){position:relative;overflow:clip}
+  :is(.plan-buy,.promo-btn,.o-btn,.vpn-btn,.pm,.ref-copy,.es-pay span,.scene .action,.chips button,.choice,#tariffs button):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):not(:disabled,[aria-disabled="true"],.es-disabled *):hover::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(112deg,transparent 30%,#fff7 50%,transparent 70%);
+    animation:nk-sheen 340ms ease-out;opacity:0;
+  }
+}
+/* Replaced views and newly inserted rows animate without observing the list. */
+@keyframes nk-rise{from{opacity:0;transform:translateY(8px)}}
+.screen.active:not(#card,.saved),#home.active.saved>.wrap,#card.active #detail-head>.studio-head,#card.active #card-body>div:only-child,#card.active #card-body:not(:has(>div:only-child)){animation:nk-rise 260ms var(--nk-ease)}
+:is(.tile,.banner,.vpn-tile,.es-item,.es-dest,.es-plan,.as-region,.ord,.vpn-item,.plan,.gm,.sms-line,#tariffs button):nth-child(-n+12){
+  animation:nk-rise 210ms var(--nk-ease) backwards;
+  &:nth-child(2){animation-delay:24ms}
+  &:nth-child(3){animation-delay:48ms}
+  &:nth-child(4){animation-delay:72ms}
+  &:nth-child(5){animation-delay:96ms}
+  &:nth-child(6){animation-delay:120ms}
+  &:nth-child(7){animation-delay:144ms}
+  &:nth-child(8){animation-delay:168ms}
+  &:nth-child(9){animation-delay:192ms}
+  &:nth-child(10){animation-delay:216ms}
+  &:nth-child(11){animation-delay:240ms}
+  &:nth-child(12){animation-delay:264ms}
+}
+.product:focus-visible{outline-offset:-3px;border-radius:inherit}
+
+@keyframes nk-slide{from{opacity:0;transform:translate(0,14px)}}
+.o-toast{animation:nk-slide 240ms var(--nk-ease)}
+@media (prefers-reduced-motion:reduce){
+  :root{--nk-press:none}
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  #nk-splash.out{display:none}
+}
 </style>
 </head>
 <body><div id="nk-splash" aria-hidden="true"><span class="nk-ld big"></span></div><script>(function(){function h(){var s=document.getElementById("nk-splash");if(s){s.classList.add("out");setTimeout(function(){s.remove()},400)}}if(document.readyState!=="loading")setTimeout(h,60);else document.addEventListener("DOMContentLoaded",function(){setTimeout(h,60)})})();</script><script>/* переход по кнопке запланированной рассылки */(function(){try{var q=new URLSearchParams(location.search),b=q.get("bc"),i=q.get("bi");if(!/^\d+$/.test(b||"")||!/^\d+$/.test(i||""))return;var k="bco:"+b+":"+i;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1")}catch(e){}addEventListener("load",function(){var t=window.Telegram&&Telegram.WebApp;fetch("/api/tg/bc-open",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:t?t.initData:"",bc:+b,bi:+i})}).catch(function(){})})}catch(e){}})();</script>
@@ -3799,6 +3859,72 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
     if(document.hidden){cancelAnimationFrame(raf);raf=0;}
     else if(!raf){raf=requestAnimationFrame(frame);}
   });
+})();
+</script>
+<script id="nk-motion-js">
+(() => {
+  const fine = matchMedia('(hover:hover) and (pointer:fine)');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const cards = '.tile,.banner,.scene,.vpn-tile,.product-info,.plan,.vpn-card';
+  const nyOwn = el => document.documentElement.classList.contains('ny') && el.matches('.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary');
+  const angle = n => Math.max(-4, Math.min(4, n)).toFixed(2) + 'deg';
+  let card, frame, x, y;
+  function reset() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (!card) return;
+    card.removeAttribute('data-nk-tilt');
+    card.style.removeProperty('--nk-rx');
+    card.style.removeProperty('--nk-ry');
+    card = null;
+  }
+  function tilt() {
+    frame = 0;
+    const r = card.getBoundingClientRect();
+    if (r.width < 96 || r.height < 72 || r.height > 420) return reset();
+    card.style.setProperty('--nk-rx', angle((.5 - (y-r.top)/r.height)*6));
+    card.style.setProperty('--nk-ry', angle(((x-r.left)/r.width - .5)*8));
+    if (!card.hasAttribute('data-nk-tilt')) card.setAttribute('data-nk-tilt', '');
+  }
+  document.addEventListener('pointermove', e => {
+    if (!fine.matches || reduce.matches || e.pointerType === 'touch') return;
+    const next = e.target.closest(cards);
+    if (card && next !== card) reset();
+    if (!next || nyOwn(next)) return;
+    card = next;
+    x = e.clientX;
+    y = e.clientY;
+    if (!frame) frame = requestAnimationFrame(tilt);
+  }, {passive:true});
+  document.addEventListener('pointerout', e => {
+    if (card && !card.contains(e.relatedTarget)) reset();
+  });
+  window.addEventListener('blur', reset);
+  document.addEventListener('pointercancel', reset);
+  fine.addEventListener?.('change', reset);
+  reduce.addEventListener?.('change', reset);
+
+  // Keep very short taps visible without delaying clicks or capturing the pointer.
+  let pressed;
+  function release() {
+    const el = pressed;
+    pressed = null;
+    if (el) setTimeout(() => {
+      if (el !== pressed) el.removeAttribute('data-nk-down');
+    }, 120);
+  }
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', release);
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0 || reduce.matches) return;
+    let el = e.target.closest('button:not(.product),[role="button"],[onclick]:not(.product),.ord.tap,.plan-buy,.pm,.chip,.promo-btn,.ref-copy,.vpn-btn,.product');
+    if (el?.matches('.product')) el = el.closest('.tile');
+    if (!el || nyOwn(el) || el.matches(':disabled,[aria-disabled="true"],.es-disabled *')) return;
+    release();
+    pressed = el;
+    el.setAttribute('data-nk-down', '');
+  }, {passive:true});
 })();
 </script>
 </body>

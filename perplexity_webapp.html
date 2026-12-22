@@ -57,15 +57,10 @@
       padding: 5px 11px; font-size: 13px; cursor: pointer; color: var(--text2);
       transition: all .2s;
     }
-    .theme-btn:active { transform: scale(.96); }
 
     /* ── SCREENS ── */
-    .screen { display: none; animation: fadeUp .3s ease; padding-bottom: 24px; }
+    .screen { display: none; padding-bottom: 24px; }
     .screen.active { display: block; }
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(10px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
 
     /* ── BRAND HEADER ── */
     .brand-hdr { display: flex; align-items: center; gap: 12px; padding: 20px 18px 0; }
@@ -157,7 +152,6 @@
       padding: 11px 14px; margin-bottom: 14px; text-decoration: none;
       cursor: pointer; transition: opacity .15s;
     }
-    .link-card:active { opacity: .75; }
     .lc-text { font-size: 13px; font-weight: 600; color: var(--orange); }
     .lc-sub  { font-size: 10px; color: var(--text3); margin-top: 2px; }
     .lc-arrow { color: var(--orange); font-size: 18px; flex-shrink: 0; }
@@ -192,7 +186,6 @@
       cursor: pointer; -webkit-tap-highlight-color: transparent;
       font-family: inherit;
     }
-    .lc-btn:active { opacity: .7; }
     .lc-btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
 
     /* ── FIELDS ── */
@@ -234,7 +227,6 @@
       font-size: 15px; font-weight: 700; cursor: pointer;
       transition: opacity .15s, transform .1s; letter-spacing: -.2px;
     }
-    .btn:active { opacity: .85; transform: scale(.98); }
     .btn-orange {
       background: var(--orange); color: #fff;
       box-shadow: 0 4px 18px rgba(139,92,246,.35);
@@ -392,6 +384,73 @@
 @keyframes nkShine{from{background-position:120% 0,0 0}to{background-position:-120% 0,0 0}}
 @keyframes nkOut{to{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.nk-ld,.pm-wait::before,.pm-wait::after,.nk-wait::before,#nk-splash .nk-ld{animation:none!important}}
+</style>
+<style id="nk-motion">
+:root{
+  --nk-brand:var(--orange);
+  --nk-press:scale(.97);
+  --nk-ease:cubic-bezier(.2,.8,.2,1);
+  --nk-glow:color-mix(in srgb,var(--nk-brand) 32%,transparent);
+  --nk-rim:inset 0 0 0 1.5px var(--nk-brand),inset 0 0 14px var(--nk-glow),0 0 16px var(--nk-glow);
+}
+*{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--nk-brand)!important;outline-offset:3px}
+:is(.card:not(.pm),.link-card,.lc-box,.step-row),
+:is(button,[role="button"],.link-card,.lc-btn,.btn){
+  transition:transform 160ms var(--nk-ease),box-shadow 200ms ease,filter 140ms ease;
+}
+
+:is(button,[role="button"],.link-card,.lc-btn,.btn):not(:disabled,[aria-disabled="true"]):is(:active,[data-nk-down]){
+  transform:var(--nk-press)!important;filter:brightness(1.09);box-shadow:var(--nk-rim);transition-duration:120ms;
+}
+@keyframes nk-sheen{
+  from{transform:translateX(-85%);opacity:0}
+  40%{opacity:.85}
+  to{transform:translateX(85%);opacity:0}
+}
+@media (hover:hover) and (pointer:fine){
+  :is(.card:not(.pm),.link-card,.lc-box,.step-row):hover,
+  :is(button,[role="button"],.link-card,.lc-btn,.btn):not(:disabled,[aria-disabled="true"]):hover{box-shadow:var(--nk-rim)!important}
+  [data-nk-tilt]:hover{
+    will-change:transform;
+    transform:perspective(650px) translateY(-2px) rotateX(var(--nk-rx)) rotateY(var(--nk-ry));
+  }
+  :is(.card-icon,.step-ico,.lc-arrow,.theme-btn svg){transition:transform 260ms var(--nk-ease)}
+  @media (prefers-reduced-motion:no-preference){
+    :is(.card:not(.pm),.link-card,.lc-box,.step-row,button,a,[role="button"]):hover
+      :is(.card-icon,.step-ico,.lc-arrow,.theme-btn svg){transform:translateY(-2px) rotate(-6deg) scale(1.06)}
+  }
+  :is(.btn,.lc-btn){position:relative;overflow:clip}
+  :is(.btn,.lc-btn):not(:disabled,[aria-disabled="true"]):hover::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(112deg,transparent 30%,#fff7 50%,transparent 70%);
+    animation:nk-sheen 340ms ease-out;opacity:0;
+  }
+}
+/* Replaced views and newly inserted rows animate without observing the list. */
+@keyframes nk-rise{from{opacity:0;transform:translateY(8px)}}
+.screen.active{animation:nk-rise 260ms var(--nk-ease)}
+:is(.step-row,.instr-step):nth-child(-n+12){
+  animation:nk-rise 210ms var(--nk-ease) backwards;
+  &:nth-child(2){animation-delay:24ms}
+  &:nth-child(3){animation-delay:48ms}
+  &:nth-child(4){animation-delay:72ms}
+  &:nth-child(5){animation-delay:96ms}
+  &:nth-child(6){animation-delay:120ms}
+  &:nth-child(7){animation-delay:144ms}
+  &:nth-child(8){animation-delay:168ms}
+  &:nth-child(9){animation-delay:192ms}
+  &:nth-child(10){animation-delay:216ms}
+  &:nth-child(11){animation-delay:240ms}
+  &:nth-child(12){animation-delay:264ms}
+}
+@keyframes nk-slide{from{opacity:0;transform:translate(-50%,14px)}}
+#tg-hint{animation:nk-slide 240ms var(--nk-ease)}
+@media (prefers-reduced-motion:reduce){
+  :root{--nk-press:none}
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  #nk-splash.out{display:none}
+}
 </style>
 </head>
 <body><div id="nk-splash" aria-hidden="true"><span class="nk-ld big"></span></div><script>(function(){function h(){var s=document.getElementById("nk-splash");if(s){s.classList.add("out");setTimeout(function(){s.remove()},400)}}if(document.readyState!=="loading")setTimeout(h,60);else document.addEventListener("DOMContentLoaded",function(){setTimeout(h,60)})})();</script><script>/* переход по кнопке запланированной рассылки */(function(){try{var q=new URLSearchParams(location.search),b=q.get("bc"),i=q.get("bi");if(!/^\d+$/.test(b||"")||!/^\d+$/.test(i||""))return;var k="bco:"+b+":"+i;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1")}catch(e){}addEventListener("load",function(){var t=window.Telegram&&Telegram.WebApp;fetch("/api/tg/bc-open",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:t?t.initData:"",bc:+b,bi:+i})}).catch(function(){})})}catch(e){}})();</script>
@@ -1113,6 +1172,70 @@ document.addEventListener('DOMContentLoaded', function () {
   }, true);
 })();
 
+</script>
+<script id="nk-motion-js">
+(() => {
+  const fine = matchMedia('(hover:hover) and (pointer:fine)');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const cards = '.card:not(.pm),.lc-box';
+  const angle = n => Math.max(-4, Math.min(4, n)).toFixed(2) + 'deg';
+  let card, frame, x, y;
+  function reset() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (!card) return;
+    card.removeAttribute('data-nk-tilt');
+    card.style.removeProperty('--nk-rx');
+    card.style.removeProperty('--nk-ry');
+    card = null;
+  }
+  function tilt() {
+    frame = 0;
+    const r = card.getBoundingClientRect();
+    if (r.width < 96 || r.height < 72 || r.height > 420) return reset();
+    card.style.setProperty('--nk-rx', angle((.5 - (y-r.top)/r.height)*6));
+    card.style.setProperty('--nk-ry', angle(((x-r.left)/r.width - .5)*8));
+    if (!card.hasAttribute('data-nk-tilt')) card.setAttribute('data-nk-tilt', '');
+  }
+  document.addEventListener('pointermove', e => {
+    if (!fine.matches || reduce.matches || e.pointerType === 'touch') return;
+    const next = e.target.closest(cards);
+    if (card && next !== card) reset();
+    if (!next) return;
+    card = next;
+    x = e.clientX;
+    y = e.clientY;
+    if (!frame) frame = requestAnimationFrame(tilt);
+  }, {passive:true});
+  document.addEventListener('pointerout', e => {
+    if (card && !card.contains(e.relatedTarget)) reset();
+  });
+  window.addEventListener('blur', reset);
+  document.addEventListener('pointercancel', reset);
+  fine.addEventListener?.('change', reset);
+  reduce.addEventListener?.('change', reset);
+
+  // Keep very short taps visible without delaying clicks or capturing the pointer.
+  let pressed;
+  function release() {
+    const el = pressed;
+    pressed = null;
+    if (el) setTimeout(() => {
+      if (el !== pressed) el.removeAttribute('data-nk-down');
+    }, 120);
+  }
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', release);
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0 || reduce.matches) return;
+    const el = e.target.closest('button,[role="button"],.link-card,.lc-btn,.btn');
+    if (!el || el.matches(':disabled,[aria-disabled="true"]')) return;
+    release();
+    pressed = el;
+    el.setAttribute('data-nk-down', '');
+  }, {passive:true});
+})();
 </script>
 </body>
 </html>

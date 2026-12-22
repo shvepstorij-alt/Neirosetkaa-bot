@@ -31,14 +31,14 @@ html,body{margin:0;background:#000;color:var(--txt);font-family:-apple-system,Bl
 .glabel{font-size:12.5px;font-weight:600;color:var(--acc);margin:20px 4px 10px;display:flex;align-items:center;gap:7px}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px 12px;display:flex;align-items:center;gap:11px;cursor:pointer;transition:.12s}
-.card:active{transform:scale(.97);border-color:var(--acc)}.card.full{grid-column:1/-1}
+.card.full{grid-column:1/-1}
 .ic{width:36px;height:36px;border-radius:11px;background:var(--acc-soft);color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
 .lbl{font-size:13px;line-height:1.25}
 .hdr{display:flex;align-items:center;gap:10px;padding:14px 14px 8px;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
 .back{width:34px;height:34px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--txt);cursor:pointer;font-size:18px;flex-shrink:0}
-.back:active{transform:scale(.94)}.htitle{font-size:16px;font-weight:600}.hsub{font-size:11.5px;color:var(--txt2);margin-top:1px}
+.htitle{font-size:16px;font-weight:600}.hsub{font-size:11.5px;color:var(--txt2);margin-top:1px}
 .row{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px;display:flex;align-items:center;gap:12px;margin-bottom:9px;cursor:pointer;transition:.12s}
-.row:active{transform:scale(.985);border-color:var(--acc)}.row .lbl2{font-size:13.5px}.row .sub{font-size:11.5px;color:var(--txt2);margin-top:2px}
+.row .lbl2{font-size:13.5px}.row .sub{font-size:11.5px;color:var(--txt2);margin-top:2px}
 .chev{margin-left:auto;color:var(--txt3);font-size:18px}
 .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;font-weight:600}
 .tag.g{background:rgba(55,201,138,.16);color:var(--green)}.tag.r{background:rgba(240,97,122,.16);color:var(--red)}
@@ -54,7 +54,7 @@ label.fl{display:block;font-size:12px;color:var(--txt2);margin:12px 2px 6px}
 input.f,textarea.f,select.f{width:100%;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);color:var(--txt);font-size:14px;padding:11px 12px;outline:none}
 input.f:focus,textarea.f:focus{border-color:var(--acc)}textarea.f{min-height:96px;resize:vertical;font-family:inherit}
 .btn{width:100%;background:var(--acc);color:#fff;border:0;border-radius:var(--r2);padding:13px;font-size:14px;font-weight:600;cursor:pointer;margin-top:14px}
-.btn:active{transform:scale(.99)}.btn.sec{background:var(--card);color:var(--txt);border:1px solid var(--line)}
+.btn.sec{background:var(--card);color:var(--txt);border:1px solid var(--line)}
 .btn.danger{background:rgba(240,97,122,.16);color:var(--red)}.btn.row2{margin-top:0}
 .btns2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.btns3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
 .sw{width:46px;height:27px;border-radius:14px;background:#3a3d47;position:relative;flex-shrink:0;cursor:pointer;transition:.15s;margin-left:auto}
@@ -79,8 +79,8 @@ input.f:focus,textarea.f:focus{border-color:var(--acc)}textarea.f{min-height:96p
 /* hbars */
 .hb{margin-bottom:12px}.hb-l{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}.hb-l span{color:var(--txt2)}
 .hb-t{height:9px;background:var(--card2);border-radius:6px;overflow:hidden}.hb-f{height:100%;border-radius:6px;background:var(--acc)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#111;font-size:13px;font-weight:600;padding:10px 18px;border-radius:24px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
-.toast.show{opacity:1;bottom:34px}
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#fff;color:#111;font-size:13px;font-weight:600;padding:10px 18px;border-radius:24px;opacity:0;pointer-events:none;z-index:50}
+.toast.show{opacity:1}
 .tabbar{position:fixed;left:0;right:0;bottom:0;max-width:430px;margin:0 auto;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
 .tabbar a{flex:1;text-align:center;color:var(--txt3);font-size:10px;text-decoration:none;cursor:pointer}
 .tabbar a i{display:block;font-size:20px;margin-bottom:3px}.tabbar a.on{color:var(--acc)}
@@ -102,9 +102,6 @@ body.kb-open .tabbar{display:none}
 /* ── Объединённые разделы: анимации, фильтры, уровни состояния ── */
 .sub{font-size:11.5px;color:var(--txt2);line-height:1.45}.lbl2{font-size:13.5px;line-height:1.3}
 .hb .sub{margin-top:3px}.row .tag,.block .tag{display:inline-block;line-height:1.45;white-space:normal}.kv{gap:10px}.kv>span{min-width:0;overflow-wrap:anywhere}.kv>span.k{flex-shrink:1}.hsub,.htitle{overflow-wrap:anywhere}.hdr>div:last-child{min-width:0}.lbl2,.sub{overflow-wrap:anywhere}#gwcfm .sub{font-size:13px;line-height:1.5}
-.fx{animation:fxIn .32s cubic-bezier(.2,.8,.2,1) both}
-@keyframes fxIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-#app>.wrap,#app .wrap{animation:fxIn .22s ease both}
 .sk{background:linear-gradient(90deg,var(--card) 0%,var(--card2) 50%,var(--card) 100%);background-size:200% 100%;animation:skM 1.15s linear infinite;border-radius:12px}
 @keyframes skM{from{background-position:200% 0}to{background-position:-200% 0}}
 .hb-f{transition:width .7s cubic-bezier(.2,.8,.2,1)}
@@ -116,7 +113,7 @@ body.kb-open .tabbar{display:none}
 .lvl-act{border-left:3px solid var(--red)!important}.lvl-wait{border-left:3px solid var(--amber)!important}
 .lvl-done{border-left:3px solid var(--green)!important}.lvl-manual{border-left:3px solid var(--amber)!important}.lvl-off{border-left:3px solid var(--txt3)!important;opacity:.8}
 .att{display:flex;align-items:center;gap:10px;padding:10px;margin-top:8px;background:var(--card2);border-radius:var(--r2);cursor:pointer;transition:.12s}
-.att:active{transform:scale(.985)}.att .ic{width:32px;height:32px;font-size:17px}
+.att .ic{width:32px;height:32px;font-size:17px}
 .vbars{display:flex;align-items:flex-end;gap:3px;margin:6px 0 20px;position:relative}
 .vbars .vb{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;position:relative;cursor:pointer}
 .vbars .vb i{display:block;background:#3987e5;border-radius:4px 4px 0 0;min-height:2px;transition:height .6s cubic-bezier(.2,.8,.2,1)}
@@ -583,6 +580,73 @@ function bannerFigure(b){
 .sbc-cmp em{display:block;font-style:normal;font-size:11.5px;color:var(--txt2)}
 </style>
 
+<style id="nk-motion">
+:root{
+  --nk-brand:var(--cta);
+  --nk-press:scale(.97);
+  --nk-ease:cubic-bezier(.2,.8,.2,1);
+  --nk-glow:color-mix(in srgb,var(--nk-brand) 32%,transparent);
+  --nk-rim:inset 0 0 0 1.5px var(--nk-brand),inset 0 0 14px var(--nk-glow),0 0 16px var(--nk-glow);
+}
+*{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--nk-brand)!important;outline-offset:3px}
+:is(.card,.mcard,.panel:not(.list),.block,.scene,.row,.line,.att,.sbc-item,.kv[onclick],tbody tr),
+:is(button,[role="button"],[onclick],.btn,.chip,.fchip,.tabbar a,.back){
+  transition:transform 160ms var(--nk-ease),box-shadow 200ms ease,filter 140ms ease;
+}
+
+:is(button,[role="button"],[onclick],.btn,.chip,.fchip,.tabbar a,.back):not(:disabled,[aria-disabled="true"]):is(:active,[data-nk-down]){
+  transform:var(--nk-press)!important;filter:brightness(1.09);box-shadow:var(--nk-rim);transition-duration:120ms;
+}
+@keyframes nk-sheen{
+  from{transform:translateX(-85%);opacity:0}
+  40%{opacity:.85}
+  to{transform:translateX(85%);opacity:0}
+}
+@media (hover:hover) and (pointer:fine){
+  :is(.card,.mcard,.panel:not(.list),.block,.scene,.row,.line,.att,.sbc-item,.kv[onclick],tbody tr):hover,
+  :is(button,[role="button"],[onclick],.btn,.chip,.fchip,.tabbar a,.back):not(:disabled,[aria-disabled="true"]):hover{box-shadow:var(--nk-rim)!important}
+  [data-nk-tilt]:hover{
+    will-change:transform;
+    transform:perspective(650px) translateY(-2px) rotateX(var(--nk-rx)) rotateY(var(--nk-ry));
+  }
+  :is(.ic,.piece,.figure,.tabbar svg,.circle svg,.chev){transition:transform 260ms var(--nk-ease)}
+  @media (prefers-reduced-motion:no-preference){
+    :is(.card,.mcard,.scene,.row,.line,.att,.sbc-item,.kv[onclick],tbody tr,button,a,[role="button"]):hover
+      :is(.ic,.piece,.figure,.tabbar svg,.circle svg,.chev){transform:translateY(-2px) rotate(-6deg) scale(1.06)}
+  }
+  :is(.btn,.chip,.fchip,.search-toggle,.seg button){position:relative;overflow:clip}
+  :is(.btn,.chip,.fchip,.search-toggle,.seg button):not(:disabled,[aria-disabled="true"]):hover::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(112deg,transparent 30%,#fff7 50%,transparent 70%);
+    animation:nk-sheen 340ms ease-out;opacity:0;
+  }
+}
+/* Replaced views and newly inserted rows animate without observing the list. */
+@keyframes nk-rise{from{opacity:0;transform:translateY(8px)}}
+#app>.studio-head,#app>.wrap,#app>.scene{animation:nk-rise 260ms var(--nk-ease)}
+:is(.row,.line,.card,.mcard,.att,.sbc-item,tbody tr,.block.fx):nth-child(-n+12){
+  animation:nk-rise 210ms var(--nk-ease) backwards;
+  &:nth-child(2){animation-delay:24ms}
+  &:nth-child(3){animation-delay:48ms}
+  &:nth-child(4){animation-delay:72ms}
+  &:nth-child(5){animation-delay:96ms}
+  &:nth-child(6){animation-delay:120ms}
+  &:nth-child(7){animation-delay:144ms}
+  &:nth-child(8){animation-delay:168ms}
+  &:nth-child(9){animation-delay:192ms}
+  &:nth-child(10){animation-delay:216ms}
+  &:nth-child(11){animation-delay:240ms}
+  &:nth-child(12){animation-delay:264ms}
+}
+.toast{transform:translate(-50%,12px);transition:opacity 180ms,transform 240ms var(--nk-ease)}
+.toast.show{transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){
+  :root{--nk-press:none}
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  #nk-splash.out{display:none}
+}
+</style>
 </head>
 <body>
 <div class="phone">
@@ -5719,6 +5783,70 @@ boot();
   }, true);
 })();
 
+</script>
+<script id="nk-motion-js">
+(() => {
+  const fine = matchMedia('(hover:hover) and (pointer:fine)');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const cards = '.card,.mcard,.scene';
+  const angle = n => Math.max(-4, Math.min(4, n)).toFixed(2) + 'deg';
+  let card, frame, x, y;
+  function reset() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (!card) return;
+    card.removeAttribute('data-nk-tilt');
+    card.style.removeProperty('--nk-rx');
+    card.style.removeProperty('--nk-ry');
+    card = null;
+  }
+  function tilt() {
+    frame = 0;
+    const r = card.getBoundingClientRect();
+    if (r.width < 96 || r.height < 72 || r.height > 420) return reset();
+    card.style.setProperty('--nk-rx', angle((.5 - (y-r.top)/r.height)*6));
+    card.style.setProperty('--nk-ry', angle(((x-r.left)/r.width - .5)*8));
+    if (!card.hasAttribute('data-nk-tilt')) card.setAttribute('data-nk-tilt', '');
+  }
+  document.addEventListener('pointermove', e => {
+    if (!fine.matches || reduce.matches || e.pointerType === 'touch') return;
+    const next = e.target.closest(cards);
+    if (card && next !== card) reset();
+    if (!next) return;
+    card = next;
+    x = e.clientX;
+    y = e.clientY;
+    if (!frame) frame = requestAnimationFrame(tilt);
+  }, {passive:true});
+  document.addEventListener('pointerout', e => {
+    if (card && !card.contains(e.relatedTarget)) reset();
+  });
+  window.addEventListener('blur', reset);
+  document.addEventListener('pointercancel', reset);
+  fine.addEventListener?.('change', reset);
+  reduce.addEventListener?.('change', reset);
+
+  // Keep very short taps visible without delaying clicks or capturing the pointer.
+  let pressed;
+  function release() {
+    const el = pressed;
+    pressed = null;
+    if (el) setTimeout(() => {
+      if (el !== pressed) el.removeAttribute('data-nk-down');
+    }, 120);
+  }
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', release);
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0 || reduce.matches) return;
+    const el = e.target.closest('button,[role="button"],[onclick],.btn,.chip,.fchip,.tabbar a,.back');
+    if (!el || el.matches(':disabled,[aria-disabled="true"]')) return;
+    release();
+    pressed = el;
+    el.setAttribute('data-nk-down', '');
+  }, {passive:true});
+})();
 </script>
 </body>
 </html>
