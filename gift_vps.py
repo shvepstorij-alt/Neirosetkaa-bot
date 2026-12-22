@@ -1,6 +1,7 @@
 """Astra VPS storefront, private access data and management."""
 import asyncio
 import json
+import logging
 import time
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_CEILING
@@ -139,6 +140,11 @@ async def addon_offer(pool, uid, body, cfg):
                 or all(row[k] == n for k, n in args.items()) or not row["expires_at"]):
             raise ValueError("Увеличь CPU или RAM. Диск остаётся прежним.")
         spec = {k: row[k] for k in (*RESOURCES, "os", "location")}
+        # Preset disks can be outside the configurator grid. Keep the same
+        # disk in both quotes so only the CPU/RAM delta is billed.
+        disk = ((await catalog()).get("configurator") or {}).get("disk") or {}
+        step = disk.get("step") or 10
+        spec["disk"] = max(disk.get("min") or 20, (row["disk"] + step - 1) // step * step)
         spec["period"] = "1m"
         before, after = await asyncio.gather(quote_cost(spec), quote_cost(dict(spec, **args)))
         # No upgrade quote in v1. Prorate the monthly delta to the second.
@@ -181,7 +187,25 @@ async def addon_offer(pool, uid, body, cfg):
     return fields, price(cost, cfg["vps"])
 
 
+async def _pricing(pool, request):
+    try:
+        return await request
+    except AstraError as exc:
+        exc.before_payment = True
+        if exc.status == 402 and exc.code == "insufficient_balance":
+            from vps_orders import notify_low_balance
+            try:
+                await notify_low_balance(pool)
+            except Exception as error:
+                logging.warning("Astra VPS balance alert failed: %s", type(error).__name__)
+        raise
+
+
 async def offer(pool, uid, body, cfg, *, cached=False):
+    return await _pricing(pool, _offer(pool, uid, body, cfg, cached=cached))
+
+
+async def _offer(pool, uid, body, cfg, *, cached):
     if body.get("product") == "vps_addon":
         return await addon_offer(pool, uid, body, cfg)
     period = body.get("period")
@@ -207,15 +231,14 @@ async def offer(pool, uid, body, cfg, *, cached=False):
         raise ValueError("Выбери срок аренды.")
     # /renew only documents a single month. Never sell a discounted annual
     # create quote for twelve independent monthly charges.
-    spec = dict(location=location, os=system, period="1m" if renew else period,
-                **{k: plan[k] for k in RESOURCES})
+    spec = dict(idx=plan["idx"], location=location, os=system, period=period)
     if not renew and body.get("backups") is True:
         if not backups_available(data):
             raise ValueError("Резервные копии временно недоступны.")
-        spec = dict(idx=idx, location=location, os=system, period=period, addons={"backups": True})
+        spec["addons"] = {"backups": True}
     unit = await renewal_unit(plan["server_id"]) if renew else await quote_cost(spec, cached=cached)
     cost = unit * (MONTHS[period] if renew else 1)
-    fields = dict(spec, idx=plan["idx"], period=period, cost_kopecks=cost)
+    fields = dict(spec, cost_kopecks=cost)
     fields.update({k: plan[k] for k in RESOURCES})
     if renew:
         fields["server_id"] = plan["server_id"]
@@ -401,7 +424,7 @@ async def api(uid, action, body):
     pool = await get_pool()
     sid = body.get("server_id")
     if action == "catalog":
-        data = await catalog()
+        data = await _pricing(pool, catalog())
         return dict(ok=True, backups=backups_available(data), **storefront(data, cfg))
     if action == "order":
         order = await pool.fetchrow(
@@ -422,13 +445,18 @@ async def api(uid, action, body):
     if action == "prices":
         if sid is not None:
             await owned(pool, uid, sid)
-            unit = await renewal_unit(sid)
+            unit = await _pricing(pool, renewal_unit(sid))
             return dict(ok=True, prices={p: price(unit * n, cfg["vps"]) for p, n in MONTHS.items()})
-        data = await catalog()
+        data = await _pricing(pool, catalog())
         periods = [p for p in MONTHS if p in data["periods"]]
+        if not periods:
+            raise ValueError("Сроки аренды пока недоступны. Попробуй чуть позже.")
         offers = await asyncio.gather(*(offer(pool, uid, dict(body, product="vps", period=p),
-                                              cfg, cached=True) for p in periods))
-        return dict(ok=True, prices={p: total for p, (_, total) in zip(periods, offers)})
+                                              cfg, cached=True) for p in periods), return_exceptions=True)
+        prices = {p: result[1] for p, result in zip(periods, offers) if isinstance(result, tuple)}
+        if not prices:
+            raise offers[0]
+        return dict(ok=True, prices=prices)
     if action in ("check", "pay"):
         order = dict(body, product=product(body))
         if action == "pay":

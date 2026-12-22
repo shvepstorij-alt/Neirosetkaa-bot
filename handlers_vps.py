@@ -262,7 +262,8 @@ async def screen(cb, state):
         else:
             order, periods = args
         prices = (await vps.api(uid, "prices", order))["prices"]
-        rows = [[step(f"{vps.MONTHS[p]} мес. · {prices[p]} ₽", "check", dict(order, period=p))] for p in periods]
+        rows = [[step(f"{vps.MONTHS[p]} мес. · {prices[p]} ₽", "check", dict(order, period=p))]
+                for p in periods if p in prices]
         if action == "period" and vps.backups_available(await vps.catalog()):
             rows.append([step("✓ Ежедневные копии" if order.get("backups") else "+ Ежедневные копии",
                               "period", dict(order, backups=not order.get("backups")), periods)])

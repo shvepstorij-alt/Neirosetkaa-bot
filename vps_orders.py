@@ -308,6 +308,23 @@ async def advance(pool, oid):
     await notify_result(pool, result, code)
 
 
+async def notify_low_balance(pool, detail=""):
+    # Share one hourly limit across simultaneous quotes, paid jobs and restarts.
+    claimed = await pool.fetchval(
+        "INSERT INTO settings(key,value) VALUES('astravps:balance_alert_at',"
+        "FLOOR(EXTRACT(EPOCH FROM NOW()))::bigint::text) "
+        "ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value "
+        "WHERE CASE WHEN settings.value ~ '^[0-9]{1,12}$' "
+        "THEN settings.value::bigint <= FLOOR(EXTRACT(EPOCH FROM NOW()))::bigint - 3600 ELSE TRUE END "
+        "RETURNING value")
+    if not claimed:
+        return True
+    sent = await gifts.notify(gifts.ADMIN_ID, "⚠️ Пополни баланс Astra VPS." + detail)
+    if not sent:
+        await pool.execute("DELETE FROM settings WHERE key='astravps:balance_alert_at' AND value=$1", claimed)
+    return sent
+
+
 async def notify_result(pool, result, code=None):
     if result["status"] == "completed":
         return await gifts.complete(result)
@@ -319,7 +336,8 @@ async def notify_result(pool, result, code=None):
             f"Зачислено {coins} монеток. Повторно платить не нужно."):
         await pool.execute("UPDATE giftapi_orders SET delivered_at=NOW() WHERE fk_order_id=$1", oid)
     if not result.get("admin_notified_at"):
-        reason = "Пополни баланс Astra VPS" if (code or info.get("code")) == 402 else result["error_msg"]
+        # Order refunds are always reported; only the generic balance warning is throttled.
+        reason = "Пополни баланс Astra VPS." if (code or info.get("code")) == 402 else result["error_msg"]
         if await gifts.notify(gifts.ADMIN_ID, f"⚠️ Astra VPS · {oid} · {reason} Возврат {coins} монеток."):
             await pool.execute("UPDATE giftapi_orders SET admin_notified_at=NOW() WHERE fk_order_id=$1", oid)
 

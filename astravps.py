@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import hmac
+import logging
 import os
 import time
 from math import ceil
@@ -10,22 +11,22 @@ from urllib.parse import urlencode
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 BASE = "https://astravps.co/api/reseller/v1"
+OUR_ERROR = "Это ошибка на нашей стороне, мы уже разбираемся."
+BEFORE_PAYMENT = OUR_ERROR + " Деньги не списаны. Попробуй другой тариф или зайди чуть позже."
+UNAVAILABLE = "Сервис серверов временно не отвечает. Попробуй чуть позже."
 MESSAGES = {
-    401: "Не удалось подключиться к поставщику. Сообщи поддержке.",
-    402: "У поставщика временно недоступна оплата.",
-    404: "Сервер не найден.",
-    409: "Сервер выполняет прошлую операцию, попробуй через минуту.",
-    400: "Проверь параметры заказа.",
-    "unsupported_guest": "Автоматическая настройка недоступна для этой ОС. Обратись в поддержку.",
-    "ipv6_unavailable": "В этой локации IPv6 недоступен.",
-    "ipv6_already_assigned": "IPv6 уже подключён.",
-    "ipv6_not_assigned": "IPv6 ещё не подключён.",
-    "network_reconciliation_required": "Настройку сети должна проверить поддержка.",
-    "invalid_os": "Эта ОС недоступна. Выбери другой образ.",
-    "os_unavailable": "Эта ОС недоступна. Выбери другой образ.",
+    "not_found": "Сервер не найден. Обнови список серверов.",
+    "operation_in_progress": "Сервер выполняет прошлую операцию, попробуй через минуту.",
+    "unsupported_guest": "Для этой ОС нужна ручная настройка. Напиши в поддержку.",
+    "ipv6_unavailable": "Здесь IPv6 недоступен. Выбери другую страну.",
+    "ipv6_already_assigned": "IPv6 уже подключён. Для нового адреса выбери смену подсети.",
+    "ipv6_not_assigned": "Сначала подключи IPv6.",
+    "ipv6_disabled_in_guest": "Включи IPv6 в настройках сервера и попробуй ещё раз.",
+    "invalid_os": "Эта ОС недоступна. Выбери другую систему.",
+    "os_unavailable": "Эта ОС недоступна. Выбери другую систему.",
     "idempotency_conflict": "Заказ требует сверки. Не плати повторно.",
-    "no capacity in location": "В этой локации закончились места.",
-    "windows_requires_2cpu_4gb_30gb": "Для Windows нужен тариф от 2 CPU, 4 ГБ RAM и 30 ГБ диска.",
+    "no capacity in location": "В этой стране закончились места, выбери другую.",
+    "windows_requires_2cpu_4gb_30gb": "Для Windows выбери тариф от 2 CPU, 4 ГБ RAM и 30 ГБ диска.",
 }
 
 
@@ -34,8 +35,27 @@ class AstraError(ValueError):
         self.status, self.code, self.retry, self.unknown = status, code, retry, unknown
         self.refunded = refunded
         self.operation = operation or {}
-        super().__init__(MESSAGES.get(code) or MESSAGES.get(status) or
-                         "Astra VPS временно недоступен. Попробуй позже.")
+        self.before_payment = False
+        if status >= 500 or status in (408, 429) or (not status and code == "unavailable"):
+            message = UNAVAILABLE
+        elif status in (401, 402):
+            message = OUR_ERROR
+        else:
+            message = MESSAGES.get(code, OUR_ERROR)
+        super().__init__(message)
+
+    def __str__(self):
+        message = super().__str__()
+        return BEFORE_PAYMENT if self.before_payment and message == OUR_ERROR else message
+
+
+def _log_field(value, api_key, key):
+    if not isinstance(value, str):
+        return None
+    for secret in (api_key, key):
+        if secret:
+            value = value.replace(secret, "[redacted]")
+    return value[:120]
 
 
 def signature(timestamp, raw, supplied, now=None):
@@ -65,7 +85,8 @@ class AstraVPS:
             if wait > 0:
                 raise AstraError(503, retry=wait)
             self._retry_at.pop(path, None)
-        headers = {"Authorization": "Bearer " + os.environ["ASTRAVPS_API_KEY"].strip()}
+        api_key = os.environ["ASTRAVPS_API_KEY"].strip()
+        headers = {"Authorization": "Bearer " + api_key}
         if key:
             headers["Idempotency-Key"] = key
         try:
@@ -83,6 +104,11 @@ class AstraVPS:
                     valid = isinstance(data, dict)
                     if not valid:
                         data = {}
+                    if not 200 <= response.status < 300:
+                        logging.warning("Astra VPS %s %s status=%s error=%r hint=%r",
+                                        method, path.partition("?")[0], response.status,
+                                        _log_field(data.get("error"), api_key, key),
+                                        _log_field(data.get("hint"), api_key, key))
                     nested = data.get("operation") or {}
                     op = data.get("operation_status") or nested.get("status") or data.get("status")
                     # A status GET can return ok:false for an existing operation.
@@ -116,7 +142,9 @@ class AstraVPS:
                     return data
         except AstraError:
             raise
-        except (asyncio.TimeoutError, ClientError, ValueError):
+        except (asyncio.TimeoutError, ClientError):
+            raise AstraError(code="unavailable") from None
+        except ValueError:
             raise AstraError() from None
 
     async def catalog(self):

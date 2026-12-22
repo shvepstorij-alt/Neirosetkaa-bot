@@ -2592,7 +2592,13 @@ function giftPages(api,status,cabinet){
     }
     timer=setTimeout(poll,4000);
   }
-  return {page,toast,payment,invoice,note,rub};
+  function flag(p,small=false){
+    const iso=p.dest;
+    if(!/^[A-Z]{2}$/.test(iso)||iso==='EU')return '<span class="es-ico">'+(iso==='EU'?'🇪🇺':'🌍')+'</span>';
+    const emoji=Array.from(iso,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('');
+    return '<img class="es-flag'+(small?' sm':'')+'" referrerpolicy="no-referrer" alt="'+emoji+'" onerror="const el=document.createElement(\'span\');el.className=this.className+\' fallback\';el.textContent=this.alt;this.replaceWith(el)" src="https://flagcdn.com/w80/'+iso.toLowerCase()+'.png">';
+  }
+  return {page,toast,payment,invoice,note,rub,flag};
 }
 function openEsim(tab='',id=0,order=null){
   if(CATALOG.esim?.gift!=='esim')return;
@@ -2613,13 +2619,7 @@ function openEsim(tab='',id=0,order=null){
   const steps=rows=>'<div class="es-steps2">'+rows.map(([t,s])=>'<div><span><b>'+t+'</b><small>'+s+'</small></span></div>').join('')+'</div>';
   const note=t=>'<div class="es-note">'+t+'</div>';
   const cabinet=()=>switchTab('cabinet');
-  function flag(p,small=false){
-    const iso=p.dest;
-    if(!/^[A-Z]{2}$/.test(iso)||iso==='EU')return '<span class="es-ico">'+(iso==='EU'?'🇪🇺':'🌍')+'</span>';
-    const emoji=Array.from(iso,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('');
-    return '<img class="es-flag'+(small?' sm':'')+'" referrerpolicy="no-referrer" alt="'+emoji+'" onerror="const el=document.createElement(\'span\');el.className=this.className+\' fallback\';el.textContent=this.alt;this.replaceWith(el)" src="https://flagcdn.com/w80/'+iso.toLowerCase()+'.png">';
-  }
-  const {page,toast,payment,invoice}=giftPages(api,status,cabinet);
+  const {page,toast,payment,invoice,flag}=giftPages(api,status,cabinet);
   async function destinations(){
     const v=page('eSIM для поездок',()=>switchTab(savedOnly?'saved':'catalog'));
     const data=await api('directions');
@@ -2888,10 +2888,11 @@ function openVps(tab='',id=0){
   window._openKey='vps';
   const api=(path,data)=>_api('/api/tg/vps/'+path,data);
   const home=()=>switchTab(savedOnly?'saved':'catalog');
-  const {page,toast,payment,note,rub}=giftPages(api,status,my);
+  const {page,toast,payment,note,rub,flag}=giftPages(api,status,my);
+  const countryFlag=(code,small=true)=>flag({dest:code.toUpperCase()},small);
   const months={'1m':1,'3m':3,'6m':6,'1y':12};
   const spec=p=>_h(p.cpu+' vCPU · '+p.ram+' ГБ RAM · '+p.disk+' ГБ');
-  const label=s=>_h(s.name||'VPS #'+s.server_id);
+  const label=s=>countryFlag(s.location)+_h(s.name||'VPS #'+s.server_id);
   const state=s=>_h(({active:'Активен',provisioning:'Создаётся',suspended:'Приостановлен',expired:'Срок истёк'})[s.status]||s.status)
     +({running:' · включён',stopped:' · выключен'}[s.power_status]||'');
   const buttons=html=>'<div class="o-actions">'+html+'</div>';
@@ -2907,7 +2908,7 @@ function openVps(tab='',id=0){
     if(!v.live())return;
     if(!catalog.ok)return v.render(note(_h(catalog.msg||'Каталог временно недоступен'))+buttons(v.button('Мои серверы',my,'ghost')+v.button('Повторить',locations,'ghost')));
     v.render(intro+'<div class="es-h">Выбери локацию</div><div class="es-grid">'+catalog.locations.map(l=>
-      '<div class="es-dest" '+v.tap(()=>plans(l))+'><span class="es-ico">'+Array.from(l.code.toUpperCase(),c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')+'</span><span><b>'+_h(l.name)+'</b><small>от '+rub(Math.min(...l.plans.map(p=>p.price)))+'/мес.</small></span></div>').join('')+'</div>'+
+      '<div class="es-dest" '+v.tap(()=>plans(l))+'>'+countryFlag(l.code,false)+'<span><b>'+_h(l.name)+'</b><small>от '+rub(Math.min(...l.plans.map(p=>p.price)))+'/мес.</small></span></div>').join('')+'</div>'+
       (!catalog.locations.length?note('Свободных серверов пока нет.'):''));
   }
   function plans(l){
@@ -2915,14 +2916,14 @@ function openVps(tab='',id=0){
     const section=(title,popular)=>{
       const rows=l.plans.filter(p=>!!p.popular===popular).sort((a,b)=>a.price-b.price);
       return rows.length?'<div class="es-h">'+title+'</div>'+rows.map(p=>
-        '<div class="es-item vp-plan" '+v.tap(()=>images(l,p))+'><b>'+spec(p)+'</b><strong>от '+rub(p.price)+'/мес.</strong></div>').join(''):'';
+        '<div class="es-item vp-plan" '+v.tap(()=>images(l,p))+'><b>'+countryFlag(l.code)+spec(p)+'</b><strong>от '+rub(p.price)+'/мес.</strong></div>').join(''):'';
     };
     v.render(section('Популярные',true)+section('Все тарифы',false)+note('Итог зависит от ОС и срока.'));
   }
   function images(l,p){
     const back=()=>images(l,p),v=page('Операционная система',()=>plans(l));
     v.render(note(spec(p))+(p.images.map(o=>item(v,_h(o.label),_h(l.name),()=>period(
-      {location:l.code,idx:p.idx,os:o.key},[_h(l.name),spec(p),_h(o.label)],back))).join('')||note('Нет подходящих образов. Выбери другой тариф.')));
+      {location:l.code,idx:p.idx,os:o.key},[countryFlag(l.code)+_h(l.name),spec(p),_h(o.label)],back))).join('')||note('Нет подходящих образов. Выбери другой тариф.')));
   }
   async function period(order,lines,back){
     const reload=()=>period(order,lines,back),v=page('Срок аренды',back);

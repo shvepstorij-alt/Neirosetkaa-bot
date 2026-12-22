@@ -45,7 +45,8 @@ def database():
 class VpsTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, ASTRAVPS_API_KEY="test", ASTRAVPS_WEBHOOK_SECRET="local"))
-        self.enterContext(patch.dict("sys.modules", gift_shop=shop, keyboards=keyboards, common=common, handlers_vps=chat))
+        self.enterContext(patch.dict("sys.modules", gift_shop=shop, keyboards=keyboards, common=common,
+                                     handlers_vps=chat, vps_orders=jobs))
         self.db = database()
         self.enterContext(patch.object(vps, "_quotes", {}))
         self.client = self.enterContext(patch.object(vps.client, "_request", AsyncMock()))
@@ -158,6 +159,7 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.call_args.args[0], "GET")
 
     async def test_upgrade_expiry_changed_between_quote_and_debit(self):
+        self.enterContext(patch.object(vps, "catalog", AsyncMock(return_value=DATA)))
         expiry = datetime.now(timezone.utc)+timedelta(days=15)
         self.db.fetchrow.side_effect = [dict(SERVER, expires_at=expiry),
                                         dict(SERVER, expires_at=expiry+timedelta(days=30))]
@@ -199,6 +201,50 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
             self.client.return_value = dict(total_kopecks=12000)
             self.assertEqual((await vps.offer(self.db, 7, FIELDS, CFG))[1], 132)
 
+    async def test_prices_keep_successful_periods_and_raise_if_none(self):
+        with patch.object(vps, "catalog", AsyncMock(return_value=DATA)):
+            self.client.side_effect = [astravps.AstraError(503), dict(total_kopecks=10000),
+                                       astravps.AstraError(400), dict(total_kopecks=30000)]
+            result = await vps.api(7, "prices", FIELDS)
+            self.assertEqual(result, dict(ok=True, prices={"3m": 110, "1y": 330}))
+            vps._quotes.clear()
+            self.client.side_effect = astravps.AstraError(400, "invalid_configuration")
+            with self.assertRaisesRegex(astravps.AstraError, "на нашей стороне.*Деньги не списаны"):
+                await vps.api(7, "prices", FIELDS)
+
+    async def test_astra_messages_by_group_and_payment_stage(self):
+        for status, code, hint in [(400, "invalid_os", "Выбери другую"), (400, "os_unavailable", "Выбери другую"),
+                                   (400, "windows_requires_2cpu_4gb_30gb", "2 CPU"),
+                                   (409, "ipv6_not_assigned", "подключи IPv6"),
+                                   (409, "no capacity in location", "выбери другую"),
+                                   (500, "internal", "временно не отвечает"), (503, "", "временно не отвечает")]:
+            self.assertIn(hint, str(astravps.AstraError(status, code)))
+        with patch.object(vps, "catalog", AsyncMock(return_value=DATA)), patch.object(
+                jobs.gifts, "notify", AsyncMock(return_value=True)):
+            for status, code in [(400, "unknown"), (400, "invalid_configuration"), (401, "unauthorized"),
+                                 (402, "insufficient_balance"), (0, "")]:
+                error = astravps.AstraError(status, code)
+                self.assertIn("на нашей стороне", str(error))
+                self.assertNotIn("не списаны", str(error))
+                self.client.side_effect = error
+                with self.assertRaisesRegex(astravps.AstraError, "Деньги не списаны.*Попробуй другой тариф"):
+                    await vps.api(7, "check", FIELDS)
+            jobs.gifts.notify.assert_awaited_once()
+
+    async def test_http_error_log_excludes_query_credentials_and_body(self):
+        response, _ = self.supplier_http(400, dict(error="invalid_configuration",
+                                                   hint="test private " + "x"*120 + "tail", password="private"))
+        with self.assertLogs(level="WARNING") as logs, self.assertRaises(astravps.AstraError):
+            await jobs.client._request("POST", "/quote?request_key=private", {"secret": "private"}, "private")
+        message, = logs.output
+        for fragment in ("POST /quote", "400", "invalid_configuration", "[redacted] [redacted] " + "x"*98):
+            self.assertIn(fragment, message)
+        for fragment in ("private", "Authorization", "Bearer", "test", "tail", "x"*99):
+            self.assertNotIn(fragment, message)
+        response.json.side_effect = TimeoutError
+        with self.assertRaisesRegex(astravps.AstraError, "временно не отвечает"):
+            await jobs.client.quote({})
+
     async def test_renew_all_months_include_options(self):
         self.db.fetchrow.return_value = SERVER
         self.client.return_value = {"renewal_quotes": {"1m": {"total_kopecks": 47900}}}
@@ -221,7 +267,23 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(create.args[2]["addons"], {"backups": True})
             self.assertEqual(create.args[3], "gft_test")
 
+    async def test_upgrade_normalizes_both_quotes_only(self):
+        for disk, config, expected in [(10, {}, 20), (75, {}, 80), (10, {"min": 40, "step": 30}, 40),
+                                       (75, {"min": 40, "step": 30}, 90)]:
+            data = dict(DATA, configurator=dict(disk=config))
+            self.db.fetchrow.return_value = dict(SERVER, disk=disk,
+                expires_at=datetime.now(timezone.utc)+timedelta(days=15))
+            self.client.reset_mock()
+            self.client.side_effect = [dict(total_kopecks=28000), dict(total_kopecks=48000)]
+            body = dict(server_id=83, addon="upgrade", cpu=2, ram=4)
+            with patch.object(vps, "catalog", AsyncMock(return_value=data)):
+                fields, _ = await vps.addon_offer(self.db, 7, body, CFG)
+            self.assertEqual([c.args[2]["disk"] for c in self.client.await_args_list], [expected, expected])
+            self.assertEqual(fields["disk"], disk)
+            self.assertEqual(fields["args"], dict(cpu=2, ram=4))
+
     async def test_upgrade_quote_and_reconcile_same_key(self):
+        self.enterContext(patch.object(vps, "catalog", AsyncMock(return_value=DATA)))
         self.db.fetchrow.return_value = dict(SERVER, expires_at=datetime.now(timezone.utc)+timedelta(days=15))
         self.client.side_effect = [dict(total_kopecks=28000), dict(total_kopecks=48000),
                                    dict(status="requires_review", pending=True), dict(status="completed")]
@@ -436,8 +498,11 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
             self.client.return_value = {"total_kopecks": 80001}
             fields, total = await vps.offer(self.db, 7, dict(FIELDS, cpu=9), CFG)
             self.assertEqual(total, 881)
-            self.client.assert_awaited_once_with("POST", "/quote", dict(cpu=1, ram=1, disk=10,
-                                                                       os="ubuntu", location="nl", period="3m"))
+            spec = dict(idx=0, os="ubuntu", location="nl", period="3m")
+            self.client.assert_awaited_once_with("POST", "/quote", spec)
+            self.assertEqual([fields[k] for k in vps.RESOURCES], [1, 1, 10])
+            await jobs.submit(ROW, fields, 0)
+            self.client.assert_awaited_with("POST", "/servers", spec, "gft_test")
             with self.assertRaises(astravps.AstraError):
                 await vps.offer(self.db, 7, dict(FIELDS, os="win"), CFG)
             self.db.fetchrow.return_value = SERVER
@@ -499,6 +564,24 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
             await jobs.advance(self.db, "gft_test")
             credit.assert_awaited_once_with(7, 924, reason="Возврат gft_test", conn=self.db)
             self.assertIn("Пополни баланс Astra VPS", jobs.gifts.notify.await_args.args[1])
+
+    async def test_402_pricing_alert_throttled_refund_alert_always_sent(self):
+        self.db.fetchval.side_effect = ["1797000000", None]
+        self.client.side_effect = astravps.AstraError(402, "insufficient_balance")
+        row = dict(ROW, status="refunded", delivered_at=True, refund_json='{"coins":924,"code":402}')
+        with patch.object(vps, "catalog", AsyncMock(return_value=DATA)), patch.object(
+                jobs.gifts, "notify", AsyncMock(return_value=True)) as notify:
+            with self.assertRaises(astravps.AstraError):
+                await vps.offer(self.db, 7, FIELDS, CFG)
+            sql = self.db.fetchval.await_args.args[0]
+            self.assertIn("- 3600", sql)
+            self.assertIn("ELSE TRUE END", sql)  # garbage value counts as expired, never blocks alerts
+            await jobs.notify_result(self.db, row)
+            # The per-order refund report is never swallowed by the hourly balance throttle.
+            self.assertEqual(notify.await_count, 2)
+            self.assertIn(row["fk_order_id"], notify.await_args.args[1])
+            self.assertIn("Пополни баланс Astra VPS", notify.await_args.args[1])
+            self.assertIn("admin_notified_at=NOW()", self.db.execute.await_args.args[0])
 
     async def test_409_conflict_and_partial_renewal(self):
         self.assertIn("прошлую операцию", str(astravps.AstraError(409, "operation_in_progress")))
