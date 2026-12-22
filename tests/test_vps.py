@@ -2,8 +2,11 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
+import subprocess
 import time
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 import unittest
 from urllib.parse import urlencode
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -190,6 +193,230 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 vps.vnc_link({key: "https://example.org/secret"})
         self.assertEqual(vps.vnc_link(dict(url="https://example.org/console")), "https://example.org/console")
+
+    async def test_nested_vnc_lifetime_and_safety(self):
+        self.db.fetchrow.return_value = SERVER
+        url = "https://vnc.astravps.co/example"
+        for ttl in (600, 90):
+            self.client.return_value = dict(ok=True, vnc=dict(url=url, type="novnc-web", expires_in=ttl))
+            result = await vps.api(7, "vnc", dict(server_id=83))
+            self.client.assert_awaited_with("POST", "/servers/83/vnc", None, None)
+            self.assertEqual(result, dict(ok=True, url=url, expires_in=ttl))
+            text, markup = chat.server_card(SERVER, url=url, expires_in=ttl)
+            self.assertIn("10 минут, одноразовая" if ttl == 600 else "90 сек.", text)
+            self.assertEqual(markup.inline_keyboard[0][0].url, url)
+            self.assertNotIn(url, text)
+        for invalid in ("http://bad", "https://a:b@test", "https://:b@test", "https://a b", "https://["):
+            with self.assertRaises(ValueError):
+                vps.vnc_link(dict(vnc=dict(url=invalid)))
+        with self.assertRaises(ValueError):
+            vps.vnc_link(dict(vnc=dict(url=url), link=url))
+        self.client.return_value = dict(vnc=dict(url=url, expires_in=0))
+        with self.assertRaises(ValueError):
+            await vps.api(7, "vnc", dict(server_id=83))
+
+    async def test_power_duplicate_guard_and_poll_to_observed_target(self):
+        row = dict(SERVER)
+
+        async def fetch(sql, *args):
+            if sql.startswith("SELECT"):
+                self.assertIn("FOR UPDATE", sql)
+            elif "SET power_status=$2" in sql:
+                row.update(power_status=args[1], refresh_at=args[2])
+            else:
+                row.update(power_status=args[10], refresh_at=args[14])
+            return row.copy()
+
+        self.db.fetchrow.side_effect = fetch
+        for action, initial, snapshots in (
+            ("stop", "running", ["running", "stopped"]),
+            ("start", "stopped", ["stopped", "running"]),
+            ("reboot", "running", ["running", "stopped", "running"]),
+        ):
+            row.update(power_status=initial)
+            self.client.reset_mock()
+            self.client.return_value = dict(ok=True, id=83, action=action)
+            body = dict(server_id=83)
+            result = await vps.api(7, action, body)
+            self.assertEqual(result["server"]["power_status"], vps.POWER[action])
+            self.assertAlmostEqual((row["refresh_at"]-datetime.now(timezone.utc)).total_seconds(), 45, delta=2)
+            with self.assertRaisesRegex(ValueError, "прошлую операцию"):
+                await vps.api(7, action, body)
+            self.client.assert_awaited_once_with("POST", "/servers/83/"+action, None, None)
+            for i, power in enumerate(snapshots):
+                self.client.return_value = dict(server=dict(id=83, status="active", operation_status="completed",
+                                                            power_status=power, power_status_available=True))
+                result = await vps.api(7, "status", body)
+                self.client.assert_awaited_with("GET", "/servers/83")
+                if i < len(snapshots)-1:
+                    self.assertIn(result["server"]["power_status"], vps.TRANSITIONS)
+            self.assertEqual(result["server"]["power_status"], snapshots[-1])
+            self.assertFalse(result["power_timeout"])
+            self.assertIsNone(row["refresh_at"])
+
+    async def test_power_unavailable_stale_and_timeout(self):
+        now = datetime.now(timezone.utc)
+        row = dict(SERVER, power_status="stopping", refresh_at=now+timedelta(seconds=40))
+        for data in (dict(power_status_available=False), dict(power_observed_at=(now-timedelta(minutes=1)).isoformat())):
+            self.assertEqual(vps.observed_power(dict(data, power_status="stopped"), row)[0], "stopping")
+        self.assertEqual(vps.observed_power(dict(power_status="running", power_status_available=False)), (None, None))
+        row.update(refresh_at=now-timedelta(seconds=1))
+        self.db.fetchrow.side_effect = [row, dict(SERVER, power_status="running")]
+        self.client.return_value = dict(server=dict(id=83, power_status="running"))
+        result = await vps.api(7, "status", dict(server_id=83))
+        self.assertTrue(result["power_timeout"])
+        self.assertIsNone(self.db.fetchrow.await_args.args[15])
+
+    async def test_overdue_power_is_unknown_before_background_refresh(self):
+        past = datetime.now(timezone.utc) - timedelta(seconds=1)
+        body = dict(server_id=83)
+        for power in vps.TRANSITIONS:
+            row = dict(SERVER, power_status=power, refresh_at=past)
+            self.db.fetchrow.side_effect = [row, row, dict(SERVER, power_status="starting")]
+            self.assertIsNone((await vps.api(7, "card", body))["server"]["power_status"])
+            result = await vps.api(7, "start", body)
+            self.assertEqual(result["server"]["power_status"], "starting")
+            self.client.assert_awaited_with("POST", "/servers/83/start", None, None)
+
+    async def test_refresh_expires_power_before_failing_sync(self):
+        self.db.fetch = AsyncMock(side_effect=[[], [dict(server_id=83)]])
+        self.db.fetchrow.return_value = SERVER
+        self.client.side_effect = astravps.AstraError(503)
+        with self.assertLogs(level="WARNING"):
+            await jobs.refresh(self.db)
+        sql, transitions = self.db.execute.await_args.args
+        self.assertIn("SET power_status=NULL WHERE power_status=ANY($1::text[]) AND refresh_at<=NOW()", sql)
+        self.assertCountEqual(transitions, vps.TRANSITIONS)
+        self.assertEqual(self.db.mock_calls[0][0], "execute")
+        self.client.assert_awaited_once_with("GET", "/servers/83")
+
+    def test_chat_power_controls(self):
+        for state in ("running", "stopped", None, *vps.TRANSITIONS):
+            text, markup = chat.server_card(dict(SERVER, power_status=state))
+            self.assertEqual("vp:start:83" in str(markup), state in ("stopped", None))
+            for action in ("stop", "reboot"):
+                self.assertEqual(f"vp:{action}:83" in str(markup), state in ("running", None))
+            if state in vps.TRANSITIONS:
+                self.assertIn(vps.TRANSITIONS[state], text)
+            self.assertIn("vp:status:83", str(markup))
+        _, markup = chat.server_card(dict(SERVER, status="suspended"))
+        for action in vps.POWER:
+            self.assertNotIn(f"vp:{action}:83", str(markup))
+
+    async def test_chat_opens_cached_card_during_outage(self):
+        cb = Mock(data="vp:my")
+        cb.from_user.id = 7
+        self.db.fetch = AsyncMock(return_value=[SERVER])
+        self.db.fetchrow.return_value = SERVER
+        self.client.side_effect = astravps.AstraError(503)
+        with patch.object(chat, "bind", AsyncMock()), patch.object(chat, "show_section", AsyncMock()) as show:
+            await chat.screen(cb, AsyncMock())
+            cb.data = show.await_args.args[3].inline_keyboard[0][0].callback_data
+            await chat.screen(cb, AsyncMock())
+            text, markup = show.await_args.args[2:4]
+            self.assertIn("Не удалось обновить статус, показаны последние данные", text)
+            self.assertIn(SERVER["login"], text)
+            self.assertNotIn(SERVER["password"], text)
+            self.assertIn("vp:reveal:83", str(markup))
+            self.assertEqual((await vps.api(7, "reveal", dict(server_id=83)))["password"], SERVER["password"])
+            self.client.assert_awaited_once_with("GET", "/servers/83")
+            cb.data = "vp:start:83"
+            with self.assertRaises(astravps.AstraError):
+                await chat.screen(cb, AsyncMock())
+
+    async def test_chat_polls_every_three_seconds_and_stops_on_navigation(self):
+        cb, state = Mock(), AsyncMock()
+        cb.from_user.id = 7
+        state.get_data.return_value = dict(token="pending")
+        pending = dict(server=dict(power_status="starting"))
+        done = dict(server=dict(power_status="running"))
+        with patch.object(chat.asyncio, "sleep", AsyncMock()) as sleep, patch.object(
+                chat, "screen", AsyncMock()) as screen, patch.object(vps, "api", AsyncMock()) as api:
+            api.side_effect = [pending, pending, done]
+            await chat.poll_screen(cb, state, "pending", 83, "status")
+            self.assertEqual([c.args for c in sleep.await_args_list], [(3,)]*3)
+            self.assertEqual([c.args for c in api.await_args_list], [(7, "status", dict(server_id=83))]*3)
+            screen.assert_awaited_once_with(cb, state, update=("status", 83, done))
+            await chat.poll_screen(cb, state, "old", 83, "status")
+            self.assertEqual(api.await_count, 3)
+            api.reset_mock()
+            api.side_effect = None
+            api.return_value = pending
+            await chat.poll_screen(cb, state, "pending", 83, "status")
+            self.assertEqual(api.await_count, 15)
+
+    @unittest.skipUnless(shutil.which("node"), "Mini App test requires Node.js")
+    def test_mini_app_stop_poll_link_and_backup_navigation(self):
+        html = (Path(__file__).resolve().parents[1] / "shop_webapp.html").read_text("utf8")
+        source = html[html.index("function openVps("):html.index("function openStars()")]
+        source += html[html.index("function _openUrl("):html.index("function _pickImage(")]
+        script = source + r"""
+        const assert=require("node:assert/strict"),window={},CATALOG={vps:{gift:'vps'}},_h=String,studioIcon=()=>'';
+        let view, opened, timers=[],power='running',checks=0;
+        const tg={openLink:url=>opened=url},location={href:'https://example.test'};
+        const setTimeout=(fn,ms)=>{const t={fn,ms}; timers.push(t);return t};
+        const clearTimeout=t=>timers=timers.filter(item=>item!==t);
+        function page(){
+          const actions={},v={actions,live:()=>view===v,render:s=>v.html=s,tap:()=>'',button:(name,fn)=>{
+            actions[name]=fn;return name;
+          }};
+          view=v;return v;
+        }
+        const giftPages=()=>({page,flag:()=>'',note:String,toast:()=>{},rub:String});
+        async function _api(path){
+          if(path.endsWith('/stop'))power='stopping';
+          if(path.endsWith('/status')&&power==='stopping'&&++checks===2)power='stopped';
+          if(path.endsWith('/vnc'))return {ok:true,url:'https://example.test/vnc',expires_in:600};
+          if(path.endsWith('/backups'))return {ok:true,status:'submitting',pending:true,monthly:109,retention:7};
+          return {ok:true,server:{server_id:83,status:'active',location:'nl',login:'root',power_status:power}};
+        }
+        async function tick(){const t=timers.shift();assert.equal(t.ms,3000);await t.fn()}
+        (async()=>{
+          power=null;
+          await openVps('my',83);
+          for(const label of ['Включить','Выключить','Перезагрузить','Обновить статус'])assert(view.actions[label]);
+          power='running';
+          await openVps('my',83);
+          assert(!view.actions['Включить']);
+          await view.actions['Выключить']();
+          assert(view.html.includes('Выключается…'));
+          await tick();
+          assert(!view.actions['Выключить']&&!view.actions['Перезагрузить']&&!view.actions['Включить']);
+          await tick();
+          assert(view.actions['Включить']&&!view.actions['Выключить']);
+          await view.actions['Бэкапы']();
+          assert(view.html.includes('Настраиваем расписание')&&timers[0].ms===3000);
+          await openVps('my',83);
+          await tick();
+          await view.actions['Консоль VNC']();
+          assert(view.html.includes('10 минут, одноразовая')&&timers[0].ms===600000);
+          view.actions['Открыть консоль ↗']();
+          assert.equal(opened,'https://example.test/vnc');
+          assert(view.actions['Получить ссылку']);
+        })().catch(e=>{console.error(e);process.exitCode=1});
+        """
+        result = subprocess.run(["node", "-"], input=script, encoding="utf8", capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    async def test_rename_reset_reinstall_and_reveal(self):
+        self.db.fetchrow.return_value = dict(SERVER, power_status="running")
+        self.db.fetchval.return_value = None
+        self.client.return_value = dict(ok=True)
+        await vps.api(7, "rename", dict(server_id=83, name=" test "))
+        self.client.assert_awaited_with("POST", "/servers/83/rename", {"name": "test"}, None)
+        self.assertNotIn("power_status=NULL", self.db.fetchrow.await_args.args[0])
+        with patch.object(vps, "catalog", AsyncMock(return_value=DATA)):
+            for action, args in (("password", None), ("reinstall", {"os": "ubuntu"})):
+                self.client.return_value = dict(server=dict(root_password="new", access=dict(
+                    login="root", protocol="ssh", port=22)))
+                result = await vps.api(7, action, dict(server_id=83, os="ubuntu", confirm=True))
+                self.client.assert_awaited_with("POST", "/servers/83/"+action, args, None)
+                self.assertEqual(self.db.fetchrow.await_args.args[2:6], ("new", "root", "ssh", 22))
+                self.assertNotIn("password", result["server"])
+        self.db.fetchrow.side_effect = [dict(SERVER, password=None), SERVER, dict(SERVER, password="new")]
+        self.client.return_value = dict(server=dict(id=83, password="new"))
+        self.assertEqual((await vps.api(7, "reveal", dict(server_id=83)))["password"], "new")
+        self.client.assert_awaited_with("GET", "/servers/83")
 
     async def test_prices_cache_and_fresh_checkout(self):
         self.client.return_value = dict(total_kopecks=10001)
@@ -412,6 +639,86 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await vps.api(7, "ipv6", dict(server_id=83)))["addresses"], [])
         self.client.return_value = dict(ipv6=dict(read_status="current", subnet="::/64", addresses=["::1"]))
         self.assertEqual((await vps.api(7, "check", dict(server_id=83, addon="ipv6/change")))["price"], 11)
+
+    async def test_backup_screen_uses_prorated_quote_and_subscription_status(self):
+        self.db.fetchrow.return_value = SERVER
+        self.client.return_value = dict(status="disabled", monthly_kopecks=9900, retention_count=7,
+                                        expected_total_kopecks=9899, period_end=1800506246, disk="main")
+        body = dict(server_id=83)
+        with patch.object(vps, "catalog", AsyncMock(return_value=dict(checkout_addons=dict(backups=dict(available=True))))):
+            result = await vps.api(7, "backups", body)
+            self.assertTrue(result["available"])
+            self.assertEqual((result["monthly"], result["first"], result["period_end"]), (109, 109, 1800506246))
+            self.client.return_value.update(monthly_kopecks=12000, retention_count=5, expected_total_kopecks=3500)
+            result = await vps.api(7, "backups", body)
+            self.assertEqual((result["monthly"], result["retention"], result["first"]), (132, 5, 39))
+        for status in ("pending", "submitting", "active"):
+            self.client.return_value = dict(status=status)
+            result = await vps.api(7, "backups", body)
+            self.assertEqual(result["pending"], status != "active")
+            self.client.assert_awaited_with("GET", "/servers/83/backups")
+        self.client.return_value = dict(server_id=83, copies=[])
+        cb = Mock(data="vp:copies:83")
+        cb.from_user.id = 7
+        with patch.object(chat, "bind", AsyncMock()), patch.object(chat, "show_section", AsyncMock()) as show:
+            await chat.screen(cb, AsyncMock())
+            self.client.assert_awaited_with("GET", "/servers/83/backups/copies")
+            self.assertIn("Копий пока нет, первая появится после ночного запуска", show.await_args.args[2])
+
+    async def test_ipv6_delete_202_polls_identity_and_disables_buttons(self):
+        self.db.fetchrow.return_value = SERVER
+        self.db.fetchval.return_value = None
+        body = dict(server_id=83, confirm=True, request_id=uuid4().hex)
+        response, request = self.supplier_http(202, dict(operation=dict(id="op", status="queued", service_id=83)))
+        with patch.object(vps, "client", jobs.client):
+            await vps.api(7, "ipv6/delete", body)
+        self.assertEqual(request.call_args.args, ("DELETE", astravps.BASE+"/servers/83/ipv6"))
+        self.assertEqual(request.call_args.kwargs["headers"]["Idempotency-Key"], "vp-"+body["request_id"])
+        self.assertIsNone(request.call_args.kwargs["json"])
+        self.assertEqual(self.db.execute.await_args_list[-2].args[1:], (83, "op"))
+        self.db.fetchrow.return_value = dict(SERVER, ipv6_delete_id="op")
+        net = dict(subnet="2001:db8::/64", addresses=["2001:db8::1"], read_status="current")
+        for status in ("running", "paused", "completed"):
+            self.client.side_effect = [dict(operation=dict(id="op", service_id=83, status=status)),
+                                       dict(ipv6=net, operation=None)]
+            result = await vps.api(7, "ipv6", body)
+            call = self.client.await_args_list[-2 if status == "completed" else -1]
+            self.assertEqual(call.args, ("GET", "/servers/83/ipv6/status?operation_id=op"))
+            self.assertEqual(result["pending"], status == "running")
+            self.assertEqual(result["available"], status == "completed")
+        self.assertIn("ipv6_delete_id=NULL", self.db.execute.await_args.args[0])
+        for status in ("completed", "cancelled"):
+            self.client.side_effect = [dict(operation=dict(id="op", service_id=83, status=status)),
+                                       dict(ipv6=net, operation=dict(id="new", status="queued"))]
+            result = await vps.api(7, "ipv6", body)
+            self.assertEqual((result["deletion"], result["operation"]), (status, "queued"))
+            self.assertTrue(result["pending"])
+            self.assertFalse(result["available"])
+        self.db.fetchrow.return_value = SERVER
+        self.client.side_effect = None
+        self.client.return_value = dict(ipv6=net, operation=dict(id="new", status="retry"))
+        self.assertTrue((await vps.api(7, "ipv6", body))["pending"])
+        with self.assertRaisesRegex(ValueError, "прошлую операцию"):
+            await vps.api(7, "check", dict(body, addon="ipv6/change"))
+
+    async def test_pending_delete_and_error_recovery(self):
+        self.db.fetchrow.return_value = SERVER
+        self.db.fetchval.return_value = None
+        self.client.return_value = dict(cancellation_status="pending_delete")
+        await vps.manage(self.db, 7, "delete", dict(server_id=83, confirm=True, no_refund=True))
+        self.client.assert_awaited_once_with("DELETE", "/servers/83")
+        self.assertEqual(self.db.fetchrow.await_args.args[2], "pending_delete")
+        self.assertIn("не удалён", str(astravps.AstraError(409, "refund_requires_reconciliation")))
+        self.assertIn("проверить сеть", str(astravps.AstraError(409, "network_reconciliation_required")))
+
+    async def test_expired_restore_request_does_not_hide_subscription(self):
+        url = "/api/reseller/v1/servers/83/backups/restore-requests/1"
+        self.db.fetchrow.return_value = dict(SERVER, restore_url=url)
+        self.client.side_effect = [dict(status="active"), astravps.AstraError(404)]
+        result = await vps.api(7, "backups", dict(server_id=83))
+        self.client.assert_awaited_with("GET", "/servers/83/backups/restore-requests/1")
+        self.assertEqual(result["status"], "active")
+        self.assertIn("недоступен", result["restore"])
 
     async def test_503_backup_cooldown_before_repeat(self):
         api = astravps.AstraVPS()

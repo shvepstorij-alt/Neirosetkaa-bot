@@ -2886,15 +2886,23 @@ function openEsim(tab='',id=0,order=null){
 function openVps(tab='',id=0){
   if(CATALOG.vps?.gift!=='vps')return;
   window._openKey='vps';
-  const api=(path,data)=>_api('/api/tg/vps/'+path,data);
+  async function api(path,data,timeout=30000){
+    let timer;
+    try{
+      return await Promise.race([_api('/api/tg/vps/'+path,data),new Promise(resolve=>{
+        timer=setTimeout(()=>resolve({ok:false,msg:'Ответ задерживается. Обнови статус перед повтором.'}),timeout);
+      })]);
+    }finally{clearTimeout(timer);}
+  }
   const home=()=>switchTab(savedOnly?'saved':'catalog');
   const {page,toast,payment,note,rub,flag}=giftPages(api,status,my);
   const countryFlag=(code,small=true)=>flag({dest:code.toUpperCase()},small);
   const months={'1m':1,'3m':3,'6m':6,'1y':12};
   const spec=p=>_h(p.cpu+' vCPU · '+p.ram+' ГБ RAM · '+p.disk+' ГБ');
   const label=s=>countryFlag(s.location)+_h(s.name||'VPS #'+s.server_id);
+  const transitions={starting:'Включается…',stopping:'Выключается…',rebooting:'Перезагружается…',restarting:'Перезагружается…'};
   const state=s=>_h(({active:'Активен',provisioning:'Создаётся',suspended:'Приостановлен',expired:'Срок истёк'})[s.status]||s.status)
-    +({running:' · включён',stopped:' · выключен'}[s.power_status]||'');
+    +(s.status==='active'?' · '+_h(({running:'включён',stopped:'выключен',...transitions})[s.power_status]||'питание не подтверждено'):'');
   const buttons=html=>'<div class="o-actions">'+html+'</div>';
   const wait=t=>'<div class="es-wait"><i class="nk-ld"></i>'+t+'</div>';
   const item=(v,title,description,fn,badge='')=>'<div class="es-item" '+v.tap(fn)+'><div class="b"><div class="top"><b>'+title+'</b>'+badge+'</div><div class="s">'+description+'</div></div>'+studioIcon('right',18)+'</div>';
@@ -2949,33 +2957,36 @@ function openVps(tab='',id=0){
     payment(v,{price:r.price,vpsOrder:order},null,reload);
   }
   async function status(orderId){
-    const v=page('Заказ VPS',my);
+    const v=page('Заказ VPS',my),until=Date.now()+120000;
     async function poll(){
       if(!v.live())return;
       const r=await api('order',{orderId});
       if(!v.live())return;
       if(!r.ok)return v.error(r,poll);
-      if(r.status==='completed')return card(r.server_id);
+      if(r.status==='completed')return card(r.server_id,true);
       const pending=['pending','processing','paid'].includes(r.status);
-      const progress=({paused:'Заявку проверяет поддержка.',requires_review:'Сверяем ресурсы с Astra VPS.'})[r.operation]||'Выполняем заказ.';
+      const progress=({paused:'Заявку проверяет поддержка.',requires_review:'Сверяем ресурсы с Astra VPS.',submitting:'Настраиваем расписание копий.'})[r.operation]||'Выполняем заказ.';
+      if(pending&&(Date.now()>=until||r.operation==='paused'))return v.render(note(progress+' Напишем в чат бота. Повторно платить не нужно.')+
+        buttons(v.button('Обновить',()=>status(orderId))+v.button('Мои серверы',my,'ghost')));
       if(r.status==='refunded')delete window._coins;
       v.render((pending?wait(_h(progress)+' Повторно платить не нужно.'):note(r.status==='refunded'?
         _h(r.msg)+' Возвращено '+_h(r.coins)+' монеток.':'Заказ на проверке. Напишем в чат бота.'))+buttons(v.button('Мои серверы',my)));
-      if(pending)setTimeout(poll,5000);
+      if(pending)setTimeout(poll,3000);
     }
     await poll();
   }
   async function my(){
     const v=page('Мои серверы',locations),r=await api('my');
     if(!r.ok)return v.error(r,my);
-    v.render((r.servers.map(s=>item(v,label(s),_h(s.ip||s.location)+' · '+state(s),()=>card(s.server_id))).join('')||
+    v.render((r.servers.map(s=>item(v,label(s),_h(s.ip||s.location)+' · '+state(s),()=>card(s.server_id,true))).join('')||
       note('Серверов пока нет.'))+buttons(v.button('Арендовать VPS',locations)));
   }
-  async function card(server_id,refresh=false){
+  async function card(server_id,refresh=false,snapshot=null,until=Date.now()+45000){
     const back=()=>card(server_id),v=page('Мой сервер',my);
-    const r=await api(refresh?'status':'card',{server_id});
+    const r=snapshot||await api(refresh?'status':'card',{server_id});
     if(!v.live())return;
-    if(!r.ok)return v.error(r,back);
+    if(!r.ok)return v.render(note(_h(r.msg||'Не удалось обновить сервер.'))+
+      buttons(v.button('Обновить',()=>card(server_id,true))+(refresh?v.button('Сохранённая карточка',back,'ghost'):'')));
     const s=r.server, title=label(s),info=[title,spec(s),_h(s.location.toUpperCase())+' · '+_h(s.os)];
     const row=(k,val)=>'<div class="r"><span>'+k+'</span>'+val+'</div>';
     async function copy(el){
@@ -3017,8 +3028,9 @@ function openVps(tab='',id=0){
       (s.expires_at?'<br>'+_h(left)+' · до '+_h(expires.toLocaleDateString('ru-RU')):'')+
       (s.limit?'<br>Скорость ограничена до '+_h(s.limit)+' Мбит/с':'')+'</div></div></div>';
     if(creating){
-      v.render(header);
-      setTimeout(()=>{if(v.live())back();},6000);return;
+      v.render(header+note('Сообщим в чат, когда сервер будет готов.')+buttons(v.button('Обновить',()=>card(server_id,true))));
+      if(Date.now()<until)setTimeout(()=>{if(v.live())card(server_id,false,null,until);},6000);
+      return;
     }
     const tile=(icon,name,fn)=>v.button(studioIcon(icon,18)+name,fn,'ghost');
     const protocol=String(s.protocol).toLowerCase();
@@ -3027,18 +3039,38 @@ function openVps(tab='',id=0){
       if(protocol==='ssh')guide=value('Терминал','ssh '+(Number(s.port)===22?'':'-p '+s.port+' ')+s.login+'@'+s.ip);
       if(protocol==='rdp')guide=value('Адрес',s.ip+':'+s.port)+note('Открой «Удалённый рабочий стол», введи адрес и войди как '+_h(s.login)+'.');
     }
-    v.render(header+'<div class="es-man">'+value('IP',s.ip)+value('Протокол',s.protocol)+value('Порт',s.port)+value('Логин',s.login)+
+    let controls='';
+    if(s.status==='active'&&!transitions[power]){
+      if(power!=='running')controls+=tile('bolt','Включить',()=>run('start'));
+      if(power!=='stopped')controls+=tile('moon','Выключить',()=>run('stop'))+tile('clock','Перезагрузить',()=>run('reboot'));
+    }
+    if(power!=='running'&&power!=='stopped')controls+=tile('clock','Обновить статус',()=>card(server_id,true));
+    const warning=r.power_timeout?note('Изменение питания не подтверждено. Обнови статус сервера.'):'';
+    v.render(header+warning+'<div class="es-man">'+value('IP',s.ip||'—')+value('Протокол',s.protocol||'—')+value('Порт',s.port||'—')+value('Логин',s.login||'—')+
       row('Пароль','<code '+v.tap(reveal)+'>•••••• · показать</code>')+'</div>'+note('Нажми на значение, чтобы скопировать. Пароль скроется через 30 секунд.')+
       (guide?'<div class="es-h">Как подключиться</div><div class="es-man">'+guide+'</div>':'')+
       buttons(v.button('Продлить',()=>period({server_id},info,back)))+
-      '<div class="vp-actions">'+tile('bolt','Включить',()=>run('start'))+tile('moon','Выключить',()=>run('stop'))+
-      tile('clock','Перезагрузить',()=>run('reboot'))+tile('code','Консоль VNC',()=>run('vnc'))+
+      '<div class="vp-actions">'+controls+tile('code','Консоль VNC',()=>run('vnc'))+
       tile('shield','Сменить пароль',()=>confirmAction('password','Сменить пароль'))+tile('edit','Переименовать',rename)+
       tile('gear','Обновить',()=>card(server_id,true))+'</div>'+
       '<div class="es-h">Ресурсы и сеть</div><div class="vp-actions">'+tile('chart','CPU и RAM',upgrade)+tile('box','Бэкапы',()=>options('backups'))+
       tile('compare','IPv4',()=>options('ipv4'))+tile('grid','IPv6',()=>options('ipv6'))+'</div>'+
       '<div class="es-h">Опасные действия</div>'+buttons(v.button('Переустановить ОС',choose,'ghost vp-danger')+
       v.button('Удалить сервер',()=>confirmAction('delete','Удалить сервер'),'ghost vp-danger')));
+    if(transitions[power]){
+      async function pollPower(){
+        if(!v.live())return;
+        const result=await api('status',{server_id},Math.max(1000,until-Date.now()));
+        if(!v.live())return;
+        if(result.ok&&!transitions[result.server.power_status])return card(server_id,false,result);
+        if(Date.now()<until)return setTimeout(pollPower,3000);
+        v.render(note(_h(result.msg||'Изменение питания не подтверждено. Проверь статус позже.'))+
+          buttons(v.button('Обновить',()=>card(server_id,true))));
+      }
+      setTimeout(pollPower,3000);
+    }else if(snapshot&&!s.login){
+      setTimeout(()=>{if(v.live())card(server_id,true);},5000);
+    }
     function upgrade(){
       const w=page('CPU и RAM',back),config={cpu:s.cpu,ram:s.ram};
       function counter(k,unit){
@@ -3054,7 +3086,7 @@ function openVps(tab='',id=0){
       }
       draw();
     }
-    async function options(kind){
+    async function options(kind,until=Date.now()+45000){
       const reload=()=>options(kind),copies=kind==='copies';
       const w=page(({backups:'Резервные копии',copies:'Восстановление',ipv4:'IPv4',ipv6:'IPv6'})[kind],
         copies?()=>options('backups'):back);
@@ -3071,8 +3103,9 @@ function openVps(tab='',id=0){
           if(!c.live())return;
           if(!res.ok)return c.error(res,send);
           if(res.status==='cancelled')return c.render(note('Поставщик отменил запрос.')+buttons(c.button('Обновить',reload)));
-          c.render(wait('Запрос отправлен. Проверяем статус…'));
-          setTimeout(()=>{if(c.live())options(copies?'backups':kind);},1000*Math.max(3,Number(res.retry)||0));
+          const next=()=>options(copies?'backups':kind),delay=1000*Math.max(3,Number(res.retry)||0);
+          c.render(note('Запрос отправлен. Проверяем статус…')+buttons(c.button('Обновить',next,'ghost')));
+          if(delay<=45000)setTimeout(()=>{if(c.live())next();},delay);
         }
         c.render(header+note(warning)+buttons(c.button('Подтвердить',send)+c.button('Отмена',reload,'ghost')));
       }
@@ -3085,36 +3118,54 @@ function openVps(tab='',id=0){
       }else if(kind==='ipv6'){
         html=(d.subnet?note('Подсеть '+_h(d.subnet)):'')+d.addresses.map(address).join('');
         if(s.location==='ru')html+=note('В России IPv6 пока недоступен.');
-        else if(!d.current)html+=note('Свежих данных пока нет. Обнови через минуту.');
-        else if(!d.addresses.length)html+=note('Для новых серверов адрес выдаётся бесплатно. Подожди минуту и обнови статус.');
-        if(d.deletion&&!['completed','cancelled'].includes(d.deletion))html+=wait('Удаляем подсеть…');
+        else if(!d.current&&!d.deletion)html+=note('Свежих данных пока нет. Обнови через минуту.');
+        else if(d.available&&!d.addresses.length&&!d.deletion)html+=note('Для новых серверов адрес выдаётся бесплатно. Подожди минуту и обнови статус.');
+        if(d.operation==='cancelled')html+=note('Последняя операция отменена.');
+        if(d.pending)html+=note(d.deletion===d.operation?'Удаляем подсеть…':'Настраиваем IPv6…');
+        else if(d.operation==='paused')html+=note('Заявку проверяет поддержка. Повторно платить не нужно.');
         else if(d.available&&d.subnet)html+=buy('Сменить подсеть','ipv6/change','После смены /64 обнови AAAA-записи и настройки приложений.')+
           buttons(w.button('Удалить IPv6',()=>confirm('Удалить IPv6','Подсеть будет удалена из ОС. Автоматическая выдача больше не сработает.','ipv6/delete'),'ghost vp-danger'));
         else if(d.available)html+=buy('Подключить IPv6','ipv6/add','Одна подсеть /64. Разовая оплата.');
-        if(d.current&&d.available&&!d.addresses.length)setTimeout(()=>{if(w.live())reload();},60000);
+        if(d.available&&!d.addresses.length&&Date.now()<until)setTimeout(()=>{if(w.live())options(kind,until);},60000);
       }else if(copies){
         html=d.copies.map(c=>item(w,_h(c.label),'Запросить восстановление',()=>confirm('Восстановление',
-          'Поддержка заменит содержимое основного диска данными копии '+_h(c.label)+'. Изменения после этой даты будут потеряны.','restore',{ref:c.ref}))).join('')||note('Готовых копий пока нет.');
+          'Поддержка заменит содержимое основного диска данными копии '+_h(c.label)+'. Изменения после этой даты будут потеряны.','restore',{ref:c.ref}))).join('')||note('Копий пока нет, первая появится после ночного запуска.');
       }else{
-        html=note('Ежедневные копии основного диска · '+rub(d.monthly)+'/мес. Хранятся до 7 последних копий.')+
+        html=note('Ежедневные копии основного диска · '+rub(d.monthly)+'/мес. Хранятся до '+_h(d.retention)+' последних копий.')+
           (d.restore?note('Заявка на восстановление · '+_h(d.restore)):'');
         if(d.status==='active')html+=item(w,'Копирование включено','Отключить подписку',()=>confirm('Отключить копии','Новые копии больше не будут создаваться. Старые хранятся ограниченное время.','backups/off'));
-        else if(d.status==='disabled')html+=d.available?buy('Подключить копирование','backups','Первый платёж до конца аренды, далее вместе с продлением VPS.'):note('Подключение временно недоступно.');
-        else html+=wait('Проверяем подключение…');
+        else if(d.status==='disabled')html+=note('Копирование отключено.')+(d.available?buy('Подключить копирование · '+rub(d.first),'backups',
+          'До '+new Date(d.period_end*1000).toLocaleDateString('ru-RU')+', далее вместе с продлением VPS.'):note('Подключение временно недоступно.'));
+        else html+=note(d.pending?'Настраиваем расписание копий…':'Не удалось подтвердить статус копирования.');
         html+=item(w,'Копии и восстановление','Выбрать дату',()=>options('copies'));
+      }
+      if(d.pending){
+        const delay=1000*Math.max(3,Number(d.retry)||0);
+        if(Date.now()+delay<=until)setTimeout(()=>{if(w.live())options(kind,until);},delay);
+        else html+=note('Проверь статус позже кнопкой «Обновить».');
       }
       w.render(html+buttons(w.button('Обновить',reload,'ghost')));
     }
     async function run(action,params={}){
       const w=page('Управление VPS',back);
-      w.render(wait('Выполняем команду…'));
+      w.render(wait(({start:transitions.starting,stop:transitions.stopping,reboot:transitions.rebooting})[action]||'Выполняем команду…'));
       const d=await api(action,{server_id,...params});
       if(!w.live())return;
-      if(!d.ok)return w.render(note(_h(d.msg||'Проверь состояние сервера перед повтором.'))+buttons(w.button('К серверу',back)));
-      if(action==='vnc')return w.render(buttons(w.button('Открыть консоль ↗',()=>_openUrl(d.url))));
+      if(!d.ok)return w.render(note(_h(d.msg||'Проверь состояние сервера перед повтором.'))+buttons(w.button('Обновить сервер',()=>card(server_id,true))));
+      if(action==='vnc'){
+        const duration=d.expires_in===600?'10 минут':Number(d.expires_in)+' сек.';
+        const expires=Date.now()+d.expires_in*1000;
+        const renew=()=>w.render(note('Запроси новую одноразовую ссылку.')+buttons(w.button('Получить ссылку',()=>run('vnc'))));
+        w.render(note('Консоль · ссылка действует '+duration+', одноразовая.')+buttons(w.button('Открыть консоль ↗',()=>{
+          if(Date.now()<expires)_openUrl(d.url);
+          renew();
+        })));
+        setTimeout(()=>{if(w.live())renew();},d.expires_in*1000);
+        return;
+      }
       if(action==='delete'){toast(d.server.status==='deleted'?'Сервер удалён':'Удаляем сервер');return my();}
-      toast('Команда принята');
-      back();
+      if(!transitions[d.server.power_status])toast('Команда принята');
+      return card(server_id,false,d);
     }
     function confirmAction(action,name,params={},second=false){
       const w=page(name,back),deleting=action==='delete';
@@ -3125,7 +3176,7 @@ function openVps(tab='',id=0){
     async function choose(){
       const w=page('Новая ОС',back),d=await api('images',{server_id});
       if(!d.ok)return w.error(d,choose);
-      w.render(d.images.map(o=>item(w,_h(o.label),'Переустановка',()=>confirmAction('reinstall','Установить '+o.label,{os:o.key}))).join(''));
+      w.render(d.images.map(o=>item(w,_h(o.label),'Переустановка',()=>confirmAction('reinstall','Установить '+o.label,{os:o.key}))).join('')||note('Нет подходящих образов ОС.'));
     }
     function rename(){
       const w=page('Переименовать',back);
@@ -3138,7 +3189,7 @@ function openVps(tab='',id=0){
     }
   }
   if(tab==='order')return status(id);
-  if(tab==='my')return id?card(id):my();
+  if(tab==='my')return id?card(id,true):my();
   return locations();
 }
 

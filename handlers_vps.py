@@ -19,6 +19,7 @@ from db import fk_get_order, get_coins, get_pool, is_blocked
 from section_cover import ASSETS, show_section
 
 _locks = WeakValueDictionary()
+_pollers = set()
 STATUSES = dict(active="Активен", provisioning="Создаётся", suspended="Приостановлен",
                 expired="Срок истёк", pending_delete="Удаляется", deleted="Удалён")
 
@@ -48,11 +49,12 @@ def backup_state(status):
             "submitting": "Подключаются"}.get(status, "Проверяем статус")
 
 
-def server_card(s, notice="", *, password=None, url=None):
+def server_card(s, notice="", *, password=None, url=None, expires_in=600):
     sid = s["server_id"]
     title = escape(s["name"] or f"VPS #{sid}")
     status = STATUSES.get(s["status"], s["status"])
-    power = {"running": "включён", "stopped": "выключен"}.get(s["power_status"])
+    state = s["power_status"] if s["status"] == "active" else None
+    power = {"running": "включён", "stopped": "выключен", **vps.TRANSITIONS}.get(state)
     text = (f"<b>🖥 {title}</b> · {escape(status)}" + (" · " + power if power else "") +
             f"\n{spec(s)}\n{escape(s['location'].upper())} · {escape(s['os'])}")
     if s["expires_at"]:
@@ -64,6 +66,8 @@ def server_card(s, notice="", *, password=None, url=None):
     if notice:
         text = escape(notice) + "\n\n" + text
     rows = []
+    if s["status"] == "provisioning":
+        rows.append([btn("Обновить", f"status:{sid}")])
     if s["status"] not in ("deleted", "pending_delete", "provisioning"):
         for key in ("ip", "protocol", "port", "login"):
             if s.get(key):
@@ -78,18 +82,27 @@ def server_card(s, notice="", *, password=None, url=None):
         if password:
             text += f"\nПароль · <tg-spoiler>{escape(password)}</tg-spoiler>"
         if url:
+            duration = "10 минут" if expires_in == 600 else f"{expires_in} сек."
+            text += f"\nКонсоль · ссылка действует {duration}, одноразовая."
             rows.append([Button(text="Открыть консоль ↗", url=url)])
+        controls = []
+        if s["status"] == "active" and state not in vps.TRANSITIONS:
+            if state != "running":
+                controls.append(btn("Включить", f"start:{sid}"))
+            if state != "stopped":
+                controls.extend([btn("Выключить", f"stop:{sid}"), btn("Перезагрузить", f"reboot:{sid}")])
+            if not power:
+                text += "\nПитание не подтверждено."
         rows.extend([[btn("Скрыть пароль", f"card:{sid}") if password else btn("Пароль", f"reveal:{sid}"),
                       btn("Консоль", f"vnc:{sid}")],
-                     [btn("Включить", f"start:{sid}"), btn("Выключить", f"stop:{sid}")],
-                     [btn("Перезагрузить", f"reboot:{sid}"), btn("Обновить", f"status:{sid}")],
+                     [*controls, btn("Обновить", f"status:{sid}")],
                      [btn("Сменить ОС", f"images:{sid}"), btn("Сменить пароль", f"reset:{sid}")],
                      [btn("Переименовать", f"name:{sid}"), btn("Продлить", f"renew:{sid}")],
                      [btn("CPU и RAM", f"upgrade:{sid}"), btn("Бэкапы", f"backups:{sid}")],
                      [btn("IPv4", f"ipv4:{sid}"), btn("IPv6", f"ipv6:{sid}")],
                      [btn("Удалить сервер", f"remove:{sid}")]])
     rows.append([btn("‹ Мои серверы", "my")])
-    if WEBAPP_BASE_URL:
+    if WEBAPP_BASE_URL and s["status"] not in ("deleted", "pending_delete"):
         rows.append([Button(text="Открыть Mini App", web_app=WebAppInfo(
             url=webapp_url("/webapp/shop", svc="vps", tab="my", server_id=sid)))])
     return text, kb(rows)
@@ -200,12 +213,50 @@ async def check_bill(uid, oid, cancel):
         raise ValueError("Платёж обрабатывается.")
 
 
-async def screen(cb, state):
+async def poll_screen(cb, state, token, sid, action, delay=3):
+    """Only update the screen that initiated the operation, without holding the chat lock while waiting."""
+    uid = cb.from_user.id
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + vps.POWER_SECONDS
+    try:
+        for attempt in range(15):
+            if delay > vps.POWER_SECONDS:
+                return
+            await asyncio.sleep(max(3, delay))
+            if (await state.get_data()).get("token") != token:
+                return
+            try:
+                result = await asyncio.wait_for(vps.api(uid, action, dict(server_id=sid)),
+                                                timeout=max(2, deadline - loop.time()))
+            except asyncio.TimeoutError:
+                result = dict(error="Сервис временно не отвечает. Обнови статус позже.")
+            except ValueError as exc:
+                delay = getattr(exc, "retry", 0)
+                if attempt < 14 and loop.time() + max(3, delay) <= deadline:
+                    continue
+                result = dict(error=str(exc))
+            pending = (result.get("server", {}).get("power_status") in vps.TRANSITIONS
+                       or result.get("pending"))
+            delay = result.get("retry", 3)
+            if pending and attempt < 14 and loop.time() < deadline and loop.time() + delay <= deadline + 3:
+                continue
+            async with _locks.setdefault(uid, asyncio.Lock()):
+                if (await state.get_data()).get("token") == token:
+                    await screen(cb, state, update=(action, sid, result))
+            return
+    except Exception as exc:
+        logging.warning("VPS status poll: %s", type(exc).__name__)
+
+
+async def screen(cb, state, *, update=None):
     uid, msg = cb.from_user.id, cb.message.message_id
     _, action, *args = cb.data.split(":")
     d = await state.get_data()
     await state.set_state(None)
-    if action == "step":
+    if update:
+        action, sid, result = update
+        args, d = [sid], {}
+    elif action == "step":
         if d.get("token") != args[0] or d["msg"] != msg:
             raise ValueError("Этот шаг устарел. Открой VPS заново.")
         action, *args = d["steps"][int(args[1])]
@@ -227,6 +278,11 @@ async def screen(cb, state):
         await bind(uid, sid, sent.message_id)
         await state.set_data(dict(d, steps=steps, token=token, msg=sent.message_id))
 
+    def watch(target, delay=3):
+        task = asyncio.create_task(poll_screen(cb, state, token, sid, target, delay))
+        _pollers.add(task)
+        task.add_done_callback(_pollers.discard)
+
     home = [btn("‹ VPS", "home")]
     if action == "home":
         return await show("<b>🖥 Аренда серверов VPS</b>\nВыбери конфигурацию и срок аренды.",
@@ -235,7 +291,7 @@ async def screen(cb, state):
     if action == "my":
         servers = (await vps.api(uid, "my", {}))["servers"]
         return await show("<b>Мои серверы</b>" if servers else "Серверов пока нет.",
-                          [[btn(f"{s['name'] or s['server_id']} · {s['ip'] or s['status']}", f"card:{s['server_id']}")]
+                          [[btn(f"{s['name'] or s['server_id']} · {s['ip'] or s['status']}", f"status:{s['server_id']}")]
                            for s in servers] + [home])
     if action in ("locations", "plans", "os"):
         cat = await vps.api(uid, "catalog", {})
@@ -292,6 +348,8 @@ async def screen(cb, state):
     sid = int(args[0])
     body = dict(server_id=sid)
     back = [btn("‹ Сервер", f"card:{sid}")]
+    if update and result.get("error"):
+        return await show(escape(result["error"]), [[btn("Обновить", f"{action}:{sid}")], back])
     if action == "upgrade":
         s = (await vps.api(uid, "card", body))["server"]
         cpu, ram = args[1:] or (s["cpu"], s["ram"])
@@ -319,10 +377,13 @@ async def screen(cb, state):
         if response.get("status") == "cancelled":
             return await show("Поставщик отменил запрос.", [back])
         target = "ipv6" if op == "ipv6/delete" else "backups"
-        return await show("Запрос отправлен. Проверь статус через несколько секунд.",
-                          [[btn("Проверить статус", f"{target}:{sid}")], back])
+        await show("Запрос отправлен. Проверяем статус…",
+                   [[btn("Проверить статус", f"{target}:{sid}")], back])
+        watch(target, response.get("retry", 3))
+        return
     if action in ("backups", "copies", "ipv6", "ipv4"):
-        result = await vps.api(uid, action, body)
+        if not update:
+            result = await vps.api(uid, action, body)
         def buy(addon, **params):
             return step(vps.ADDONS[addon], "check", dict(body, addon=addon, **params))
 
@@ -336,38 +397,53 @@ async def screen(cb, state):
         elif action == "ipv6":
             text = "IPv6 · " + escape(result["subnet"] or "нет данных")
             text += "".join(f"\n<code>{escape(ip)}</code>" for ip in result["addresses"])
-            if not result["current"]:
+            if result["pending"]:
+                text += "\nНастраиваем IPv6…"
+            elif result["operation"] == "paused":
+                text += "\nЗаявку проверяет поддержка. Повторно платить не нужно."
+            elif result["operation"] == "cancelled":
+                text += "\nПоследняя операция отменена."
+            elif not result["current"]:
                 text += "\nСвежих данных нет. Обнови через минуту."
             elif not result["addresses"] and result["available"]:
                 text += "\nНа новых VPS адрес выдаётся бесплатно. Проверь через минуту."
             elif not result["available"]:
                 text += "\nIPv6 пока недоступен в этой локации."
-            if result["deletion"] and result["deletion"] not in ("completed", "cancelled"):
-                text += "\nИдёт удаление подсети."
-            elif result["available"] and result["subnet"]:
+            if result["available"] and result["subnet"]:
                 text += "\nПосле смены обнови AAAA-записи."
                 rows = [[buy("ipv6/change")], [step("Удалить IPv6", "warn", sid, "ipv6/delete", {})]]
             elif result["available"]:
                 rows = [[buy("ipv6/add")]]
         elif action == "copies":
-            text = "Выбери копию для восстановления" if result["copies"] else "Готовых копий пока нет."
+            text = ("Выбери копию для восстановления" if result["copies"] else
+                    "Копий пока нет, первая появится после ночного запуска.")
             rows = [[step(c["label"], "warn", sid, "restore", dict(ref=c["ref"]))] for c in result["copies"]]
             back = [btn("‹ Резервные копии", f"backups:{sid}")]
         else:
             text = (f"Ежедневные копии · {result['monthly']} ₽/мес.\nПодключение до конца аренды. "
-                    "Хранятся до 7 копий.\n" + escape(backup_state(result["status"])))
+                    f"Хранятся до {int(result['retention'])} копий.\n" + escape(backup_state(result["status"])))
             if result["restore"]:
                 text += "\nЗаявка на восстановление · " + escape(result["restore"])
             if result["status"] == "active":
                 rows.append([step("Отключить копии", "warn", sid, "backups/off", {})])
             elif result["available"] and result["status"] == "disabled":
+                end = datetime.fromtimestamp(result["period_end"], timezone.utc)
+                text += f"\nДо {end:%d.%m.%Y} · {result['first']} ₽"
                 rows.append([buy("backups")])
+            elif result["status"] == "disabled":
+                text += "\nПодключение временно недоступно."
             rows.append([btn("Копии и восстановление", f"copies:{sid}")])
         rows.append([btn("Обновить", f"{action}:{sid}")])
-        return await show(text, rows+[back])
+        if result.get("pending") and update:
+            text += "\nПроверь статус позже кнопкой «Обновить»."
+        await show(text, rows+[back])
+        if result.get("pending") and not update:
+            watch(action, result.get("retry", 3))
+        return
     if action == "images":
         images = (await vps.api(uid, action, body))["images"]
-        return await show("Выбери новую ОС", [[step(o["label"], "wipe", sid, o["key"])] for o in images]+[back])
+        return await show("Выбери новую ОС" if images else "Нет подходящих образов ОС.",
+                          [[step(o["label"], "wipe", sid, o["key"])] for o in images]+[back])
     if action in ("remove", "final", "wipe", "reset"):
         if action in ("remove", "final"):
             title = "Удалить VPS?" if action == "remove" else "Подтверди окончательное удаление VPS."
@@ -386,16 +462,31 @@ async def screen(cb, state):
         body.update(confirm=True, no_refund=True)
         if action == "reinstall":
             body["os"] = args[1]
-    r = await vps.api(uid, action, body)
+    notice = "Команда принята" if action in ("password", "reinstall") else ""
+    try:
+        r = result if update else await vps.api(uid, action, body)
+    except (vps.AstraError, asyncio.TimeoutError):
+        if action != "status":
+            raise
+        r = await vps.api(uid, "card", body)
+        notice = "Не удалось обновить статус, показаны последние данные"
     s = r.get("server") or (await vps.api(uid, "card", body))["server"]
-    text, markup = server_card(s, "Команда принята" if action in vps.ACTIONS else "",
-                               password=r.get("password"), url=r.get("url"))
+    pending = s["power_status"] in vps.TRANSITIONS
+    if r.get("power_timeout") or (pending and update):
+        notice = vps.POWER_TIMEOUT
+    if action == "reveal" and not r.get("password"):
+        notice = "Пароль пока недоступен. Обнови статус сервера."
+    text, markup = server_card(s, notice, password=r.get("password"), url=r.get("url"),
+                               expires_in=r.get("expires_in", 600))
     if action in ("reveal", "vnc"):
         # Avoid passing credentials through the generic exception logger.
         message = await send_card(uid, msg, text, markup)
         await bind(uid, sid, message)
+        await state.set_data(dict(token=token, msg=message, steps=[]))
         return
     await show(text, markup.inline_keyboard, sid)
+    if pending and not update:
+        watch("status")
 
 
 @dp.callback_query(F.data.startswith("vp:"))

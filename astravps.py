@@ -17,6 +17,10 @@ UNAVAILABLE = "Сервис серверов временно не отвеча�
 MESSAGES = {
     "not_found": "Сервер не найден. Обнови список серверов.",
     "operation_in_progress": "Сервер выполняет прошлую операцию, попробуй через минуту.",
+    "network_reconciliation_required": "Поддержке нужно проверить сеть сервера. Повторно платить не нужно.",
+    "refund_requires_reconciliation": "Сервер не удалён. Обратись в поддержку для проверки оплаты.",
+    "backup_schedule_unavailable": UNAVAILABLE,
+    "temporarily_unavailable": UNAVAILABLE,
     "unsupported_guest": "Для этой ОС нужна ручная настройка. Напиши в поддержку.",
     "ipv6_unavailable": "Здесь IPv6 недоступен. Выбери другую страну.",
     "ipv6_already_assigned": "IPv6 уже подключён. Для нового адреса выбери смену подсети.",
@@ -38,7 +42,7 @@ class AstraError(ValueError):
         self.before_payment = False
         if status >= 500 or status in (408, 429) or (not status and code == "unavailable"):
             message = UNAVAILABLE
-        elif status in (401, 402):
+        elif status in (401, 402, 403):
             message = OUR_ERROR
         else:
             message = MESSAGES.get(code, OUR_ERROR)
@@ -95,7 +99,7 @@ class AstraVPS:
                                            allow_redirects=False) as response:
                     retry = response.headers.get("Retry-After", "")
                     retry = int(retry) if retry.isascii() and retry.isdigit() and len(retry) <= 9 else 0
-                    if retry and response.status == 503 and path.endswith("/backups"):
+                    if retry and response.status in (429, 503) and path.startswith("/servers/"):
                         self._retry_at[path] = time.monotonic() + retry
                     try:
                         data = await response.json(content_type=None)

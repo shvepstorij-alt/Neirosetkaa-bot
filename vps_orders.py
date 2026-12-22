@@ -53,7 +53,7 @@ def matches_operation(data, sid, state):
 async def addon_step(conn, row, fields, state):
     sid, action = fields["server_id"], fields["addon"]
     oid = row["fk_order_id"]
-    await vps.owned(conn, row["user_id"], sid, lock=True)
+    server = await vps.owned(conn, row["user_id"], sid, lock=True)
     ip = action in ("change-ip", "add-ip")
     delay = 3 if action.startswith("ipv6/") else 5
     polling = False
@@ -125,9 +125,9 @@ async def addon_step(conn, row, fields, state):
         return await schedule(conn, row, sid, state, delay)
     args = fields["args"] or {}
     new_ip = (data.get("current_ip") or data.get("new_ip") or op.get("new")) if action == "change-ip" else None
-    await conn.execute("UPDATE astravps_servers SET refresh_at=NOW(), cpu=COALESCE($2,cpu), "
+    await conn.execute("UPDATE astravps_servers SET refresh_at=CASE WHEN $5 THEN refresh_at ELSE NOW() END, cpu=COALESCE($2,cpu), "
                        "ram=COALESCE($3,ram), ip=COALESCE($4,ip) WHERE server_id=$1",
-                       sid, args.get("cpu"), args.get("ram"), new_ip)
+                       sid, args.get("cpu"), args.get("ram"), new_ip, server["power_status"] in vps.TRANSITIONS)
     await vps.record(conn, sid, action, oid)
     return await finish(conn, oid)
 
@@ -143,7 +143,7 @@ async def step(conn, row):
     sid = fields.get("server_id") or state.get("server_id")
     writing = done < row["quantity"] if renew else not sid
     if renew:
-        await vps.owned(conn, uid, sid, lock=True)
+        current = await vps.owned(conn, uid, sid, lock=True)
     elif sid:
         # Serialize the snapshot with webhook and manual refreshes.
         await conn.fetchval("SELECT server_id FROM astravps_servers WHERE server_id=$1 FOR UPDATE", sid)
@@ -213,7 +213,8 @@ async def step(conn, row):
                 state.pop("status", None)
                 state["months"] = done + 1
                 await vps.record(conn, sid, "renew", oid)
-                await conn.execute("UPDATE astravps_servers SET refresh_at=NOW() WHERE server_id=$1", sid)
+                if current["power_status"] not in vps.TRANSITIONS:
+                    await conn.execute("UPDATE astravps_servers SET refresh_at=NOW() WHERE server_id=$1", sid)
                 delay = max(0, int(data.get("retry_after") or 0))
             elif data.get("status_url"):
                 state.update(status_url=data["status_url"], accepted=True)
@@ -236,7 +237,7 @@ async def step(conn, row):
         else:
             if data.get("id") != sid:
                 raise AstraError()
-            server = await vps.save_server(conn, sid, data)
+            server = await vps.save_server(conn, sid, data, current if renew else None)
             if server and (renew or (data.get("status") == "active" and
                                     all(server[k] for k in ("ip", "protocol", "port", "login", "password"))
                                     and op in ("completed", "active"))):
@@ -382,7 +383,7 @@ async def sync_server(pool, sid, event=None):
         if row["status"] == "pending_delete":
             updated = await vps.mark_deleted(conn, sid, await client.delete(sid))
         else:
-            updated = await vps.save_server(conn, sid, await client.server(sid))
+            updated = await vps.save_server(conn, sid, await client.server(sid), row)
         if event:
             await vps.record(conn, sid, event["event"])
     from handlers_vps import refresh_card
@@ -394,12 +395,17 @@ async def sync_server(pool, sid, event=None):
 
 
 async def refresh(pool):
+    # Commit expiry before any supplier call can fail and roll back a sync.
+    await pool.execute(
+        "UPDATE astravps_servers SET power_status=NULL WHERE power_status=ANY($1::text[]) AND refresh_at<=NOW()",
+        list(vps.TRANSITIONS))
     events = await pool.fetch(
         "UPDATE astravps_events SET next_retry_at=NOW()+INTERVAL '1 minute' WHERE id IN "
         "(SELECT id FROM astravps_events WHERE handled_at IS NULL AND next_retry_at<=NOW() "
         "ORDER BY next_retry_at LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING *")
     rows = await pool.fetch(
-        "UPDATE astravps_servers SET refresh_at=NOW()+INTERVAL '1 minute' WHERE refresh_at<=NOW() RETURNING server_id")
+        "UPDATE astravps_servers SET refresh_at=CASE WHEN power_status=ANY($1::text[]) THEN refresh_at "
+        "ELSE NOW()+INTERVAL '1 minute' END WHERE refresh_at<=NOW() RETURNING server_id", list(vps.TRANSITIONS))
     for r in [*events, *rows]:
         try:
             await sync_server(pool, r["server_id"], r if "event" in r else None)

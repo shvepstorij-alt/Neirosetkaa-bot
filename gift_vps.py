@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_CEILING
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
@@ -24,6 +24,13 @@ MONTHS = {"1m": 1, "3m": 3, "6m": 6, "1y": 12}
 RESOURCES = ("cpu", "ram", "disk")
 LOCATIONS = ("nl", "de", "ee", "pl", "cz", "ch", "se", "ru")
 ACTIONS = ("start", "stop", "reboot", "reinstall", "password", "rename", "vnc", "delete")
+POWER = {"start": "starting", "stop": "stopping", "reboot": "rebooting"}
+TRANSITIONS = {"starting": "Включается…", "stopping": "Выключается…",
+               "rebooting": "Перезагружается…", "restarting": "Перезагружается…"}
+POWER_TARGET = {"starting": "running", "stopping": "stopped", "restarting": "running"}
+POWER_SECONDS = 45
+POWER_TIMEOUT = "Изменение питания не подтверждено. Обнови статус сервера."
+NETWORK_PENDING = ("queued", "running", "retry", "pending")
 _cache = None
 _lock = asyncio.Lock()
 
@@ -85,6 +92,12 @@ async def owned(db, uid, sid, *, lock=False):
                             (" FOR UPDATE" if lock else ""), uid, sid)
     if not row or row["uid"] != uid or row["server_id"] != sid:
         raise ValueError("Сервер не найден.")
+    if (row.get("power_status") in TRANSITIONS and row.get("refresh_at")
+            and row["refresh_at"] <= datetime.now(timezone.utc)):
+        if lock:
+            # A later write may repurpose refresh_at for a different operation.
+            await db.execute("UPDATE astravps_servers SET power_status=NULL WHERE server_id=$1", sid)
+        return dict(row, expired_power=row["power_status"], power_status=None)
     return row
 
 
@@ -164,7 +177,10 @@ async def addon_offer(pool, uid, body, cfg):
             raise AstraError()
         cost = args["expected_total_kopecks"]
     elif addon.startswith("ipv6/"):
-        net = (await client.option(sid, "ipv6")).get("ipv6") or {}
+        result = await client.option(sid, "ipv6")
+        net = result.get("ipv6") or {}
+        if row.get("ipv6_delete_id") or (result.get("operation") or {}).get("status") in (*NETWORK_PENDING, "paused"):
+            raise AstraError(409, "operation_in_progress")
         if (net.get("read_status") != "current" or row["location"] == "ru"
                 or bool(net.get("subnet")) != (addon == "ipv6/change")):
             raise ValueError("Обнови данные IPv6 перед оплатой.")
@@ -259,10 +275,37 @@ async def record(conn, sid, action, oid=None):
     await conn.execute("INSERT INTO astravps_actions(server_id,action,order_id) VALUES($1,$2,$3)", sid, action, oid)
 
 
-async def save_server(conn, sid, data):
+def observed_power(data, row=None):
+    power = None if data.get("power_status_available") is False else data.get("power_status")
+    if power not in ("running", "stopped"):
+        power = None
+    # Keep the expired command for stale observation checks and timeout reporting only.
+    pending = (row.get("power_status") or row.get("expired_power")) if row else None
+    if pending not in TRANSITIONS or data.get("status", "active") != "active":
+        return power, None
+    deadline = row.get("refresh_at")
+    observed = data.get("power_observed_at")
+    if observed and deadline:
+        try:
+            stamp = (float(observed) if isinstance(observed, (int, float)) or str(observed).isdigit()
+                     else datetime.fromisoformat(observed).timestamp())
+            if stamp < deadline.timestamp() - POWER_SECONDS:
+                power = None
+        except (TypeError, ValueError, OverflowError):
+            power = None
+    # operation_status describes creation. A running snapshot alone cannot prove a reboot.
+    if pending == "rebooting" and power == "stopped":
+        pending = "restarting"
+    target = POWER_TARGET.get(pending)
+    if not deadline or deadline <= datetime.now(timezone.utc) or (power and power == target):
+        return power, None
+    return pending, deadline
+
+
+async def save_server(conn, sid, data, row=None):
     access = data.get("access") or {}
     expiry = data.get("expires_at")
-    power = None if data.get("power_status_available") is False else data.get("power_status")
+    power, deadline = observed_power(data, row)
     # Only the fulfillment transaction may release an unfinished creation.
     # A webhook can see active before access data or operation completion.
     return await conn.fetchrow(
@@ -271,21 +314,33 @@ async def save_server(conn, sid, data):
         "THEN s.status ELSE COALESCE($2,s.status) END, ip=COALESCE($3,ip), "
         "expires_at=COALESCE($4,expires_at), name=COALESCE($5,name), os=COALESCE($6,os), "
         "protocol=COALESCE($7,protocol), port=COALESCE($8,port), login=COALESCE($9,login), "
-        "password=COALESCE($10,password), power_status=$11, fup=COALESCE($12::jsonb,fup), refresh_at=NULL, "
+        "password=COALESCE($10,password), power_status=$11, fup=COALESCE($12::jsonb,fup), refresh_at=$15, "
         "cpu=COALESCE($13,cpu), ram=COALESCE($14,ram) "
         "WHERE server_id=$1 AND status NOT IN ('deleted','pending_delete','refunded') RETURNING *",
         sid, data.get("status"), data.get("ip"), datetime.fromisoformat(expiry) if expiry else None,
         data.get("name"), (data.get("spec") or {}).get("os"), access.get("protocol"), access.get("port"),
         access.get("login") or data.get("login"), data.get("password") or data.get("root_password"), power,
         json.dumps(data["fup"]) if data.get("fup") is not None else None,
-        (data.get("spec") or {}).get("cpu"), (data.get("spec") or {}).get("ram"))
+        (data.get("spec") or {}).get("cpu"), (data.get("spec") or {}).get("ram"), deadline)
 
 
 def vnc_link(data):
     # Never interpret a server name, password or status URL as the console link.
-    urls = [v for k, v in data.items() if k in ("url", "link", "vnc", "vnc_url", "vnc_link", "console_url")
-            and isinstance(v, str) and v.startswith("https://") and urlsplit(v).hostname
-            and not urlsplit(v).username and not any(c.isspace() for c in v)]
+    candidates = [data.get(k) for k in ("url", "link", "vnc", "vnc_url", "vnc_link", "console_url")]
+    if isinstance(data.get("vnc"), dict):
+        candidates.append(data["vnc"].get("url"))
+    urls = []
+    for value in candidates:
+        if not isinstance(value, str) or not value.startswith("https://"):
+            continue
+        try:
+            parsed = urlsplit(value)
+            if (parsed.hostname and parsed.username is None and parsed.password is None
+                    and "\\" not in value and not any(c.isspace() or not c.isprintable() for c in value)
+                    and parsed.port != 0):
+                urls.append(value)
+        except ValueError:
+            continue
     if len(urls) != 1:
         raise ValueError("Ссылка на консоль пока недоступна.")
     return urls[0]
@@ -296,9 +351,22 @@ async def manage(pool, uid, action, body):
     async with pool.acquire() as conn, conn.transaction():
         row = await owned(conn, uid, sid, lock=True)
         if action == "status":
-            return await save_server(conn, sid, await client.server(sid))
+            updated = await save_server(conn, sid, await client.server(sid), row)
+            previous = row["power_status"] or row.get("expired_power")
+            if previous in TRANSITIONS and updated["power_status"] not in TRANSITIONS:
+                target = POWER_TARGET.get(previous)
+                if not target or updated["power_status"] != target:
+                    return dict(updated, power_timeout=True)
+            return updated
         if action not in ACTIONS or row["status"] == "provisioning":
             raise ValueError("Действие недоступно.")
+        if row["power_status"] in TRANSITIONS and action != "vnc":
+            raise AstraError(409, "operation_in_progress")
+        if action in POWER:
+            expected = "stopped" if action == "start" else "running"
+            # Unknown power (panel did not confirm) must not lock the buttons forever.
+            if row["status"] != "active" or row["power_status"] not in (expected, None):
+                raise ValueError("Обнови состояние питания сервера.")
         if action in ("password", "reinstall", "delete") and body.get("confirm") is not True:
             raise ValueError("Подтверди удаление данных.")
         if action in ("reinstall", "delete", "password") and await pending_server_order(conn, uid, sid):
@@ -321,14 +389,29 @@ async def manage(pool, uid, action, body):
         data = await client.action(sid, action, args)
         await record(conn, sid, action)
         if action == "vnc":
-            return vnc_link(data)
+            details = data["vnc"] if isinstance(data.get("vnc"), dict) else data
+            ttl = details.get("expires_in", 600)
+            if type(ttl) is not int or ttl <= 0:
+                raise ValueError("Ссылка на консоль устарела. Запроси новую.")
+            return dict(ok=True, url=vnc_link(data), expires_in=ttl)
+        if action in POWER:
+            # The row lock serializes presses across chat and Mini App. Keep the
+            # deadline for the background refresh if the user leaves the card.
+            return await conn.fetchrow(
+                "UPDATE astravps_servers SET power_status=$2,refresh_at=$3 WHERE server_id=$1 RETURNING *",
+                sid, POWER[action], datetime.now(timezone.utc) + timedelta(seconds=POWER_SECONDS))
         if action in ("password", "reinstall"):
-            await conn.execute("UPDATE astravps_servers SET password=NULL,login=NULL,protocol=NULL,port=NULL,"
-                               "os=COALESCE($2,os) WHERE server_id=$1", sid, (args or {}).get("os"))
-            await save_server(conn, sid, {k: data.get(k) for k in ("access", "login", "password", "root_password")})
+            credentials = data.get("server") or data
+            access = credentials.get("access") or {}
+            return await conn.fetchrow(
+                "UPDATE astravps_servers SET password=$2,login=$3,protocol=$4,port=$5,os=COALESCE($6,os),"
+                "refresh_at=NOW()+INTERVAL '5 seconds' WHERE server_id=$1 RETURNING *", sid,
+                credentials.get("password") or credentials.get("root_password"),
+                access.get("login") or credentials.get("login"), access.get("protocol"), access.get("port"),
+                (args or {}).get("os"))
         return await conn.fetchrow(
             "UPDATE astravps_servers SET refresh_at=NOW()+INTERVAL '5 seconds', "
-            "name=COALESCE($2,name),power_status=NULL WHERE server_id=$1 RETURNING *", sid, (args or {}).get("name"))
+            "name=$2 WHERE server_id=$1 RETURNING *", sid, args["name"])
 
 
 async def mark_deleted(conn, sid, result):
@@ -360,28 +443,49 @@ async def options(pool, uid, action, body, cfg):
             return dict(ok=True, ip=data.get("ip"), extra=[ip for ip in ips if isinstance(ip, str)],
                         price=price(10000, cfg["vps"]))
         if action == "ipv6":
-            data = (await client.option(sid, "ipv6")).get("ipv6") or {}
-            current = data.get("read_status") == "current"
             deletion = None
             if row.get("ipv6_delete_id"):
                 result = await client.option_status(sid, "ipv6", operation_id=row["ipv6_delete_id"])
-                deletion = (result.get("operation") or result).get("status")
-                if deletion in ("completed", "cancelled"):
-                    await pool.execute("UPDATE astravps_servers SET ipv6_delete_id=NULL WHERE server_id=$1 "
-                                       "AND ipv6_delete_id=$2", sid, row["ipv6_delete_id"])
+                op = result.get("operation") or result
+                if (str(op.get("id", row["ipv6_delete_id"])) != row["ipv6_delete_id"]
+                        or op.get("service_id", sid) != sid):
+                    raise AstraError()
+                deletion = op.get("status") or "pending"
+                if deletion not in ("completed", "cancelled"):
+                    return dict(ok=True, current=False, available=False, addresses=[], subnet=None,
+                                deletion=deletion, operation=deletion, pending=deletion in NETWORK_PENDING,
+                                retry=result.get("retry_after", 3))
+                await pool.execute("UPDATE astravps_servers SET ipv6_delete_id=NULL WHERE server_id=$1 "
+                                   "AND ipv6_delete_id=$2", sid, row["ipv6_delete_id"])
+            result = await client.option(sid, "ipv6")
+            data = result.get("ipv6") or {}
+            current = data.get("read_status") == "current"
+            operation = (result.get("operation") or {}).get("status") or deletion
             return dict(ok=True, current=current, subnet=data.get("subnet") if current else None,
                         addresses=(data.get("addresses") or []) if current else [], deletion=deletion,
-                        available=current and row["location"] != "ru")
+                        operation=operation, pending=operation in NETWORK_PENDING, retry=result.get("retry_after", 3),
+                        available=current and row["location"] != "ru" and operation not in (*NETWORK_PENDING, "paused"))
         if action == "copies":
             copies = ready_copies(await client.option(sid, "backups/copies"))
             return dict(ok=True, copies=copies)
         data = await client.option(sid, "backups")
         restore = None
         if row.get("restore_url"):
-            result = await client.operation(row["restore_url"], sid=sid)
-            restore = (result.get("request") or result).get("status")
-        return dict(ok=True, status=data.get("status"), available=backups_available(await catalog()),
-                    restore=restore, monthly=price(9900, cfg["vps"]))
+            try:
+                result = await client.operation(row["restore_url"], sid=sid)
+                restore = (result.get("request") or result).get("status")
+            except AstraError:
+                # A missing or expired support request must not hide the subscription.
+                restore = "Статус временно недоступен"
+        status = data.get("status")
+        cost, end = data.get("expected_total_kopecks"), data.get("period_end")
+        quoted = type(cost) is int and cost > 0 and type(end) is int and end > 0
+        available = status == "disabled" and quoted and backups_available(await catalog())
+        return dict(ok=True, status=status, available=available, restore=restore,
+                    monthly=price(data.get("monthly_kopecks", 9900), cfg["vps"]),
+                    first=price(cost, cfg["vps"]) if available else None, period_end=end if available else None,
+                    retention=data.get("retention_count") or 7, pending=status in ("pending", "submitting"),
+                    retry=data.get("retry_after", 3))
     if body.get("confirm") is not True:
         raise ValueError("Нужно подтверждение.")
     try:
@@ -392,6 +496,8 @@ async def options(pool, uid, action, body, cfg):
         row = await owned(conn, uid, sid, lock=True)
         if row["status"] != "active" or await pending_server_order(conn, uid, sid):
             raise ValueError("Дождись завершения текущей операции.")
+        if action == "ipv6/delete" and row.get("ipv6_delete_id"):
+            raise AstraError(409, "operation_in_progress")
         if action == "restore":
             ref = body.get("ref")
             copies = ready_copies(await client.option(sid, "backups/copies"))
@@ -470,15 +576,20 @@ async def api(uid, action, body):
         if action == "images":
             return dict(ok=True, images=images(await catalog(), row))
         if action == "reveal":
-            return dict(ok=True, password=None if row["status"] == "provisioning" else row["password"])
+            if row["status"] == "provisioning":
+                return dict(ok=True, password=None)
+            if not row["password"]:
+                row = await manage(pool, uid, "status", body)
+            return dict(ok=True, password=row["password"])
     else:
         row = await manage(pool, uid, action, body)
         if action == "vnc":
-            return dict(ok=True, url=row)
+            return row
         if action == "delete":
             from handlers_vps import refresh_card
             await refresh_card(row)
-    return dict(ok=True, server=dict(summary(row), **{k: row[k] for k in ("protocol", "port", "login")}))
+    return dict(ok=True, power_timeout=row.get("power_timeout", False),
+                server=dict(summary(row), **{k: row[k] for k in ("protocol", "port", "login")}))
 
 
 async def admin(cfg):
