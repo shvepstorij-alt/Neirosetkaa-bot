@@ -861,7 +861,8 @@ async def db_cleanup_loop():
                 )
                 # События > 60 дней
                 r3 = await conn.execute(
-                    "DELETE FROM events WHERE created_at < NOW() - INTERVAL '60 days'")
+                    "DELETE FROM events WHERE created_at < NOW() - INTERVAL '60 days' "
+                    "AND kind <> 'src_touch'")
                 # Ключи gpt_confirm_msg:<заказ> живут ровно до того, как
                 # сообщение о сбое перепишется в «активация прошла». Если
                 # этого не случилось, ключ бесполезен: Telegram не даёт

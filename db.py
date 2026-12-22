@@ -60,6 +60,17 @@ async def init_db():
             )
         """)
         await conn.execute("""
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS source TEXT,
+                              ADD COLUMN IF NOT EXISTS source_at TIMESTAMPTZ;
+            CREATE TABLE IF NOT EXISTS traffic_sources (
+                tag TEXT PRIMARY KEY CHECK (tag ~ '^[a-z0-9_-]{1,40}$'),
+                title TEXT NOT NULL,
+                cost_rub NUMERIC NOT NULL DEFAULT 0 CHECK (cost_rub >= 0),
+                note TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT
@@ -585,6 +596,7 @@ async def init_db():
         """)
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at)")
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id)")
+        await conn.execute("CREATE INDEX IF NOT EXISTS idx_src_touch ON events(user_id, data) WHERE kind='src_touch'")
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_gens_created ON generations(created_at)")
         # Дефолтные настройки
         await conn.execute(
@@ -2481,7 +2493,8 @@ async def get_order_thread(order_id: str, limit: int = 60) -> list:
     return [dict(r) for r in rows]
 
 
-async def ensure_user(user_id: int, username: str = "", full_name: str = "", referred_by: int = None):
+async def ensure_user(user_id: int, username: str = "", full_name: str = "", referred_by: int = None,
+                      *, source: str | None = None):
     """Создаёт юзера или обновляет last_active. При первом создании начисляет 
     приветственные/реферальные кредиты как партию со сроком 30 дней.
 
@@ -2514,18 +2527,23 @@ async def ensure_user(user_id: int, username: str = "", full_name: str = "", ref
                 logging.info(f"✨ New user {user_id} with referrer {referred_by}: +{REF_WELCOME_CREDITS} cr")
         else:
             row = await conn.fetchrow("""
-                INSERT INTO users (user_id, credits, username, full_name)
-                VALUES ($1, 0, $2, $3)
+                INSERT INTO users (user_id, credits, username, full_name, source, source_at)
+                VALUES ($1, 0, $2, $3, $4, CASE WHEN $4::text IS NOT NULL THEN NOW() END)
                 ON CONFLICT (user_id) DO UPDATE
                 SET username=COALESCE(NULLIF(EXCLUDED.username,''), users.username),
                     full_name=COALESCE(NULLIF(EXCLUDED.full_name,''), users.full_name),
                     last_active=NOW()
                 RETURNING (xmax = 0) AS is_new
-            """, user_id, username, full_name)
+            """, user_id, username, full_name, source)
             is_new = bool(row and row["is_new"])
+            # ON CONFLICT не трогает даже пустой источник существующего пользователя.
+            if source and not is_new:
+                await log_event(user_id, "src_touch", source, conn=conn)
             if is_new:
                 # Приветственные кредиты партией на 30 дней (ТОЛЬКО при первой регистрации)
-                await add_credits_batch(user_id, FREE_CREDITS, source="free", days_valid=30)
+                # При массовом старте с рекламы не ждём второе соединение из того же пула.
+                async with conn.transaction():
+                    await add_credits_batch(user_id, FREE_CREDITS, source="free", days_valid=30, conn=conn)
                 logging.info(f"✨ New user {user_id}: +{FREE_CREDITS} welcome cr")
 
 async def mark_started(user_id: int) -> None:

@@ -9,6 +9,7 @@ import aiohttp
 from aiohttp import web
 import anthropic
 from section_cover import show_section, show_text, RETRY_ADVICE
+from traffic import parse_start
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
@@ -116,12 +117,13 @@ async def cmd_start(message: Message, state: FSMContext):
         await message.answer("🚫 Ваш аккаунт заблокирован. Для уточнений - напишите @neirosetkaalex")
         return
 
-    # Парсим реф-параметр: /start ref_123456
     parts = message.text.strip().split()
+    rid, source = parse_start(parts[1] if len(parts) > 1 else "")
+    if len(parts) != 2 or parts[0].split("@")[0] != "/start":
+        source = None
     referred_by = None
-    if len(parts) > 1 and parts[1].startswith("ref_"):
+    if rid is not None:
         try:
-            rid = int(parts[1][4:])
             if rid != uid:
                 # Проверяем что пригласивший не заблокирован (иначе можно ему рефбонусами нагадить)
                 if not await is_blocked(rid):
@@ -167,7 +169,8 @@ async def cmd_start(message: Message, state: FSMContext):
         uid,
         message.from_user.username or '',
         message.from_user.full_name,
-        referred_by=referred_by if is_new else None
+        referred_by=referred_by if is_new else None,
+        source=source,
     )
     # Строка была, но бота не открывали — досчитываем приглашение сейчас.
     if referred_by and _never_started:

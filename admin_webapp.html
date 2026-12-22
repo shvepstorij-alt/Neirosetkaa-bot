@@ -513,6 +513,11 @@ function bannerFigure(b){
 
 </script>
 <style id="sbc-css">
+.tr-card{margin:12px 0;padding:14px;overflow-wrap:anywhere}
+.tr-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 6px;margin:14px 0 8px;font-size:15px}
+.tr-metrics span{display:block;font-size:12px;color:var(--txt2);margin-bottom:3px}
+.tr-actions{display:flex;flex-wrap:wrap;gap:6px}
+.tr-actions .btn{margin:4px 0 0;flex:1 1 auto;width:auto;padding:9px 10px;font-size:13px}
 .sbc-item{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r,16px);padding:10px;margin-bottom:9px;cursor:pointer}
 .sbc-th{position:relative;flex:none;width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--card2,var(--line));display:grid;place-items:center;font-size:26px}
 .sbc-th img{width:100%;height:100%;object-fit:cover}.sbc-th i{position:absolute;right:4px;bottom:4px;font-style:normal;font-size:11px;font-weight:700;background:#000a;color:#fff;border-radius:8px;padding:1px 6px}
@@ -907,7 +912,7 @@ const groups=[
  ['Продажи','Деньги|Заказы|Выдача|Оплата по ссылке|Вход в аккаунт|Аналитика Каталога|Аналитика','wallet orders box jump user chart spark'],
  ['VPN','VPN-подборка','shield'],
  ['Каталог','Редактор цен|Модели|NS Gifts каталог|GiftAPI|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift star phone user photo grid bag board edit star'],
- ['Маркетинг','Баннеры|Промокоды|Розыгрыш|Рассылка|Промо активации|Приветствие','photo gift star chat spark user'],
+ ['Маркетинг','Источники|Баннеры|Промокоды|Розыгрыш|Рассылка|Промо активации|Приветствие','chart photo gift star chat spark user'],
  ['Клиенты','Найти по ID|Балансы|Блокировки|Рефералы|Премиум-рефералка|Партнёры','search wallet shield user star board'],
  ['Система','ChatGPT Mini App|Claude Mini App|Perplexity Mini App|Время активации|Медиа активации|Техобслуживание','spark chat search clock video gear']
 ].map(([title,items,icons])=>({title,items:items.split('|').map((name,i)=>[name,icons.split(' ')[i]])}))
@@ -958,6 +963,7 @@ function _isMut(path,body){
      заблокированный запрос оставил бы вид и сервер в разных положениях. */
   if(body&&(typeof body.on==='boolean'||typeof body.off==='boolean'||typeof body.enabled==='boolean'))return false;
   if(_MUT_RE.test(path))return true;
+  if(path==='/api/admin/traffic/save'||path==='/api/admin/traffic/delete')return true;
   if(path==='/api/admin/partner-set')return _MUT_PARTNER.indexOf(body.action)>=0;
   return !!(body&&(body.save||body.reset));
 }
@@ -3481,6 +3487,92 @@ function sbcAudName(a){if(!a)return '';var n=(_sbc.aud&&_sbc.aud[a.segment])||a.
   if(a.credits)f.push('с балансом');if(a.inactive)f.push('неактивны '+a.inactive+' дн');if(a.language)f.push('язык '+a.language);if(a.after)f.push('с '+a.after.slice(0,10));
   return n+(f.length?' · '+f.join(', '):'');}
 function sbcTargets(cb){if(_sbc.t)return cb();api('/api/admin/sbc/targets',{}).then(function(d){if(d.ok){_sbc.t=d.targets;_sbc.aud=d.audiences;_sbc.bot=d.bot||'';}cb();});}
+
+var trafficState={from:'',to:'',rows:[],seq:0};
+SCREENS["Источники"]=function(){
+  setTimeout(trafficLoad,0);
+  return hdr('Источники','Первое касание · по дате регистрации')+
+    '<div class="wrap"><div class="sbc-grid">'+
+    '<label class="sbc-l">От<input class="f" type="date" id="trFrom" value="'+esc(trafficState.from)+'"></label>'+
+    '<label class="sbc-l">До включительно<input class="f" type="date" id="trTo" value="'+esc(trafficState.to)+'"></label></div>'+
+    '<div class="sbc-hint">Время устройства · '+esc(Intl.DateTimeFormat().resolvedOptions().timeZone||'местное')+'</div>'+
+    '<div class="sbc-acts"><button class="btn sec" onclick="trafficLoad()">Показать</button>'+
+    '<button class="btn" onclick="trafficEdit()">＋ Источник</button></div>'+
+    '<div class="sbc-hint">Расходы за всё размещение делятся на число платящих в выбранной группе. Повторы — переходы уже зарегистрированных пользователей этой группы по метке.</div>'+
+    '<div id="trRows"></div></div>';
+};
+function trafficBoundary(value,next){
+  if(!value)return null;
+  var d=new Date(value+'T00:00:00');
+  if(next)d.setDate(d.getDate()+1);
+  return d.toISOString();
+}
+function trafficLoad(){
+  var el=document.getElementById('trRows'),s=trafficState;
+  if(!el)return;
+  var seq=++s.seq;
+  s.from=fv('trFrom');s.to=fv('trTo');
+  el.innerHTML='<div class="note">Считаю…</div>';
+  api('/api/admin/traffic/report',{from:trafficBoundary(s.from,false),until:trafficBoundary(s.to,true)}).then(function(d){
+    if(seq!==s.seq||!el.isConnected)return;
+    if(!d.ok){el.innerHTML='<div class="note neg">'+esc(d.msg||'Не удалось загрузить отчёт')+'</div>';return;}
+    s.rows=d.rows;s.bot=d.bot;s.main=d.main;
+    el.innerHTML=(d.bot?'':'<div class="note neg">Нет имени бота для ссылок. Обновите отчёт.</div>')+
+      d.rows.map(trafficCard).join('')+
+      '<div class="sbc-hint">Оплаты в Stars учитываются в числе покупок и платящих. Выручка и средний чек рассчитаны только по рублёвым платежам. Периоды 30 и 60 дней отсчитываются с регистрации.</div>';
+  });
+}
+function trafficCard(r,i){
+  function metric(label,n,unit){
+    return '<div><span>'+label+'</span><b>'+(n==null?'—':sbcN(n)+(unit||''))+'</b></div>';
+  }
+  var info='',controls='';
+  if(r.tag){
+    info='<div class="sbc-hint">src_'+esc(r.tag)+(r.registered?' · '+sbcN(r.cost_rub)+' ₽ за размещение':' · без карточки')+'</div>';
+    controls='<button class="btn sec" onclick="trafficEdit('+i+')">'+(r.registered?'Изменить':'Оформить')+'</button>';
+    if(trafficState.bot){
+      controls+='<button class="btn sec" onclick="trafficCopy('+i+',false)">Копировать /start</button>';
+      if(trafficState.main)controls+='<button class="btn sec" onclick="trafficCopy('+i+',true)">Копировать Mini App</button>';
+    }
+    controls='<div class="tr-actions">'+controls+'</div>';
+  }
+  return '<div class="panel tr-card"><b>'+esc(r.title)+'</b>'+info+'<div class="tr-metrics">'+
+    metric('Новых',r.users)+metric('Платящих',r.payers)+metric('Конверсия',r.conversion,'%')+
+    metric('Оплат',r.orders)+metric('Средний чек',r.average,' ₽')+metric('Цена клиента',r.cac,' ₽')+
+    metric('Выручка',r.revenue,' ₽')+metric('За 30 дней',r.revenue30,' ₽')+metric('За 60 дней',r.revenue60,' ₽')+
+    '</div><div class="sbc-hint">'+[r.tag?'Повторы по метке · '+sbcN(r.touches):'',r.stars?'Оплат в Stars · '+sbcN(r.stars):''].filter(Boolean).join(' · ')+'</div>'+controls+'</div>';
+}
+function trafficCopy(i,mini){
+  var s=trafficState;
+  copyText('https://t.me/'+s.bot+(mini?'?startapp=':'?start=')+'src_'+s.rows[i].tag);
+}
+function trafficEdit(i){
+  var r=trafficState.rows[i]||{};
+  leaf(function(){
+    return hdr(r.registered?'Изменить источник':'Новый источник',r.created_at?'Создан '+new Date(r.created_at).toLocaleString('ru-RU'):'')+
+      '<div class="wrap"><label class="fl">Метка без src_</label><input class="f" id="trTag" maxlength="40" autocapitalize="none" placeholder="channel_1" value="'+esc(r.tag||'')+'" '+(r.tag?'readonly':'')+'>'+
+      '<div class="sbc-hint">От 1 до 40 символов a–z, 0–9, _ и -. Метка постоянная, по ней собирается история.</div>'+
+      '<label class="fl">Название</label><input class="f" id="trTitle" maxlength="120" value="'+esc(r.title||'')+'">'+
+      '<label class="fl">Стоимость размещения, ₽</label><input class="f" id="trCost" inputmode="decimal" value="'+esc(r.cost_rub||'0')+'">'+
+      '<label class="fl">Заметка</label><textarea class="f" id="trNote" maxlength="1000">'+esc(r.note||'')+'</textarea>'+
+      '<button class="btn" onclick="trafficSave('+!!r.registered+')">Сохранить</button>'+
+      (r.registered?'<button class="btn danger" onclick="trafficDelete()">Удалить источник</button>':'')+'</div>';
+  });
+}
+function trafficDone(d){
+  if(window._apiStale)return;
+  if(!d.ok){toast(d.msg||'Не удалось сохранить изменения');return;}
+  toast('Готово');back();
+}
+function trafficSave(edit){
+  api('/api/admin/traffic/save',{edit:edit,tag:fv('trTag').trim(),title:fv('trTitle'),cost_rub:fv('trCost')||'0',note:fv('trNote')}).then(trafficDone);
+}
+function trafficDelete(){
+  var tag=fv('trTag');
+  _gwConfirm2('Удалить источник?', 'Название, расходы и заметка будут удалены. История переходов и оплат по метке '+tag+' сохранится.', 'Удалить',function(){
+    api('/api/admin/traffic/delete',{tag:tag}).then(trafficDone);
+  });
+}
 
 SCREENS["Рассылка"]=function(){
   setTimeout(function(){sbcTargets(sbcLoad)},0);

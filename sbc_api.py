@@ -20,6 +20,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery
 
 import bc_tracking as bt
 import scheduled as sb
+import traffic
 from config import ADMIN_ID, bot, dp
 from db import get_pool
 
@@ -382,7 +383,45 @@ async def api_capture_get(body, pool):
     return _ok(done=True, text=text, media=items)
 
 
+@admin
+async def traffic_report(body, pool):
+    rows = await traffic.report(pool, body)
+    try:
+        me = await bot.me()
+        username, main = me.username, bool(getattr(me, "has_main_web_app", False))
+    except Exception:
+        logging.warning("Не удалось получить имя бота для ссылок на источники")
+        username, main = "", False
+    return _ok(rows=rows, bot=username, main=main)
+
+
+@admin
+async def traffic_save(body, pool):
+    tag, title, cost, note = traffic.source_fields(body)
+    if body.get("edit") is True:
+        saved = await pool.fetchval(
+            "UPDATE traffic_sources SET title=$2,cost_rub=$3,note=$4 WHERE tag=$1 RETURNING tag",
+            tag, title, cost, note)
+        sb.check(saved, "Источник уже удалён")
+    else:
+        saved = await pool.fetchval(
+            "INSERT INTO traffic_sources(tag,title,cost_rub,note) VALUES ($1,$2,$3,$4) "
+            "ON CONFLICT DO NOTHING RETURNING tag", tag, title, cost, note)
+        sb.check(saved, "Такая метка уже есть")
+    return _ok()
+
+
+@admin
+async def traffic_delete(body, pool):
+    tag, *_ = traffic.source_fields(body)
+    await pool.execute("DELETE FROM traffic_sources WHERE tag=$1", tag)
+    return _ok()
+
+
 def routes(app):
+    app.router.add_post("/api/admin/traffic/report", traffic_report)
+    app.router.add_post("/api/admin/traffic/save", traffic_save)
+    app.router.add_post("/api/admin/traffic/delete", traffic_delete)
     for name, fn in (("list", api_list), ("get", api_get), ("targets", api_targets), ("count", api_count),
                      ("save", api_save), ("test", api_test), ("op", api_op), ("copy", api_copy),
                      ("report", api_report), ("compare", api_compare), ("csv", api_csv),

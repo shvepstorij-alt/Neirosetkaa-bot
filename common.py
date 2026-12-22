@@ -24938,7 +24938,8 @@ async def api_track_handler(request: web.Request) -> web.Response:
             body = await request.json()
         except Exception:
             body = {}
-        uid = _verify_tg_init_data((body.get("initData") if isinstance(body, dict) else None) or "")
+        init_data = (body.get("initData") if isinstance(body, dict) else None) or ""
+        uid = _verify_tg_init_data(init_data)
         if not uid:
             return web.json_response({"ok": False}, status=403)
         import re as _re_tk
@@ -24946,6 +24947,20 @@ async def api_track_handler(request: web.Request) -> web.Response:
         # whitelisted prefixes only
         if not _re_tk.match(r"^(view|card|chip|tab|pay|gen|banner):?[a-zA-Z0-9_.:\- ]{0,48}$", _ev):
             return web.json_response({"ok": False}, status=400)
+        if _ev == "view":
+            # Только подписанный Telegram start_param, один раз при открытии каталога.
+            # Сбой учёта источника не должен ломать аналитику каталога.
+            try:
+                from urllib.parse import parse_qsl
+                from traffic import parse_start
+                params = dict(parse_qsl(init_data, keep_blank_values=True))
+                _, source = parse_start(params.get("start_param", ""))
+                if source:
+                    user = json.loads(params.get("user") or "{}")
+                    name = " ".join(filter(None, (user.get("first_name"), user.get("last_name"))))
+                    await ensure_user(uid, user.get("username") or "", name, source=source)
+            except Exception as _e_src:
+                logging.warning(f"track source: {_e_src}")
         try:
             from db import log_event as _le
             await _le(int(uid), "cat", _ev)
