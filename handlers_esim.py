@@ -53,11 +53,16 @@ def volume(p):
     return "∞ Безлимит" if p["unlimited"] else f"{p['gb']:g} ГБ".replace(".", ",")
 
 
+def allowances(p):
+    return f"📞 {p['minutes']} мин · ✉️ {p['sms']} SMS"
+
+
 def choice(p):
     n = p["days"]
     unit = ("дней" if 11 <= n % 100 <= 14 else "день" if n % 10 == 1 else
             "дня" if n % 10 in (2, 3, 4) else "дней")
-    return f"{flag(p['dest'])} {escape(p['dest_name'][:65])} · <b>{volume(p)} · {n} {unit}</b>"
+    text = f"{flag(p['dest'])} {escape(p['dest_name'][:65])} · <b>{volume(p)} · {n} {unit}</b>"
+    return text + ("\n" + allowances(p) if p.get("kind") == "voice" else "")
 
 
 def network(p):
@@ -150,9 +155,19 @@ async def order_card(bot, row, head, status, footer):
             "SELECT * FROM giftapi_esims WHERE uid=$1 AND order_id=$2 AND status<>'revoked'", uid, oid)
         if not sim or sim.get("status") == "revoked":
             return False
+        number = None
+        if plan.get("kind") == "voice":
+            number = json.loads(sim["details"]).get("number")
+            if not number and not sim.get("last_checked_at"):
+                try:
+                    current = await esim.refresh(await get_pool(), sim)
+                    number = json.loads(current["details"]).get("number")
+                except Exception as exc:
+                    logging.warning("GiftAPI eSIM number %s: %s", oid, type(exc).__name__)
         qr = await asyncio.to_thread(esim.qr_png, sim["qr_code_text"])
         caption = (f"<b>✅ eSIM готова{ref}</b>" + LINE + choice(plan)
-                   + f" · ICCID ••{escape(sim['iccid'][-6:])}\n\n"
+                   + f" · ICCID ••{escape(sim['iccid'][-6:])}"
+                   + (f"\nНомер: <code>{escape(number)}</code>" if number else "") + "\n\n"
                    "1️⃣ Установи сейчас, пока есть Wi-Fi\n"
                    "2️⃣ В поездке включи эту eSIM и «Роуминг данных»\n"
                    "3️⃣ Выбери её для мобильных данных\nСрок пойдёт с первого подключения.")
@@ -196,7 +211,7 @@ async def screen(uid, d, action):
     step, title = 1, _E() + " eSIM для поездки"
     rows, back = [], "menu"
     if key in ("home", "search", "regions", "find"):
-        data = await gift_shop.esim_api(uid, "directions", {"q": d.get("q", "") if key == "find" else ""})
+        data = await gift_shop.esim_api(uid, "directions", {"voice": True, "q": d.get("q", "") if key == "find" else ""})
         def tile(x):
             return (x["flag"] + " " + x["name"], "dest:" + x["dest"])
         if key == "home":
@@ -214,29 +229,37 @@ async def screen(uid, d, action):
             rows = chunks([tile(x) for x in items[page*10:page*10+10]])
             rows.append(page_buttons(page, len(items), 10, key))
             text = "Выбери направление или напиши название страны." if items else "Не нашёл страну. Попробуй другое название."
-    elif key == "dest":
+    elif key in ("dest", "kind"):
         step, back = 2, "home"
-        d["dest"] = arg
-        plans = (await esim.catalog()).get(arg)
+        if key == "dest":
+            d["dest"] = arg
+        data = await gift_shop.esim_api(uid, "plans", dict(
+            voice=True, dest=d["dest"], kind=arg if key == "kind" else None, all=True))
+        plans = data["plans"]
         if not plans:
             raise ValueError("Тарифы закончились. Выбери другое направление.")
+        # Use the first catalog plan for network details, before best() filters offers.
         p = plans[0]
-        d["name"] = f"{flag(arg)} {escape(p['dest_name'][:65])}"
+        d["kind"] = data["kind"]
+        d["name"] = f"{flag(d['dest'])} {escape(p['dest_name'][:65])}"
         net = network(p)
         text = d["name"] + (" · " + net if net else "") + "\n\nНа сколько дней едешь?"
-        rows = chunks([(s, "term:"+k) for k, s in TERMS.items() if esim.filter_days(plans, k)])
+        rows = chunks([(TERMS[k], "term:"+k) for k in data["terms"]])
     elif key in ("term", "all"):
-        step, back = 3, "dest:" + d["dest"]
+        step, back = 3, "kind:" + d.get("kind", "data")
         if key == "term":
             d["term"] = arg
         page = int(arg) if key == "all" else 0
-        data = await gift_shop.esim_api(uid, "plans", dict(dest=d["dest"], term=d["term"],
+        data = await gift_shop.esim_api(uid, "plans", dict(voice=True, dest=d["dest"], term=d["term"], kind=d.get("kind"),
                                                           all=key == "all", offset=20*page))
         d["list"] = action
         text = f"{d['name']} · {TERMS[d['term']]}\n\nВыбери тариф ↓"
         for p in data["plans"]:
             count = f" · {p['country_count']} стр." if p["country_count"] > 1 else ""
             star = "⭐ " if p["gb"] == 5 else ""
+            if p["kind"] == "voice":
+                count = " · " + allowances(p)
+                star = ""
             rows.append([(f"{star}{volume(p)} · {p['days']} дн{count} · {money(p['price'])}", "pick:"+p["sku"])])
         if key == "all":
             rows.append(page_buttons(page, data["total"], 20, "all"))
@@ -246,13 +269,16 @@ async def screen(uid, d, action):
     else:
         step, back = 4, d["list"]
         if key == "pick":
-            p = (await gift_shop.esim_api(uid, "check", dict(dest=d["dest"], sku=arg)))["plan"]
+            p = (await gift_shop.esim_api(uid, "check", dict(voice=True, dest=d["dest"], sku=arg)))["plan"]
             d.update(plan={k: p[k] for k in ("dest", "dest_name", "sku", "gb", "days", "unlimited", "price",
-                                             "country_names", "can_renew", "throttled")}, net=network(p),
+                                             "country_names", "can_renew", "throttled", "kind", "minutes",
+                                             "sms", "notice") if k in p}, net=network(p),
                      coins=int(await get_coins(uid)), checkout_id=uuid4().hex)
         p = d["plan"]
         title = _E() + " eSIM" + (f" · заказ #{d['num']}" if d.get("num") else " · проверка заказа")
         text = choice(p) + (" · " + d["net"] if d["net"] else "")
+        if p.get("kind") == "voice":
+            text += "\n\n⚠️ " + escape(p["notice"]) + "\n"
         location = "в Турции" if p["dest"] == "TR" else "в поездке"
         text += f"\n⏱ Срок пойдёт с первого подключения {location}"
         if p["throttled"]:
@@ -287,6 +313,9 @@ async def screen(uid, d, action):
                 text = choice(p) + "\n\n" + escape(", ".join(countries[page*12:page*12+12]))
                 rows = [page_buttons(page, len(countries), 12, "countries")]
             text += f"\n💰 {money(p['price'])} · проверка заказа"
+    if key in ("dest", "kind", "term", "all") and len(data["kinds"]) > 1:
+        rows.insert(0, [("✓ " + label if data["kind"] == kind else label, "kind:" + kind)
+                        for kind, label in (("data", "Интернет"), ("voice", "Интернет + звонки"))])
     if key == "invoice":
         rows.append([("✕ Отменить счёт", "cancel")])
     else:
@@ -321,7 +350,7 @@ async def pay(cb, state, d, method):
     if coins and coins < plan["price"]:
         method = "sbp"
     result = await gift_shop.checkout(uid, dict(
-        product="esim", dest=plan["dest"], sku=plan["sku"], method=method,
+        product="esim", voice=True, dest=plan["dest"], sku=plan["sku"], method=method,
         expPrice=plan["price"], expCoins=coins, useCoins=bool(coins), checkout_id=d["checkout_id"]
     ), card=d["card"])
     if result.get("error") in ("stale", "price_changed"):

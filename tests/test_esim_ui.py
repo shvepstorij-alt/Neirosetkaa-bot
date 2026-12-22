@@ -35,7 +35,7 @@ class WebAppTests(unittest.TestCase):
     def test_admin_gift_settings_save_skips_unknown_field(self):
         self.run_js("admin_webapp.html", "async function giftSettings()", "/* Управление */", """
             const cfg={stars:'',premium:'',steam:'',esim:'10',esimOn:'0',esimMinMargin:'49',
-                       esimNotifyOn:'1',esimPopular:'TR',futureField:'1'};
+                       esimVoiceOn:'1',esimNotifyOn:'1',esimPopular:'TR',futureField:'1'};
             let saved;
             const form={},fields={},box={querySelectorAll:()=>[],querySelector:k=>
                 k==='form'?form:k==='form button'?{}:fields[k]||null};
@@ -44,13 +44,54 @@ class WebAppTests(unittest.TestCase):
             const api=async (path,body)=>{if(path.endsWith('save'))saved=body;return {ok:true,giftapi:cfg}};
             await giftSettings();
             const changes={stars:'3',premium:'5',steam:'7',esim:'12',esimOn:true,esimMinMargin:'60',
-                           esimNotifyOn:false,esimPopular:'TR,AE'};
+                           esimVoiceOn:false,esimNotifyOn:false,esimPopular:'TR,AE'};
             for(const [key,value] of Object.entries(changes)){
                 assert.ok(box.innerHTML.includes('id="g-'+key+'"'));
                 fields['#g-'+key]=typeof value==='boolean'?{type:'checkbox',checked:value}:{value};
             }
             await form.onsubmit({preventDefault(){}});
             assert.deepEqual(saved,{kind:'giftapi',...changes});
+        """)
+
+    def test_uuid_with_and_without_native_support(self):
+        self.run_js("shop_webapp.html", "function uuid()", "function _api(", """
+            const crypto={getRandomValues:b=>b.fill(255)};
+            assert.equal(uuid(),'ffffffff-ffff-4fff-bfff-ffffffffffff');
+            crypto.getRandomValues=b=>b.fill(0);
+            assert.equal(uuid(),'00000000-0000-4000-8000-000000000000');
+            crypto.randomUUID=()=>'native';
+            assert.equal(uuid(),'native');
+        """)
+
+    def test_motion_fallback_without_has(self):
+        html = Path(__file__).resolve().parents[1].joinpath("shop_webapp.html").read_text("utf8")
+        css = html.split('<style id="nk-motion">')[1].split('</style>')[0]
+        fallback = [rule for rule in css.split('}') if ':has(' not in rule]
+        self.assertTrue(any('[data-nk-down]' in r and 'transform:var(--nk-press)' in r for r in fallback))
+        self.assertTrue(any('.screen.active' in r and 'animation:nk-rise' in r for r in fallback))
+
+    def test_esim_without_sales_keeps_card_and_installation(self):
+        self.run_js("shop_webapp.html", "function openEsim(", "function openVps(", """
+            const window={}, CATALOG={}, document={getElementById:()=>({querySelector:()=>({})})};
+            const sim={id:3,can_renew:true,dest_name:'Ангола',status:'ended',iccid:'123456',qr:'png',
+                       universal_link:'https://example.invalid'};
+            const _h=String, _api=async(path,data)=>{
+                assert.equal(data.voice,true);
+                return {ok:true,esims:[sim],esim:sim};
+            };
+            let html,actions,code={};
+            const giftPages=()=>({flag:()=>'',page:()=>{
+                actions=[];
+                return {live:()=>true,render:s=>html=s,tap:f=>actions.push(f),button:t=>t,
+                        root:{querySelector:()=>code}};
+            }});
+            await openEsim('my');
+            assert.ok(html.includes('Ангола')&&!html.includes('Купить')&&!html.includes('докупить'));
+            await actions[0]();
+            assert.ok(html.includes('Обновить')&&!html.includes('Докупить'));
+            actions[1]();
+            assert.ok(html.includes('Установить на этот iPhone'));
+            assert.equal(code.src,'png');
         """)
 
     def test_topup_blocks_second_submission_and_resumes_existing(self):
@@ -61,7 +102,7 @@ class WebAppTests(unittest.TestCase):
                      tap:f=>actions.push(f),render:()=>{}};
             let calls=0,finish,resumed;
             const api=()=>{calls++;return new Promise(resolve=>finish=resolve)};
-            const window={_coins:0},crypto={randomUUID:()=> 'id'},_loadCoins=f=>f(),rub=String,note=String;
+            const window={_coins:0},uuid=()=> 'id',_loadCoins=f=>f(),rub=String,note=String;
             const invoice=r=>resumed=r;
             payment(v,offer,sim,()=>{});
             const first=actions[0]();
@@ -222,6 +263,33 @@ class EsimScreens(unittest.IsolatedAsyncioTestCase):
         await self.click("Турция", "Шаг 2")
         self.assertEqual(self.bot.send_photo.call_args.kwargs["photo"], "cached")
         self.assertEqual((await self.state.get_data())["card"]["msg"], 456)
+
+    async def test_destination_uses_first_data_network_before_best_filter(self):
+        first = dict(esim.catalog.return_value["TR"][0], gb=1, days=7, networks=[{"network_name": "First"}],
+                     connectivity="4G", country_count=1)
+        better = dict(first, gb=2, networks=[{"network_name": "Second"}], connectivity="5G")
+        esim.catalog.return_value["TR"] = [first, better]
+        self.assertEqual(esim.best([first, better]), [better])
+        caption, _ = await chat.screen(7, {}, "dest:TR")
+        self.assertIn("First · 4G", caption)
+
+    async def test_voice_switch_confirmation_and_delivery(self):
+        plans = esim.catalog.return_value["TR"]
+        voice = dict(plans[0], kind="voice", days=31, minutes=15, sms=50, sku="voice",
+                     can_renew=False, extra_info="+33 without KYC")
+        plans.append(voice)
+        shop._esim_offer.return_value = (voice, None)
+        await self.start()
+        await self.click("Турция", "На сколько дней")
+        await self.click("Интернет + звонки", "На сколько дней")
+        await self.click("больше 30", "Выбери тариф")
+        await self.click("15 мин", "15 мин", "50 SMS", "французский +33", "31 день")
+        self.pool.fetchrow.return_value = dict(id=3, iccid="123456789", qr_code_text="test",
+                                              details='{"kind":"voice","number":"+33123456789"}')
+        fields = dict((await self.state.get_data())["plan"], card=self.card)
+        with patch.object(esim, "qr_png", return_value=b"png"):
+            await orders.complete(dict(self.row, status="completed", fields_json=json.dumps(fields)))
+        self.verify(self.bot.edit_message_media.call_args.kwargs, "готова", "15 мин", "50 SMS", "+33123456789")
 
     async def test_paid_and_qr_edit_with_owner_links(self):
         await orders.paid_card(self.row)

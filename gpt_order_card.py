@@ -579,7 +579,7 @@ async def loop():
                 except TelegramRetryAfter as exc:
                     # Telegram asked to slow down: wait, then resume next cycle (cards stay dirty).
                     logging.warning('GPT card refresh paused %ss by Telegram flood control', exc.retry_after)
-                    await asyncio.sleep(min(int(exc.retry_after or 30), 120))
+                    await asyncio.sleep(min(int(exc.retry_after or 30), 600))
                     break
                 except Exception:
                     logging.exception('GPT card refresh failed for order %s', row['order_id'])

@@ -697,6 +697,7 @@ def calc_price_rub(price_usd: float, usd_rate: float, markup_pct: float) -> int:
     """Цена для клиента в рублях: закупка_$ × курс × (1 + наценка/100),
     округлённая ВВЕРХ до красивого числа (кратно 10/50/100)."""
     import math
-    rub = price_usd * usd_rate * (1 + markup_pct / 100)
+    from decimal import Decimal
+    rub = Decimal(str(price_usd)) * Decimal(str(usd_rate)) * (1 + Decimal(str(markup_pct)) / 100)
     step = 10 if rub < 1000 else (50 if rub < 5000 else 100)
     return max(step, int(math.ceil(rub / step) * step))

@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import unittest
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -28,6 +29,20 @@ ROW = dict(id=3, uid=7, dest="TR", order_id="gft_1", sku_name="1GB", status="act
            rem_gb=1, total_gb=10, expires_at=None, details="{}", notified_flags="{}",
            smdp=SIM["smdp_address"], universal_link=None, android_universal_link=None,
            last_checked_at=datetime.now(timezone.utc), **SIM)
+
+
+def add_voice(catalog):
+    product = deepcopy(next(p for p in catalog["products"] if p["attributes"].get("country") == "TR"))
+    product["id"] = "calls"
+    product["attributes"]["esim_package_type"] = "DATA-VOICE-SMS"
+    sku = next(s for s in product["skus"] if s["name"] == "1GB, 7 Day")
+    product["skus"] = []
+    for key, minutes, sms in [("voice", "15", "50"), ("negative", "-1", "50"), ("bad", "10", "x")]:
+        attrs = dict(sku["attributes"], esim_voice_minutes=minutes, esim_sms_quantity=sms,
+                     esim_extra_info="+33 without KYC", esim_can_renew=False)
+        product["skus"].append(dict(sku, id=key, attributes=attrs))
+        catalog["prices"].append(dict(sku_id=key, stock=1, currency="USD", price=.1 if key == "voice" else .01))
+    catalog["products"].append(product)
 
 
 class CatalogTests(unittest.IsolatedAsyncioTestCase):
@@ -64,6 +79,36 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(selected(), [b])
         prices[b]["stock"] = 0
         self.assertEqual(selected(), [a])
+
+    def test_voice_preserves_data_and_skips_unknown_allowances(self):
+        add_voice(self.f)
+        plans = esim.parse_catalog(**self.f)["TR"]
+        self.assertEqual([p for p in plans if p["kind"] == "data"], self.data["TR"])
+        voice, = [p for p in plans if p["kind"] == "voice"]
+        self.assertEqual((voice["sku"], voice["minutes"], voice["sms"]), ("voice", 15, 50))
+        self.assertTrue(any(p["gb"] == voice["gb"] and p["days"] == voice["days"] for p in self.data["TR"]))
+
+    def test_malformed_skus_do_not_break_catalog(self):
+        add_voice(self.f)
+        del self.f["products"][-1]["skus"][0]["attributes"]["esim_validity_days"]
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertEqual(esim.parse_catalog(**self.f), self.data)
+        self.assertIn("voice", logs.output[0])
+        sku = self.data["TR"][0]["sku"]
+        next(r for r in self.f["prices"] if r["sku_id"] == sku)["price"] = "broken"
+        with self.assertLogs(level="WARNING"):
+            data = esim.parse_catalog(**self.f)
+        self.assertEqual(data["TR"], self.data["TR"][1:])
+
+    def test_voice_country_names_and_search(self):
+        add_voice(self.f)
+        self.f["products"][-1]["attributes"]["country"] = "AO"
+        data = esim.parse_catalog(**self.f)
+        self.assertEqual(esim.directions(data, "Ангола")[0]["dest"], "AO")
+        self.assertEqual(esim.summary(dict(ROW, dest="AO"))["dest_name"], "Ангола")
+        codes = "AO AS BI CK DJ FK GQ LB LY MP NU PM SB SH ST SY SZ TL TM WF YE ZW".split()
+        for code in codes:
+            self.assertRegex(esim.NAMES[code], "[А-Я]")
 
     def test_search(self):
         for q in ("ТуРцИя", "turkiye", "Turkey"):
@@ -228,6 +273,135 @@ class OrdersTests(unittest.IsolatedAsyncioTestCase):
             esim_package_type="DATA-ONLY", country="TR", geo_scope="country"), skus=[dict(id=self.sku, stock=1)])
         self.api.quote.return_value = dict(currency="USD", total_amount=.68, quote_id="q")
         self.body = dict(product="esim", dest="TR", sku=self.sku, checkout_id=str(uuid4()), expPrice=117, method="sbp")
+
+    def mixed_catalog(self):
+        catalog = fixture()
+        add_voice(catalog)
+        self.data.update(esim.parse_catalog(**catalog))
+        self.pool.fetch.return_value = self.conn.fetch.return_value = [
+            dict(key="giftapi:enabled:esim", value="1")]  # voice defaults to enabled
+
+    async def test_voice_switch_and_data_price(self):
+        self.mixed_catalog()
+        self.assertEqual(self.cfg["esimVoiceOn"], "1")
+        result = await shop.esim_api(7, "directions", dict(q="Turkey", voice=True))
+        self.assertEqual(result["directions"][0]["price"], esim.retail(self.data["TR"][0], self.cfg))
+        result = await shop.esim_api(7, "plans", dict(dest="TR", voice=True))
+        self.assertEqual(result["kinds"], ["data", "voice"])
+        self.assertTrue(all(p["kind"] == "data" for p in result["plans"]))
+        result = await shop.esim_api(7, "plans", dict(dest="TR", kind="voice", voice=True))
+        self.assertIn("+33", result["plans"][0]["notice"])
+        self.cfg["esimVoiceOn"] = "0"
+        self.assertEqual((await shop.esim_api(7, "plans", dict(dest="TR", kind="voice", voice=True)))["plans"], [])
+        with self.assertRaisesRegex(ValueError, "недоступен"):
+            await shop.checkout(7, dict(self.body, sku="voice", voice=True))
+        self.api.fresh_product.assert_not_awaited()
+        self.conn.fetchval.assert_not_awaited()
+        self.cfg["esimVoiceOn"] = "1"
+        self.api.fresh_product.return_value["attributes"]["esim_package_type"] = "DATA-VOICE-SMS"
+        self.api.fresh_product.return_value["skus"][0]["id"] = "voice"
+        await shop.checkout(7, dict(self.body, sku="voice", voice=True))
+        fields = json.loads(self.conn.fetchval.call_args.args[5])
+        self.assertEqual((fields["kind"], fields["minutes"], fields["sms"]), ("voice", 15, 50))
+
+    async def test_voice_requires_explicit_client_support(self):
+        self.mixed_catalog()
+        self.data["AO"] = [dict(self.data["TR"][-1], dest="AO", dest_name="Ангола")]
+        self.cfg["esimPopular"] = "AO,TR"
+        for body in ({}, {"voice": "true"}, {"voice": False}, {"voice": True}):
+            supported = body.get("voice") is True
+            result = await shop.esim_api(7, "directions", body)
+            for key in ("directions", "popular"):
+                self.assertEqual(any(d["dest"] == "AO" for d in result[key]), supported)
+            result = await shop.esim_api(7, "plans", dict(body, dest="TR", kind="voice"))
+            self.assertEqual(bool(result["plans"]), supported)
+            self.assertEqual("voice" in result["kinds"], supported)
+            if not supported:
+                for action in ("check", "pay"):
+                    with self.assertRaisesRegex(ValueError, "Обнови каталог"):
+                        await shop.esim_api(7, action, dict(self.body, sku="voice", **body))
+        self.api.fresh_product.assert_not_awaited()
+        self.conn.fetchval.assert_not_awaited()
+
+    async def test_voice_disabled_during_quote_blocks_reservation(self):
+        self.mixed_catalog()
+        self.api.fresh_product.return_value["attributes"]["esim_package_type"] = "DATA-VOICE-SMS"
+        self.api.fresh_product.return_value["skus"][0]["id"] = "voice"
+        self.conn.fetch.return_value.append(dict(key="giftapi:enabled:esim_voice", value="0"))
+        with self.assertRaisesRegex(ValueError, "недоступен"):
+            await shop.checkout(7, dict(self.body, sku="voice", voice=True))
+        self.api.quote.assert_awaited_once()
+        self.conn.fetchval.assert_not_awaited()
+        shop._payment_link.assert_not_awaited()
+
+    async def test_voice_disabled_while_generating_link_rolls_back_reservation(self):
+        self.mixed_catalog()
+        self.api.fresh_product.return_value["attributes"]["esim_package_type"] = "DATA-VOICE-SMS"
+        self.api.fresh_product.return_value["skus"][0]["id"] = "voice"
+        self.pool.fetch.return_value = [dict(key="giftapi:enabled:esim", value="1"),
+                                        dict(key="giftapi:enabled:esim_voice", value="0")]
+        with patch.object(common, "_web_pay_rollback") as rollback, self.assertRaises(ValueError):
+            await shop.checkout(7, dict(self.body, sku="voice", voice=True))
+        shop._payment_link.assert_awaited_once()
+        rollback.assert_awaited_once_with(shop._payment_link.call_args.args[0], 7, 0)
+
+    async def test_pending_voice_replay_checks_stored_kind_and_current_settings(self):
+        self.mixed_catalog()
+        row = dict(product="esim", kind="voice", fk_order_id="gft_1", status="pending",
+                   price_rub=117, amount_rub=117, payment_method="sbp", checkout_url="url")
+        self.pool.fetchrow.return_value = row
+        with self.assertRaisesRegex(ValueError, "Обнови каталог"):
+            await shop.checkout(7, self.body)
+        body = dict(self.body, voice=True)
+        self.assertEqual((await shop.checkout(7, body))["url"], "url")
+        self.pool.fetch.return_value.append(dict(key="giftapi:enabled:esim_voice", value="0"))
+        for url in ("url", None):
+            row["checkout_url"] = url
+            with self.assertRaisesRegex(ValueError, "недоступен"):
+                await shop.checkout(7, body)
+        row["status"] = "paid"
+        self.assertTrue((await shop.checkout(7, body))["paid"])
+        shop._payment_link.assert_not_awaited()
+
+    async def test_owned_esim_access_without_sales(self):
+        self.cfg["esimOn"] = "0"
+        self.pool.fetch.return_value = [ROW]
+        self.pool.fetchrow.return_value = ROW
+        self.assertEqual((await shop.esim_api(7, "my", {}))["esims"][0]["id"], 3)
+        with patch.object(esim, "refresh", return_value=ROW), patch.object(esim, "qr_png", return_value=b"png"):
+            for action in ("card", "status"):
+                result = await shop.esim_api(7, action, {"esim_id": 3})
+                self.assertIn("qr", result["esim"])
+                self.assertEqual(result["esim"]["matching_id"], SIM["matching_id"])
+        for action in ("directions", "topup/plans"):
+            with self.assertRaisesRegex(ValueError, "выключена"):
+                await shop.esim_api(7, action, {"esim_id": 3})
+
+    async def test_topup_kind_is_bound_to_owned_sim(self):
+        self.mixed_catalog()
+        with patch.object(esim, "renewable", AsyncMock(return_value=ROW)) as renew:
+            for kind, wrong_sku in [("data", "voice"), ("voice", self.sku)]:
+                if kind == "voice":
+                    renew.return_value = dict(ROW, details='{"kind":"voice"}')
+                body = dict(self.body, esim_id=3, sku=wrong_sku, kind="voice", voice=True)
+                result = await shop.esim_api(7, "topup/plans", body)
+                self.assertEqual({p["kind"] for p in result["plans"]}, {kind})
+                with self.assertRaisesRegex(ValueError, "недоступен"):
+                    await shop.esim_api(7, "topup/pay", body)
+
+    async def test_number_from_issue_and_status_survives_refresh(self):
+        fields = dict(dest="TR", gb=1, unlimited=False, kind="voice")
+        order = dict(fields_json=json.dumps(fields), user_id=7, fk_order_id="id", sku_id="voice")
+        await esim.issue(self.conn, order, dict(SIM, number="+331"))
+        row = dict(ROW, details=self.conn.fetchrow.call_args.args[-1])
+        self.assertEqual(esim.summary(row)["number"], "+331")
+        for number in ("+332", None):
+            self.api.esim_status.return_value = dict(sim=dict(SIM, number=number))
+            self.pool.fetchrow.return_value = row
+            await esim.refresh(self.pool, row)
+            row["details"] = self.pool.fetchrow.call_args.args[7]
+            self.assertEqual(esim.summary(row)["kind"], "voice")
+            self.assertEqual(esim.summary(row)["number"], "+332")
 
     async def test_precheck_and_replay(self):
         response = await shop.esim_api(7, "check", self.body)

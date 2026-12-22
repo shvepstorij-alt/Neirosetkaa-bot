@@ -3310,7 +3310,7 @@ async function giftSettings(){
     ['steamMin','Минимум пополнения Steam, ₽',1,999999999],['steamMax','Максимум пополнения Steam, ₽',1,999999999],
     ['esim','Наценка eSIM, %',0,100],['esimMinMargin','Минимальная наценка eSIM, ₽',0,999999999]];
   const switches={stars:'Telegram Stars',premium:'Автовыдача Premium',steam:'Пополнение Steam',
-    esim:'Продажа eSIM',esimNotify:'Уведомления об остатке и сроке eSIM'};
+    esim:'Продажа eSIM',esimVoice:'eSIM со звонками и SMS',esimNotify:'Уведомления об остатке и сроке eSIM'};
   box.innerHTML='<div class="panel list"><div class="line">'+adminPiece('wallet','mint')+esc(d.info)+'</div>'+
     '<div class="note">'+esc(d.cbr)+'</div>'+
     Object.keys(switches).map(k=>'<label class="line">'+adminPiece(k==='stars'?'star':'gift',k==='stars'?'peach':'lilac')+

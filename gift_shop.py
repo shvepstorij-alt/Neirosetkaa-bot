@@ -35,6 +35,7 @@ SETTINGS = {
     "esim": ("giftapi_markup:esim", "10"),
     "esimMinMargin": ("giftapi_min_margin:esim", "49"),
     "esimOn": ("giftapi:enabled:esim", "0"),
+    "esimVoiceOn": ("giftapi:enabled:esim_voice", "1"),
     "esimNotifyOn": ("esim_notify", "1"),
     "esimPopular": ("esim_popular", POPULAR),
     "steamAdj": ("steam_adj", "0"),
@@ -440,7 +441,19 @@ async def offers(product, recipient="", count=None, *, exact=False, currency="RU
     return result
 
 
-async def _unfinished_topup(db, uid, sim_id, *, recover=False):
+async def _require_voice_sale(db, voice):
+    if voice is not True:
+        raise ValueError("Обнови каталог.")
+    # On the checkout connection, keep the switches locked through the reservation.
+    switches = (SETTINGS["esimOn"], SETTINGS["esimVoiceOn"])
+    rows = await db.fetch("SELECT key,value FROM settings WHERE key = ANY($1) ORDER BY key FOR SHARE",
+                          [key for key, _ in switches])
+    cfg = {r["key"]: r["value"] for r in rows}
+    if any(cfg.get(key, default) != "1" for key, default in switches):
+        raise ValueError("Тариф недоступен. Обнови каталог.")
+
+
+async def _unfinished_topup(db, uid, sim_id, *, voice, recover=False):
     if type(sim_id) is not int or not 0 < sim_id < 2**63:
         raise ValueError("eSIM не найдена.")
     row = await db.fetchrow(
@@ -451,14 +464,15 @@ async def _unfinished_topup(db, uid, sim_id, *, recover=False):
         "AND g.status NOT IN ('completed','refunded','cancelled') AND f.status IN ('pending','paid') "
         "ORDER BY g.id LIMIT 1", uid, sim_id)
     if row:
-        checkout = await _existing_checkout(db, uid, row["checkout_id"], recover=recover and row["stale"])
+        checkout = await _existing_checkout(db, uid, row["checkout_id"], voice=voice, recover=recover and row["stale"])
         if checkout and checkout["ok"]:
             return dict(checkout, existing=True)
 
 
-async def _existing_checkout(db, uid, checkout_id, recover=False):
+async def _existing_checkout(db, uid, checkout_id, recover=False, *, voice=False):
     row = await db.fetchrow(
-        "SELECT g.fk_order_id, g.checkout_url, g.price_rub, g.product, g.quantity, g.sku_id, f.amount_rub, f.status, f.payment_method "
+        "SELECT g.fk_order_id, g.checkout_url, g.price_rub, g.product, g.quantity, g.sku_id, "
+        "g.fields_json->>'kind' AS kind, f.amount_rub, f.status, f.payment_method "
         "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
         "WHERE g.user_id=$1 AND g.checkout_id=$2 AND (g.product<>'esim_topup' OR EXISTS ("
         "SELECT 1 FROM giftapi_esims e WHERE e.uid=g.user_id AND e.id::text=g.fields_json->>'esim_id' "
@@ -469,6 +483,9 @@ async def _existing_checkout(db, uid, checkout_id, recover=False):
     if row["status"] not in ("pending", "paid"):
         return {"ok": False, "orderId": oid, "error": "closed", "msg": "Счёт закрыт. Обнови заказ."}
     status, url = row["status"], row["checkout_url"]
+    pending_voice = status == "pending" and row.get("product") in esim.PRODUCTS and row.get("kind") == "voice"
+    if pending_voice:
+        await _require_voice_sale(db, voice)
     if recover and status == "pending":
         # The first request may have died after the debit commit (worker restart).
         # Finish it without debiting again: fk_mark_paid / the URL write are idempotent.
@@ -480,6 +497,8 @@ async def _existing_checkout(db, uid, checkout_id, recover=False):
                 url = await _vps_payment_link(db, oid, uid, rest, row["payment_method"], row["price_rub"] - rest)
             else:
                 url = await _payment_link(oid, uid, rest, row["payment_method"])
+                if pending_voice:
+                    await _require_voice_sale(db, voice)
     paid = status == "paid"
     return {"ok": True, "orderId": oid, "url": url, "paidByCoins": not rest and paid,
             "paid": paid, "price": row["price_rub"], "rest": rest,
@@ -567,18 +586,21 @@ async def _esim_offer(pool, uid, body, cfg):
     if not await enabled("esim", cfg):
         raise ValueError("Услуга eSIM выключена.")
     dest = str(body.get("dest", "")).upper()
-    sim_id = None
+    sim = sim_id = None
     if body.get("product") == "esim_topup":
         sim = await esim.renewable(pool, uid, body.get("esim_id"))
         dest, sim_id = sim["dest"], sim["id"]
-    plans = (await esim.catalog()).get(dest, [])
+    plans = esim.available((await esim.catalog()).get(dest, []), cfg, sim)
     plan = next((p for p in plans if p["sku"] == body.get("sku")), None)
     if not plan:
         raise ValueError("Тариф недоступен. Выбери другой.")
+    if plan["kind"] == "voice" and body.get("voice") is not True:
+        raise ValueError("Обнови каталог.")
     # ProductDetail has current stock. Never use stale catalog data to authorize a debit.
     product = await client.fresh_product(plan["product_id"])
     current = next((s for s in product["skus"] if s["id"] == plan["sku"]), None)
-    if esim.destination(product) != dest or not current or current.get("stock", 0) <= 0:
+    if (esim.destination(product) != dest or esim.KINDS[product["attributes"]["esim_package_type"]] != plan["kind"]
+            or not current or current.get("stock", 0) <= 0):
         raise ValueError("Тариф закончился. Выбери другой.")
     fields = {"quantity": 1}
     cost = quote_cost(await client.quote(plan["sku"], fields), fields)
@@ -590,7 +612,7 @@ async def esim_api(uid, action, body):
     if action == "my":
         rows = await pool.fetch(
             "SELECT id,order_id,dest,sku_name,status,can_renew,rem_gb,total_gb,expires_at,"
-            "jsonb_build_object('unlimited',details->'unlimited') AS details "
+            "jsonb_build_object('unlimited',details->'unlimited','kind',details->'kind','number',details->'number') AS details "
             "FROM giftapi_esims WHERE uid=$1 ORDER BY id DESC", uid)
         return dict(ok=True, esims=[esim.summary(r) for r in rows])
     if action in ("card", "status"):
@@ -618,35 +640,44 @@ async def esim_api(uid, action, body):
     cfg = await settings()
     if not await enabled("esim", cfg):
         raise ValueError("Услуга eSIM выключена.")
+    voice = body.get("voice") is True
+    if not voice and action in ("directions", "plans", "topup/plans"):
+        cfg = dict(cfg, esimVoiceOn="0")
     if action in ("topup/plans", "topup/check"):
-        pending = await _unfinished_topup(pool, uid, body.get("esim_id"), recover=True)
+        pending = await _unfinished_topup(pool, uid, body.get("esim_id"), voice=voice, recover=True)
         if pending:
             return dict(ok=True, checkout=pending)
     if action in ("check", "topup/check"):
         t, _ = await _esim_offer(pool, uid, dict(body, product="esim_topup" if action == "topup/check" else "esim"), cfg)
         return dict(ok=True, plan=esim.public_plan(t, cfg), price=esim.retail(t, cfg))
     if action == "directions":
-        data = await esim.catalog()
+        data = await esim.storefront(cfg)
         all_dirs = {d["dest"]: d for d in esim.directions(data)}
         for key, direction in all_dirs.items():
-            direction.update(price=esim.retail(data[key][0], cfg),
-                             country_count=max(t["country_count"] for t in data[key]))
+            default = [t for t in data[key] if t["kind"] == "data"]
+            direction.update(price=esim.retail(default[0], cfg) if default else None,
+                             country_count=max(t["country_count"] for t in default or data[key]))
         query = str(body.get("q", "")).strip()
         matches = esim.directions(data, query) if query else all_dirs.values()
         return dict(ok=True, directions=[all_dirs[d["dest"]] for d in matches],
                     popular=[all_dirs[k] for k in cfg["esimPopular"].split(",") if k in all_dirs])
     if action in ("plans", "topup/plans"):
         dest = str(body.get("dest", "")).upper()
+        sim = None
         if action == "topup/plans":
-            dest = (await esim.renewable(pool, uid, body.get("esim_id")))["dest"]
-        plans = (await esim.catalog()).get(dest, [])
+            sim = await esim.renewable(pool, uid, body.get("esim_id"))
+            dest = sim["dest"]
+        plans = esim.available((await esim.catalog()).get(dest, []), cfg, sim)
+        kinds = sorted({p["kind"] for p in plans})
+        kind = (None if sim else body.get("kind")) or (kinds[0] if kinds else "data")
+        plans = [p for p in plans if p["kind"] == kind]
         terms = [term for term in esim.TERMS if esim.filter_days(plans, term)]
         plans = esim.filter_days(plans, body.get("term"))
         offset = body.get("offset", 0)
         if type(offset) is not int or offset < 0:
             raise ValueError("Неверная страница.")
         selected = plans[offset:offset+20] if body.get("all") is True else esim.best(plans)
-        return dict(ok=True, dest=dest, terms=terms, total=len(plans),
+        return dict(ok=True, dest=dest, kinds=kinds, kind=kind, terms=terms, total=len(plans),
                     plans=[esim.public_plan(t, cfg) for t in selected])
     raise ValueError("Неизвестный запрос eSIM.")
 
@@ -670,11 +701,12 @@ async def checkout(uid, body, *, card=None):
     except ValueError:
         raise ValueError("Подтверждение устарело. Открой заказ заново.") from None
     pool = await get_pool()
-    existing = await _existing_checkout(pool, uid, checkout_id, recover=True)
+    voice = body.get("voice") is True
+    existing = await _existing_checkout(pool, uid, checkout_id, voice=voice, recover=True)
     if existing:
         return existing
     if product == "esim_topup":
-        pending = await _unfinished_topup(pool, uid, body.get("esim_id"), recover=True)
+        pending = await _unfinished_topup(pool, uid, body.get("esim_id"), voice=voice, recover=True)
         if pending:
             return pending
     # Replays above must still work after the owner changes the ruble limits.
@@ -691,6 +723,8 @@ async def checkout(uid, body, *, card=None):
             plan, sim_id = await _esim_offer(pool, uid, body, cfg)
             n, price, sku, usd = 1, esim.retail(plan, cfg), plan["sku"], plan["cost"]
             fields = {k: plan[k] for k in ("sku", "dest", "dest_name", "name", "gb", "days", "unlimited", "can_renew")}
+            if plan["kind"] == "voice":
+                fields.update(kind="voice", minutes=plan["minutes"], sms=plan["sms"])
             if not sim_id:
                 networks = [{k: net.get(k) for k in ("network_name", "four_G", "five_G")}
                             for net in plan["networks"] if net.get("network_name")]
@@ -720,6 +754,7 @@ async def checkout(uid, body, *, card=None):
         # Keep Telegram presentation metadata separate from the supplier's fields.
         details = dict(details, card=card)
     snapshot = json.dumps(details)
+    voice_order = is_esim and fields.get("kind") == "voice"
     try:
         async with pool.acquire() as conn, conn.transaction():
             if product in ("vps_renew", "vps_addon"):
@@ -744,9 +779,11 @@ async def checkout(uid, body, *, card=None):
                         "SELECT id FROM giftapi_esims WHERE uid=$1 AND id=$2 AND status<>'revoked' FOR UPDATE",
                         uid, sim_id):
                     raise ValueError("eSIM не найдена.")
-                pending = await _unfinished_topup(conn, uid, sim_id)
+                pending = await _unfinished_topup(conn, uid, sim_id, voice=voice)
                 if pending:
                     return pending
+            if voice_order:
+                await _require_voice_sale(conn, voice)
             # A concurrent insert waits for the winner to commit before returning no row.
             reserved = await conn.fetchval(
                 "INSERT INTO giftapi_orders(user_id,fk_order_id,external_id,product,sku_id,fields_json,"
@@ -756,7 +793,7 @@ async def checkout(uid, body, *, card=None):
             if not reserved:
                 if is_vps:
                     raise _ResumeVpsCheckout(checkout_id)
-                return await _existing_checkout(conn, uid, checkout_id)
+                return await _existing_checkout(conn, uid, checkout_id, voice=voice)
             balance = 0
             if use_coins:
                 balance = int(await conn.fetchval(
@@ -784,6 +821,8 @@ async def checkout(uid, body, *, card=None):
     elif rest:
         try:
             url = await _payment_link(oid, uid, rest, method)
+            if voice_order:
+                await _require_voice_sale(pool, voice)
         except Exception:
             await _web_pay_rollback(oid, uid, coins)
             raise ValueError("Ссылку создать не удалось. Попробуй ещё раз или выбери другой способ.")

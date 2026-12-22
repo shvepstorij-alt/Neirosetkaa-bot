@@ -756,6 +756,13 @@ html.ny .art{animation:nyBreathe 5s ease-in-out infinite;transform-origin:50% 10
 .es-seg span{text-align:center;padding:9px 2px;border-radius:var(--rad);font-size:13px;font-weight:650;color:var(--sub);line-height:1.15}
 .es-seg span small{display:block;font-size:10.5px;font-weight:600;opacity:.8}
 .es-seg .on{background:var(--cta);color:var(--on);box-shadow:var(--pop)}
+.es-seg.es-kinds{grid-template-columns:2fr 3fr;margin-top:12px}
+.es-kinds span{padding:12px 2px}
+.es-notice{margin:12px 0;padding:13px 15px;border-radius:var(--rad);background:var(--soft);color:var(--deep);font-size:14px;line-height:1.45;border:1px solid var(--cta)}
+.es-notice b{display:block;margin-bottom:4px}
+.es-number{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--deep);font-size:13px;font-weight:650;margin-top:8px}
+.es-number button{background:var(--soft);color:var(--deep);padding:8px 10px;border:0;border-radius:12px;font-size:14px;overflow-wrap:anywhere;max-width:100%}
+.es-number code{font:inherit;font-weight:650;user-select:text;-webkit-user-select:text}
 .es-plan{display:flex;align-items:center;gap:12px;background:var(--card);box-shadow:var(--shadow);border-radius:var(--radius);padding:15px 16px;margin-bottom:10px;position:relative}
 .es-plan .gb{font-size:22px;font-weight:800;letter-spacing:-.04em;min-width:66px;line-height:1}
 .es-plan .gb.inf{font-size:30px}.es-plan .gb small{display:block;font-size:12px;font-weight:600;color:var(--sub);letter-spacing:0;margin-top:4px}
@@ -971,7 +978,10 @@ function bannerFigure(b){
 :is(button:not(.product),[role="button"],[onclick]:not(.product),.ord.tap,.plan-buy,.pm,.chip,.promo-btn,.ref-copy,.vpn-btn):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)){
   transition:transform 160ms var(--nk-ease),box-shadow 200ms ease,filter 140ms ease;
 }
-.tile:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):has(.product:active),.tile:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary))[data-nk-down],
+.tile:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):has(.product:active){
+  transform:var(--nk-press)!important;filter:brightness(1.09);box-shadow:var(--nk-rim);transition-duration:120ms;
+}
+.tile:not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary))[data-nk-down],
 :is(button:not(.product),[role="button"],[onclick]:not(.product),.ord.tap,.plan-buy,.pm,.chip,.promo-btn,.ref-copy,.vpn-btn):not(html.ny :is(.grid .tile,#vpnTile .vpn-tile,#chips button,.quick,.circle,.plan,.plan-buy,.scene,.primary)):not(:disabled,[aria-disabled="true"],.es-disabled *):is(:active,[data-nk-down]){
   transform:var(--nk-press)!important;filter:brightness(1.09);box-shadow:var(--nk-rim);transition-duration:120ms;
 }
@@ -1001,7 +1011,8 @@ function bannerFigure(b){
 }
 /* Replaced views and newly inserted rows animate without observing the list. */
 @keyframes nk-rise{from{opacity:0;transform:translateY(8px)}}
-.screen.active:not(#card,.saved),#home.active.saved>.wrap,#card.active #detail-head>.studio-head,#card.active #card-body>div:only-child,#card.active #card-body:not(:has(>div:only-child)){animation:nk-rise 260ms var(--nk-ease)}
+.screen.active:not(#card,.saved),#home.active.saved>.wrap,#card.active #detail-head>.studio-head,#card.active #card-body>div:only-child{animation:nk-rise 260ms var(--nk-ease)}
+#card.active #card-body:not(:has(>div:only-child)){animation:nk-rise 260ms var(--nk-ease)}
 :is(.tile,.banner,.vpn-tile,.es-item,.es-dest,.es-plan,.as-region,.ord,.vpn-item,.plan,.gm,.sms-line,#tariffs button):nth-child(-n+12){
   animation:nk-rise 210ms var(--nk-ease) backwards;
   &:nth-child(2){animation-delay:24ms}
@@ -1129,6 +1140,13 @@ function _getInitData(){
   // 3) кэш, сохранённый при загрузке
   try{ if(window._initDataCache) return window._initDataCache; }catch(e){}
   return '';
+}
+function uuid(){
+  if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;
+  bytes[8]=(bytes[8]&63)|128;
+  return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
 }
 function _api(path, body){
   body = body||{}; try{ body.initData=_getInitData(); }catch(e){ body.initData=''; }
@@ -1992,7 +2010,7 @@ function loadCabinet(){
       +'<div class="block account-links"><button onclick="document.getElementById(\'my-orders\').scrollIntoView()">'+studioIcon('orders')+'Мои заказы'+studioIcon('right',17)+'</button>'
       +'<button onclick="switchTab(\'saved\')">'+studioIcon('heart')+'Избранные сервисы'+studioIcon('right',17)+'</button>'
       +(CATALOG.vps?.gift==='vps'?'<button onclick="openVps(\'my\')">'+studioIcon('shield')+'Мои серверы'+studioIcon('right',17)+'</button>':'')
-      +(CATALOG.esim?.gift==='esim'?'<button onclick="openEsim(\'my\')">'+studioIcon('phone')+'Мои eSIM'+studioIcon('right',17)+'</button>':'')
+      +'<button onclick="openEsim(\'my\')">'+studioIcon('phone')+'Мои eSIM'+studioIcon('right',17)+'</button>'
       +'<button onclick="showHelp()">'+studioIcon('chat')+'Помощь'+studioIcon('right',17)+'</button></div>'
       +'<div class="block referral"><h3>Пригласить друзей</h3>'
       +'<div class="o-s" style="margin-bottom:8px">Друг оформляет по твоей ссылке — ты получаешь <b style="color:var(--green)">10% монетками</b> с его первой покупки и <b style="color:var(--green)">5%</b> с каждой следующей. Приглашено: '+(d.refCount||0)+'</div>'
@@ -2026,7 +2044,7 @@ function openOrder(id){
 }
 function renderOrder(d){
   if(d.svc==='vps'&&CATALOG.vps?.gift==='vps'&&document.getElementById('order').classList.contains('active'))return openVps('order',d.id);
-  if(d.esim&&CATALOG.esim?.gift==='esim'&&document.getElementById('order').classList.contains('active'))return openEsim('',0,d);
+  if(d.esim&&document.getElementById('order').classList.contains('active'))return openEsim('',0,d);
   var b=document.getElementById('order-body'); if(!b) return;
   var st=d.stage||'paid', off=(st==='cancelled'||st==='refunded');
   var idx=off?-1:Math.max(0,_ORD_STEPS.map(function(x){return x[0];}).indexOf(st));
@@ -2579,7 +2597,7 @@ function giftPages(api,status,cabinet){
   }
   function payment(v,p,sim,reload){
     const box=v.root.querySelector('.es-methods'), check=v.root.querySelector('#es-confirm');
-    const checkout_id=crypto.randomUUID();
+    const checkout_id=uuid();
     let busy=false;
     function draw(){
       if(!box.isConnected)return;
@@ -2661,15 +2679,18 @@ function giftPages(api,status,cabinet){
   return {page,toast,payment,invoice,note,rub,flag};
 }
 function openEsim(tab='',id=0,order=null){
-  if(CATALOG.esim?.gift!=='esim')return;
+  const selling=CATALOG.esim?.gift==='esim';
+  if(!selling&&tab!=='my'&&!order)return;
   window._openKey='esim';
   const head=document.getElementById('detail-head');
   const platform=window.Telegram?.WebApp?.platform||'';
-  const api=(path,data)=>_api('/api/tg/esim/'+path,data);
+  const api=(path,data)=>_api('/api/tg/esim/'+path,{...data,voice:true});
   const rub=n=>Number(n).toLocaleString('ru-RU')+' ₽';
   const num=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
   const gb=n=>n==null?'—':num(n)+' ГБ';
   const volume=p=>p.unlimited?'Безлимит':gb(p.gb??p.total_gb);
+  const allowances=p=>'📞 '+num(p.minutes)+' мин · ✉️ '+num(p.sms)+' SMS';
+  const notice=p=>p.kind==='voice'?'<div class="es-notice"><b>Условия использования номера</b>'+_h(p.notice)+'</div>':'';
   const plural=(n,one,few,many)=>n+' '+(n%100>=11&&n%100<=14?many:n%10===1?one:[2,3,4].includes(n%10)?few:many);
   const days=n=>plural(n,'день','дня','дней');
   const countries=n=>plural(n,'страна','страны','стран');
@@ -2690,7 +2711,7 @@ function openEsim(tab='',id=0,order=null){
     const input=v.root.querySelector('input'), results=v.root.querySelector('.es-results');
     const tiles=(list,cls='es-grid')=>'<div class="'+cls+'">'+list.map(d=>
       '<div class="es-dest" '+v.tap(()=>plans(d))+'>'+flag(d)+'<span><b>'+_h(d.name)+'</b><small>'+
-      (d.scope==='country'||!d.country_count?'от '+rub(d.price):'до '+plural(d.country_count,'страны','стран','стран'))+'</small></span></div>').join('')+'</div>';
+      (d.scope==='country'||!d.country_count?(d.price==null?'Звонки и SMS':'от '+rub(d.price)):'до '+plural(d.country_count,'страны','стран','стран'))+'</small></span></div>').join('')+'</div>';
     const regions=data.directions.filter(x=>x.scope!=='country');
     const popular=data.popular.filter(x=>x.scope==='country');
     const wide=regions.filter(x=>['EU','GLOBAL'].includes(x.dest)||data.popular.some(d=>x.dest===d.dest));
@@ -2719,29 +2740,36 @@ function openEsim(tab='',id=0,order=null){
     if(p.gb<=2)return ['Для карт и мессенджеров','Почта, такси, переписка'];
     return p.gb<=5?['Отпуск на неделю-две','Соцсети, фото, навигация']:['С запасом','Видео и звонки по сети'];
   }
-  async function plans(d,sim=null,term=d.terms?.[0],offset=null){
-    const back=sim?()=>card(sim.id):destinations, reload=()=>plans(d,sim,term,offset);
+  async function plans(d,sim=null,term=d.terms?.[0],offset=null,kind=null){
+    const back=sim?()=>card(sim.id):destinations, reload=()=>plans(d,sim,term,offset,kind);
     const v=page(sim?'Докупить трафик':d.name,back);
     if(sim&&submittingTopups.has(sim.id)){
       return v.render(note('Создаём заказ…')+'<div class="o-actions">'+v.button('Проверить заказ',reload)+'</div>');
     }
     const args=sim?{esim_id:sim.id}:{dest:d.dest};
-    const r=await api(sim?'topup/plans':'plans',{...args,term,all:offset!==null,offset:offset||0});
+    const r=await api(sim?'topup/plans':'plans',{...args,kind,term,all:offset!==null,offset:offset||0});
     if(!v.live())return;
     if(!r.ok)return v.error(r,reload);
     if(r.checkout)return invoice(r.checkout,reload);
-    if(!term&&r.terms.length)return plans(d,sim,r.terms[0]);
+    kind=r.kind;
+    if(!term&&r.terms.length>1)return plans(d,sim,r.terms[0],null,kind);
+    if(!term)term=r.terms[0];
     if(!r.plans.length)return v.render(note('Сейчас нет доступных тарифов.'));
     const first=r.plans[0], region=first.scope!=='country';
-    const meta=region?'Выбери тариф, чтобы посмотреть страны':[carriers(first).slice(0,3).map(_h).join(', '),speed(first)].filter(Boolean).join(' · ');
+    const multi=kind==='voice'&&first.country_count>1;
+    const meta=region?'Выбери тариф, чтобы посмотреть страны':[multi?countries(first.country_count):carriers(first).slice(0,3).map(_h).join(', '),speed(first)].filter(Boolean).join(' · ');
     const range=term==='30+'?'срок больше 30 дней':term.replace('-','–')+' дней';
+    const segment=!sim&&r.kinds?.length>1?'<div class="es-seg es-kinds">'+
+      [['data','Интернет'],['voice','Интернет + звонки']].map(([k,label])=>
+        '<span class="'+(kind===k?'on':'')+'" aria-pressed="'+(kind===k)+'" '+v.tap(()=>plans(d,null,null,null,k))+'>'+label+'</span>').join('')+'</div>':'';
     const intro='<div class="es-sum">'+flag(d)+'<div class="t"><b>'+(sim?'На eSIM ':'')+_h(d.name)+'</b><small>'+
-      (sim?'Осталось '+(sim.unlimited?'∞':gb(sim.rem_gb))+' · QR не меняется':meta)+'</small></div></div>'+
+      (sim?'Осталось '+(sim.unlimited?'∞':gb(sim.rem_gb))+' · QR не меняется':meta)+'</small></div></div>'+segment+
+      (kind==='voice'&&r.terms.length===1?'<div class="es-h">Интернет, звонки и SMS</div>':
       (sim?'':'<div class="es-h">На сколько дней?</div>')+
       '<div class="es-seg" style="grid-template-columns:repeat('+r.terms.length+',1fr)">'+r.terms.map(t=>
-        '<span class="'+(term===t?'on':'')+'" '+v.tap(()=>plans(d,sim,t))+'>'+(sim&&t==='1-7'?'до 7':t.replace('-','–'))+'<small>дней</small></span>').join('')+'</div>'+
-      (sim?'':'<div class="es-h">Тарифы на '+range+'</div>');
-    let selected=r.plans.find(p=>p.gb===(sim?3:5))||(sim?first:null);
+        '<span class="'+(term===t?'on':'')+'" '+v.tap(()=>plans(d,sim,t,null,kind))+'>'+(sim&&t==='1-7'?'до 7':t.replace('-','–'))+'<small>дней</small></span>').join('')+'</div>'+
+      (sim?'':'<div class="es-h">Тарифы на '+range+'</div>'));
+    let selected=r.plans.find(p=>p.kind!=='voice'&&p.gb===(sim?3:5))||(sim?first:null);
     const pick=async p=>{
       if(!sim)return check(d,p,reload);
       if(submittingTopups.has(sim.id))return;
@@ -2754,12 +2782,12 @@ function openEsim(tab='',id=0,order=null){
       if(q.checkout)return invoice(q.checkout,reload);
       if(!q.ok){box.innerHTML=note(_h(q.msg||'Тариф недоступен'));return;}
       v.root.querySelector('.es-plan.sel .pr').textContent=rub(q.price);
-      box.innerHTML=coverage(q.plan)+(p.price!==q.price?note('Цена обновилась. Проверь сумму.'):'')+'<div class="es-methods"></div>';
+      box.innerHTML=notice(q.plan)+coverage(q.plan)+(p.price!==q.price?note('Цена обновилась. Проверь сумму.'):'')+'<div class="es-methods"></div>';
       payment(v,q.plan,sim,reload);
     };
-    const more=(label,to)=>'<div class="es-more" '+v.tap(()=>plans(d,sim,term,to))+'>'+label+'</div>';
+    const more=(label,to)=>'<div class="es-more" '+v.tap(()=>plans(d,sim,term,to,kind))+'>'+label+'</div>';
     v.render(intro+r.plans.map(p=>{
-      const [title,desc]=planText(p,sim);
+      const [title,desc]=p.kind==='voice'?[allowances(p),speed(p)]:planText(p,sim);
       return '<div class="es-plan'+(p===selected?' sel':'')+'" '+v.tap(()=>pick(p))+'>'+
         (!sim&&p.unlimited?'<span class="es-tag gold">Безлимит</span>':!sim&&p===selected?'<span class="es-tag">Чаще берут</span>':'')+
         '<div class="gb'+(p.unlimited?' inf':'')+'">'+(p.unlimited?'∞':gb(p.gb))+'<small>'+days(p.days)+'</small></div>'+
@@ -2789,13 +2817,13 @@ function openEsim(tab='',id=0,order=null){
     const r=await api('check',{dest:d.dest,sku:plan.sku});
     if(!v.live())return;
     if(!r.ok)return v.error(r,reload);
-    const p=r.plan, nets=carriers(p), fast=speed(p);
+    const p=r.plan, nets=carriers(p), fast=speed(p), multi=p.kind==='voice'&&p.country_count>1;
     v.render('<div class="es-sum">'+flag(d)+'<div class="t"><b>'+_h(d.name)+' · '+volume(p)+'</b><small>'+days(p.days)+(fast?' · '+fast:'')+'</small></div><div class="p">'+rub(p.price)+'</div></div>'+
       '<div class="es-feat"><div><b>⏱ С первого входа в сеть</b>Срок не идёт, пока eSIM не подключилась '+(d.dest==='TR'?'в Турции':'в поездке')+'</div>'+
-      '<div><b>📶 '+(nets.slice(0,3).map(_h).join(', ')||'Мобильная сеть')+'</b>Сеть выбирается сама'+(fast?', '+fast.replace('/',' и '):'')+'</div>'+
+      '<div><b>📶 '+(multi?countries(p.country_count):nets.slice(0,3).map(_h).join(', ')||'Мобильная сеть')+'</b>Сеть выбирается сама'+(fast?', '+fast.replace('/',' и '):'')+'</div>'+
       (p.can_renew?'<div><b>➕ Можно докупить</b>Трафик на эту же eSIM, без нового QR</div>':'<div><b>Без пополнения</b>Для нового пакета понадобится новая eSIM</div>')+
-      '<div><b>📱 Только интернет</b>Твой номер остаётся для звонков и SMS</div></div>'+coverage(p)+
-      (nets.length>3?'<details class="block"><summary>Все сети</summary>'+nets.map(_h).join(', ')+'</details>':'')+
+      (p.kind==='voice'?'<div><b>Звонки и SMS</b>'+allowances(p)+'</div>':'<div><b>📱 Только интернет</b>Твой номер остаётся для звонков и SMS</div>')+'</div>'+notice(p)+coverage(p)+
+      (nets.length>(multi?0:3)?'<details class="block"><summary>Все сети</summary>'+nets.map(_h).join(', ')+'</details>':'')+
       (p.throttled?note(planText(p)[1]):'')+
       '<div class="es-check"><input class="es-box" id="es-confirm" type="checkbox" '+(confirmed?'checked':'')+'><span><label for="es-confirm"><b>Мой телефон поддерживает eSIM</b></label><br>iPhone XS и новее, большинство Android с 2020 года. <u '+v.tap(()=>compat(()=>check(d,p,back,true),reload))+'>Как проверить ›</u></span></div>'+
       (plan.price!==p.price?note('Цена обновилась. Проверь сумму.'):'')+'<div class="es-methods"></div>');
@@ -2844,18 +2872,32 @@ function openEsim(tab='',id=0,order=null){
   }
   const left=s=>s.days_left==null?'':' · ещё '+days(s.days_left);
   const bar=s=>s.total_gb>0&&s.rem_gb!=null&&!s.unlimited?'<div class="es-bar"><i style="width:'+Math.max(0,Math.min(100,100*s.rem_gb/s.total_gb))+'%"></i></div>':'';
+  async function copy(value,el){
+    try{await navigator.clipboard.writeText(value);toast('Скопировано');}
+    catch(e){
+      const range=document.createRange();range.selectNodeContents(el);
+      const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+      toast(document.execCommand('copy')?'Скопировано':'Выдели и скопируй код');
+    }
+  }
+  function phone(v,s){
+    if(s.kind!=='voice')return '';
+    return '<div class="es-number">Звонки и SMS'+(s.number?
+      '<button aria-label="Скопировать номер" '+v.tap(el=>copy(s.number,el.querySelector('code')))+'><code>'+_h(s.number)+'</code> ⧉</button>':'')+'</div>';
+  }
   async function my(){
     const v=page('Мои eSIM',cabinet);
     const data=await api('my');
     if(!data.ok)return v.error(data,my);
+    if(!selling&&!data.esims.length)return v.render(note('У тебя пока нет eSIM.'));
     v.render(data.esims.map(s=>{
       if(s.status==='revoked')return '<div class="es-item">'+flag(s)+'<div class="b"><div class="top"><b>'+_h(s.dest_name)+'</b>'+chip(s)+'</div></div></div>';
       const active=s.status==='active', ended=s.status==='ended';
       const text=active?(s.unlimited?'Безлимит':'Осталось '+gb(s.rem_gb)+(s.total_gb?' из '+num(s.total_gb):''))+left(s):
-        ended?(s.can_renew?'Можно докупить трафик на эту же eSIM':'Срок пакета закончился'):'Срок начнётся с первого подключения';
+        ended?(selling&&s.can_renew?'Можно докупить трафик на эту же eSIM':'Срок пакета закончился'):'Срок начнётся с первого подключения';
       return '<div class="es-item" '+(ended?'style="opacity:.75" ':'')+v.tap(()=>card(s.id))+'>'+flag(s)+'<div class="b"><div class="top"><b>'+_h(s.dest_name)+' · '+volume(s)+'</b>'+chip(s)+'</div>'+
-        (active?bar(s):'')+'<div class="s">'+text+'</div></div></div>';
-    }).join('')+'<div class="o-actions" style="margin-top:6px">'+v.button('🌍 Купить новую eSIM',destinations)+'</div>');
+        (active?bar(s):'')+'<div class="s">'+text+'</div>'+phone(v,s)+'</div></div>';
+    }).join('')+(selling?'<div class="o-actions" style="margin-top:6px">'+v.button('🌍 Купить новую eSIM',destinations)+'</div>':''));
   }
   function date(s){
     const dt=new Date(s);
@@ -2895,7 +2937,7 @@ function openEsim(tab='',id=0,order=null){
           ['Подключись к Wi-Fi','Настройки → '+path+' → Добавить eSIM'],
           ['Установи eSIM','Отсканируй QR с другого экрана или введи данные вручную. '+(android?'Используй строку LPA.':'Скопируй SM-DP+ и код активации.')],
           ['В поездке включи роуминг данных','Настройки → '+path+' → eSIM '+name+' → Роуминг данных'],
-          ['Выбери eSIM для мобильных данных','Оставь свой номер для звонков и SMS.']
+          ['Выбери eSIM для мобильных данных',s.kind==='voice'?'Для звонков и SMS выбери нужную SIM.':'Оставь свой номер для звонков и SMS.']
         ])+'<div class="o-actions">'+g.button(trouble?'Сети':'QR и коды',trouble?networks:()=>card(id,true))+g.button('Поддержка',support,'ghost')+'</div>');
     }
     function usage(){
@@ -2907,26 +2949,18 @@ function openEsim(tab='',id=0,order=null){
         }));
       v.render('<div class="es-use"><div class="row">'+chip(s)+'<span class="es-refresh" '+v.tap(()=>card(id,false,true))+'>↻ Обновить</span></div>'+
         '<div style="height:12px"></div><div class="row"><div class="big">'+(s.unlimited?'Безлимит':gb(s.rem_gb)+(s.total_gb?' <small>из '+gb(s.total_gb)+'</small>':''))+'</div></div>'+bar(s)+
-        '<div class="meta"><span>'+(start?'Активирована '+start:'')+'</span><span>'+(s.expires_at?'до '+date(s.expires_at):'')+left(s)+'</span></div></div>'+
-        (s.can_renew?actions([v.button('➕ Докупить трафик',topup)]):'')+
+        '<div class="meta"><span>'+(start?'Активирована '+start:'')+'</span><span>'+(s.expires_at?'до '+date(s.expires_at):'')+left(s)+'</span></div>'+phone(v,s)+'</div>'+
+        (selling&&s.can_renew?actions([v.button('➕ Докупить трафик',topup)]):'')+
         tabs([['🔳','QR и коды',codes],['📖','Нет интернета?',()=>guide(true)],['💬','Поддержка',support]])+
         details([['Пакеты',packages.join('<br>')||volume(s)],['Покрытие','<span '+v.tap(networks)+'>'+name+(speed(plan)?' · '+speed(plan):'')+' ›</span>'],['ICCID',iccid],
           ...(s.num?[['Заказ','#'+_h(s.num)+' · '+rub(s.price)]]:[])]));
-    }
-    async function copy(value,el){
-      try{await navigator.clipboard.writeText(value);toast('Скопировано');}
-      catch(e){
-        const range=document.createRange();range.selectNodeContents(el);
-        const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
-        toast(document.execCommand('copy')?'Скопировано':'Выдели и скопируй код');
-      }
     }
     function codes(){
       const install=[];
       if(!platform.startsWith('android')&&s.universal_link?.startsWith('https://'))install.push(v.button('🍏 Установить на этот iPhone',()=>_openUrl(s.universal_link)));
       if(platform!=='ios'&&s.android_universal_link?.startsWith('https://'))install.push(v.button('🤖 Установить на Android',()=>_openUrl(s.android_universal_link)));
       const rows=[['SM-DP+ адрес',s.smdp],['Код активации',s.matching_id],['LPA',s.qr_code_text]];
-      v.render('<div class="es-qr">'+chip(s)+'<div style="height:12px"></div><img class="code" alt="QR-код установки"><div class="hint">Отсканируй с другого телефона'+(install.length?' или нажми кнопку':'')+'</div>'+
+      v.render('<div class="es-qr">'+chip(s)+phone(v,s)+'<div style="height:12px"></div><img class="code" alt="QR-код установки"><div class="hint">Отсканируй с другого телефона'+(install.length?' или нажми кнопку':'')+'</div>'+
         '<div class="o-actions" style="margin:0">'+install.join('')+'</div></div>'+
         tabs([['🔑','Ручной ввод',()=>v.root.querySelector('.es-man').scrollIntoView()],['📖','Инструкция',()=>guide()],['🌐','Сети',networks]])+
         '<div class="es-man">'+rows.map(([label,value])=>'<div class="r"><span>'+label+'</span><code '+v.tap(el=>copy(value,el))+'>'+_h(value)+'</code></div>').join('')+
@@ -3156,7 +3190,7 @@ function openVps(tab='',id=0){
       const buy=(name,addon,detail,args={})=>item(w,name,detail,()=>check({server_id,addon,...args},[title,detail],reload));
       const address=ip=>'<code class="vp-address" '+w.tap(copy)+'>'+_h(ip)+'</code>';
       function confirm(name,warning,action,args={}){
-        const c=page(name,reload),request_id=crypto.randomUUID();
+        const c=page(name,reload),request_id=uuid();
         async function send(){
           c.render(wait('Отправляем запрос…'));
           const res=await api(action,{server_id,...args,request_id,confirm:true});
@@ -3336,7 +3370,7 @@ function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount
       : '@'+args.username+' · '+args.quantity+units+' · '+amount);
     pay.innerHTML='<button class="plan-buy">Перейти к оплате</button>';
     pay.firstChild.onclick=()=>{
-      const checkout_id=crypto.randomUUID();
+      const checkout_id=uuid();
       const coins=Math.min(Math.floor(window._coins||0),price);
       pay.innerHTML='<div class="pay-methods"><button data-method="sbp" class="pm sbp">⚡ СБП</button>'+
         '<button data-method="card" class="pm card">💳 Картой</button>'+
@@ -3689,7 +3723,7 @@ function _init(){
     const esParams=new URLSearchParams(location.search);
     if(_svc==='vps'&&CATALOG.vps?.gift==='vps'){
       setTimeout(()=>openVps(esParams.get('tab'),Number(esParams.get('server_id'))),60);
-    }else if(_svc==='esim'&&CATALOG.esim?.gift==='esim'&&esParams.get('tab')==='my'){
+    }else if(_svc==='esim'&&esParams.get('tab')==='my'){
       const oid=esParams.get('order');
       setTimeout(()=>openEsim('my',Number(esParams.get('esim_id')),oid?{id:oid}:null),60);
     }else if(_svc && (CATALOG[_svc] || _isAppStore(_svc,''))) setTimeout(function(){ openCard(_svc); },60);

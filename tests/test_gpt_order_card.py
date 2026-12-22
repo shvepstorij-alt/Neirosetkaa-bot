@@ -111,20 +111,21 @@ class CardVersionAndFloodTests(unittest.IsolatedAsyncioTestCase):
         pool = Mock()
         pool.acquire.return_value = nullcontext(conn)
         db = SimpleNamespace(get_pool=AsyncMock(return_value=pool))
-        flood = TelegramRetryAfter(method=Mock(), message='Too Many Requests', retry_after=7)
-        sleeps = []
-
-        async def fake_sleep(sec):
-            sleeps.append(sec)
-            if len(sleeps) >= 2:
-                raise asyncio.CancelledError
-
         import asyncio
-        with patch.dict('sys.modules', db=db), \
-                patch.object(cards, 'initialize', AsyncMock()), \
-                patch.object(cards, 'update', AsyncMock(side_effect=flood)) as upd, \
-                patch.object(cards.asyncio, 'sleep', fake_sleep):
-            with self.assertRaises(asyncio.CancelledError):
-                await cards.loop()
-        self.assertEqual(upd.await_count, 1)  # stopped the batch, did not hammer order 'b'
-        self.assertEqual(sleeps, [7, 30])
+        for delay, expected in ((7, 7), (300, 300), (900, 600)):
+            flood = TelegramRetryAfter(method=Mock(), message='Too Many Requests', retry_after=delay)
+            sleeps = []
+
+            async def fake_sleep(sec):
+                sleeps.append(sec)
+                if len(sleeps) >= 2:
+                    raise asyncio.CancelledError
+
+            with patch.dict('sys.modules', db=db), \
+                    patch.object(cards, 'initialize', AsyncMock()), \
+                    patch.object(cards, 'update', AsyncMock(side_effect=flood)) as upd, \
+                    patch.object(cards.asyncio, 'sleep', fake_sleep):
+                with self.assertRaises(asyncio.CancelledError):
+                    await cards.loop()
+            self.assertEqual(upd.await_count, 1)  # stopped the batch, did not hammer order 'b'
+            self.assertEqual(sleeps, [expected, 30])

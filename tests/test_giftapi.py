@@ -45,6 +45,11 @@ def problem(status):
 
 
 class GiftTests(unittest.IsolatedAsyncioTestCase):
+    def test_ruble_price_rounds_up_without_float_drift(self):
+        for usd, expected in [(3.75, 420), (3.76, 430), (0.75, 90), (10, 1150), (50, 5600)]:
+            with self.subTest(usd=usd):
+                self.assertEqual(gift_shop.calc_price_rub(usd, 100, 12), expected)
+
     def test_documented_message(self):
         self.assertEqual(giftapi.signature("example", 1768478058,
                          "019bc0dd-8562-7173-afd9-a5cc534fafb7", "ORD-12345"),

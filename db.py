@@ -1148,6 +1148,7 @@ async def init_db():
             ("astravps:popular", ""),
             ("astravps:threshold", "1000"),
             ("giftapi:enabled:esim", "0"),
+            ("giftapi:enabled:esim_voice", "1"),
             ("giftapi_markup:esim", "10"),
             ("giftapi_min_margin:esim", "49"),
             ("esim_notify", "1"),
