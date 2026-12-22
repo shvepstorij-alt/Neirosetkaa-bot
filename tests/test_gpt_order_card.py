@@ -84,3 +84,47 @@ class CardPrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.send_message.await_count, 2)
         self.assertTrue(self.card['no_user_link'])
         self.assertTrue(self.card['dirty'])
+
+
+class CardVersionAndFloodTests(unittest.IsolatedAsyncioTestCase):
+    def test_signature_ignores_mini_app_version(self):
+        from aiogram.types import WebAppInfo
+        data = dict(order=dict(order_id='o', num=1), state='done', code='')
+
+        def sig(ver):
+            card = dict(token_key='abc')
+            with patch.dict('sys.modules', config=SimpleNamespace(
+                    webapp_url=lambda path, **q: f'https://x{path}?k={q["k"]}&v={ver}')):
+                return cards._keyboard_and_signature(data, card, 'Card')
+
+        kb1, new1, old1 = sig('111')
+        kb2, new2, old2 = sig('222')
+        self.assertEqual(new1, new2)
+        self.assertNotEqual(old1, old2)
+        web = [b.web_app.url for row in kb2.inline_keyboard for b in row if b.web_app]
+        self.assertEqual(web, ['https://x/webapp/token?k=abc&v=222'])
+
+    async def test_worker_pauses_on_flood_control(self):
+        from aiogram.exceptions import TelegramRetryAfter
+        conn = AsyncMock()
+        conn.fetch.return_value = [{'order_id': 'a'}, {'order_id': 'b'}]
+        pool = Mock()
+        pool.acquire.return_value = nullcontext(conn)
+        db = SimpleNamespace(get_pool=AsyncMock(return_value=pool))
+        flood = TelegramRetryAfter(method=Mock(), message='Too Many Requests', retry_after=7)
+        sleeps = []
+
+        async def fake_sleep(sec):
+            sleeps.append(sec)
+            if len(sleeps) >= 2:
+                raise asyncio.CancelledError
+
+        import asyncio
+        with patch.dict('sys.modules', db=db), \
+                patch.object(cards, 'initialize', AsyncMock()), \
+                patch.object(cards, 'update', AsyncMock(side_effect=flood)) as upd, \
+                patch.object(cards.asyncio, 'sleep', fake_sleep):
+            with self.assertRaises(asyncio.CancelledError):
+                await cards.loop()
+        self.assertEqual(upd.await_count, 1)  # stopped the batch, did not hammer order 'b'
+        self.assertEqual(sleeps, [7, 30])

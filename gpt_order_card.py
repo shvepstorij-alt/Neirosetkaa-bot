@@ -290,10 +290,19 @@ def keyboard(data, card):
     return K(inline_keyboard=unique_button_rows(rows))
 
 
+_VERSION_PARAM = re.compile(r'([?&])v=[^"&\\]*&?')
+
+
+def _signature(content, kb_json):
+    return hashlib.sha256((content + kb_json).encode()).hexdigest()
+
+
 def _keyboard_and_signature(data, card, content):
+    """The Mini App cache-buster (?v=) changes on every deploy; it must not force
+    a re-edit of every old admin card (that floods Telegram with edits)."""
     kb = keyboard(data, card)
-    signature = hashlib.sha256((content + kb.model_dump_json(exclude_none=True)).encode()).hexdigest()
-    return kb, signature
+    kb_json = kb.model_dump_json(exclude_none=True)
+    return kb, _signature(content, _VERSION_PARAM.sub(r'\1', kb_json)), _signature(content, kb_json)
 
 
 async def update(oid, text='', reply_markup=None, token=None, delivery=None):
@@ -343,7 +352,10 @@ async def update(oid, text='', reply_markup=None, token=None, delivery=None):
                     except (ValueError, AttributeError):
                         card['account'] = ''
             content = render(data, card)
-            kb, signature = _keyboard_and_signature(data, card, content)
+            kb, signature, legacy_signature = _keyboard_and_signature(data, card, content)
+            if card.get('rendered') == legacy_signature:
+                # Rendered by the previous signature formula with the same content: already up to date.
+                card['rendered'] = signature
             mid = card.get('message_id') or _sent.get(oid) or data['order'].get('admin_msg_id')
             # Persist desired state first, so a failed Telegram edit is retried by the worker.
             card['state'] = data['state']
@@ -370,7 +382,7 @@ async def update(oid, text='', reply_markup=None, token=None, delivery=None):
                         if 'button_user_privacy_restricted' in error and not card.get('no_user_link'):
                             card['no_user_link'] = True
                             await save(conn, PREFIX + oid, json.dumps(card, ensure_ascii=False))
-                            kb, signature = _keyboard_and_signature(data, card, content)
+                            kb, signature, _ = _keyboard_and_signature(data, card, content)
                             continue
                         raise
                 card.update(message_id=mid, rendered=signature, dirty=bool(card.get('pending_alert')))
@@ -549,6 +561,7 @@ async def handle(cb):
 
 
 async def loop():
+    from aiogram.exceptions import TelegramRetryAfter
     from db import get_pool
     await initialize()
     while True:
@@ -563,6 +576,11 @@ async def loop():
             for row in rows:
                 try:
                     await update(row['order_id'])
+                except TelegramRetryAfter as exc:
+                    # Telegram asked to slow down: wait, then resume next cycle (cards stay dirty).
+                    logging.warning('GPT card refresh paused %ss by Telegram flood control', exc.retry_after)
+                    await asyncio.sleep(min(int(exc.retry_after or 30), 120))
+                    break
                 except Exception:
                     logging.exception('GPT card refresh failed for order %s', row['order_id'])
         except Exception:
