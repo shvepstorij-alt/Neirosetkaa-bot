@@ -629,6 +629,7 @@ def kb_admin_panel():
         [InlineKeyboardButton(text="🛍 Продажи магазина",  callback_data="adm_shop_sales"),
          InlineKeyboardButton(text="💵 Редактор цен",      callback_data="adm_prices")],
         [InlineKeyboardButton(text="⏳ Неоплаченные заказы", callback_data="adm_unpaid")],
+        [InlineKeyboardButton(text="🔄 Закончилась подписка", callback_data="adm_expired")],
         [InlineKeyboardButton(text="🤝 Премиум-рефералка", callback_data="adm_refprem")],
         [InlineKeyboardButton(text="🏢 Партнёры (наценка)", callback_data="adm_partners")],
         [InlineKeyboardButton(text="🔗 Оплата по ссылке", callback_data="adm_linkpay")],
