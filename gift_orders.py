@@ -427,7 +427,7 @@ async def giftapi_fulfill_after_payment(order_id):
         await fail(order_id, f"Не удалось подтвердить заказ ({code or type(e).__name__}).", version=version)
 
 
-FOLLOW_UP_DELAYS = (5, 10, 15, 30, 60)  # 5 / 15 / 30 / 60 / 120 s after submission
+FOLLOW_UP_DELAYS = (3, 4, 5, 8, 10, 30, 60)  # 3 / 7 / 12 / 20 / 30 / 60 / 120 s after submission
 
 
 async def follow_up(oid, uuid):

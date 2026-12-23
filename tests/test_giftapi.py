@@ -117,7 +117,22 @@ class GiftTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(giftapi, "time", Mock(monotonic=Mock(side_effect=[0, 599, 601]))):
             for _ in range(3):
                 self.assertEqual(await api.products(), [1, 2])
-        self.assertEqual(api._request.await_count, 3)
+        # Устаревший прайс отдаём сразу: свежий тянет фоновый цикл, клиент не ждёт.
+        self.assertEqual(api._request.await_count, 2)
+
+    async def test_warm_snapshot_restore(self):
+        star = {"name": "Telegram Stars", "skus": [{"id": "s"}]}
+        api = giftapi.GiftAPI()
+        api._pages = AsyncMock(side_effect=[[star, {"name": "Xbox", "skus": [{"id": "x"}]}],
+                                            [{"sku_id": "s"}, {"sku_id": "x"}]])
+        snap = json.loads(json.dumps(await api.warm()))
+        self.assertEqual((snap["products"], snap["prices"]), ([star], [{"sku_id": "s"}]))
+        fresh = giftapi.GiftAPI()
+        fresh._pages = AsyncMock(side_effect=AssertionError("клиент не должен ждать поставщика"))
+        self.assertTrue(fresh.restore(snap))
+        self.assertEqual(await fresh.products(), [star])
+        self.assertEqual(await fresh.pricelist(), [{"sku_id": "s"}])
+        self.assertFalse(giftapi.GiftAPI().restore({**snap, "ts": snap["ts"] - 4000}))
 
     async def test_refund_from_authoritative_get(self):
         pool, conn = mock_pool()

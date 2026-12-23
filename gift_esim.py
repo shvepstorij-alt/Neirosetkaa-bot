@@ -92,10 +92,13 @@ def parse_catalog(products, prices):
     return {k: sorted(v.values(), key=lambda t: (t["kind"], t["cost"])) for k, v in groups.items()}
 
 
-async def catalog():
+async def catalog(refresh=False):
+    """refresh=True зовёт фоновый цикл; клиент получает готовый каталог (не старше 2 часов)."""
     global _cache, _updated, _retry_at
+    if not refresh and _cache and time.monotonic() < _retry_at + 3600:
+        return _cache
     async with _lock:
-        if time.monotonic() >= _retry_at:
+        if refresh or time.monotonic() >= _retry_at:
             try:
                 data = parse_catalog(*await client.esim_catalog())
                 if not data:

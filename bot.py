@@ -457,6 +457,8 @@ async def main():
     if gift_client.ready or vps_client.ready:
         _spawn_bg(giftapi_stuck_orders_loop, "giftapi_stuck_orders_loop")
     if gift_client.ready:
+        from background import giftapi_catalog_loop
+        _spawn_bg(giftapi_catalog_loop, "giftapi_catalog_loop")
         _spawn_bg(giftapi_esim_loop, "giftapi_esim_loop")
         _spawn_bg(giftapi_balance_alert_loop, "giftapi_balance_alert_loop")
     # NS Gifts: инициализируем клиент и фоновые задачи

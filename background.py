@@ -196,6 +196,39 @@ async def astravps_loop():
         await asyncio.sleep(5)
 
 
+async def giftapi_catalog_loop():
+    """Держит цены Steam, Stars, Premium и eSIM готовыми, чтобы клиент не ждал поставщика."""
+    import gift_esim
+    import gift_shop
+    from giftapi import client
+    key = "giftapi_catalog_snapshot"
+    try:
+        if client.restore(json.loads(await get_setting(key, "") or "null") or {"ts": 0}):
+            logging.info("GiftAPI: цены восстановлены из базы")
+    except Exception as exc:
+        logging.warning("GiftAPI snapshot: %s", type(exc).__name__)
+    tick = 0
+    while True:
+        pause = 480
+        try:
+            if any([await gift_shop.enabled(p) for p in ("stars", "premium", "steam")]):
+                started = time.monotonic()
+                snap = await client.warm()
+                await set_setting(key, json.dumps(snap, ensure_ascii=False))
+                logging.info("GiftAPI: цены обновлены за %.0f с", time.monotonic() - started)
+                await gift_shop.cbr_rates()
+        except Exception as exc:
+            logging.warning("GiftAPI catalog: %s", type(exc).__name__)
+            pause = 60
+        try:
+            if tick % 5 == 0 and await gift_shop.enabled("esim"):
+                await gift_esim.catalog(refresh=True)
+        except Exception as exc:
+            logging.warning("GiftAPI eSIM catalog: %s", type(exc).__name__)
+        tick += 1
+        await asyncio.sleep(pause)
+
+
 async def giftapi_esim_loop():
     import gift_esim
     while True:

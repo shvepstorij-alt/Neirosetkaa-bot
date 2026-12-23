@@ -27,6 +27,10 @@ class InvalidSteamAmount(ValueError):
     """The requested amount cannot be purchased at the current limits or rate."""
 
 
+WARM_PATHS = {"/catalog/products": {"include_skus": "true"}, "/catalog/pricelist": {}}
+SNAPSHOT_RE = re.compile(r"\btelegram\s+(stars|premium)\b|\bsteam\b.*\btop[\s-]*up\b|\btop[\s-]*up\b.*\bsteam\b", re.I)
+
+
 def signature(secret, timestamp, first, second):
     return hmac.new(secret.encode(), f"{timestamp}{first}{second}".encode(), hashlib.sha256).hexdigest()
 
@@ -177,6 +181,12 @@ class GiftAPI:
             "external_id": external_id, "sku_uuid": sku}))["data"]
 
     async def _catalog(self, path, **params):
+        # Прайс поставщика — 20 тысяч позиций, качается до минуты. Клиент его не ждёт:
+        # отдаём сохранённый (не старше часа), а свежий тянет фоновый цикл warm().
+        # Точную цену перед оплатой всё равно подтверждает client.quote().
+        old = self.cache.get(path)
+        if path in WARM_PATHS and old and time.monotonic() - old[0] < 3600:
+            return old[1]
         async with self.locks[path]:
             old = self.cache.get(path)
             if old and time.monotonic() - old[0] < 600:
@@ -194,6 +204,31 @@ class GiftAPI:
                 if old:
                     return old[1]
                 raise
+
+    async def warm(self):
+        """Скачать каталог и прайс заново, не блокируя тех, кто читает старые."""
+        for path, params in WARM_PATHS.items():
+            result = await self._pages(path, **params)
+            if not result:
+                raise GiftError()
+            self.cache[path] = time.monotonic(), result
+        return self.snapshot()
+
+    def snapshot(self):
+        """Только Steam, Stars и Premium: этого хватает витрине сразу после перезапуска."""
+        products = [p for p in self.cache["/catalog/products"][1] if SNAPSHOT_RE.search(
+            p["name"] + " " + ((p.get("category") or {}).get("name") or ""))]
+        skus = {s["id"] for p in products for s in p.get("skus", [])}
+        prices = [p for p in self.cache["/catalog/pricelist"][1] if p.get("sku_id") in skus]
+        return {"ts": int(time.time()), "products": products, "prices": prices}
+
+    def restore(self, snap):
+        age = time.time() - snap["ts"]
+        if not 0 <= age < 3600 or not snap["products"] or not snap["prices"]:
+            return False
+        for path, key in (("/catalog/products", "products"), ("/catalog/pricelist", "prices")):
+            self.cache.setdefault(path, (time.monotonic() - age, snap[key]))
+        return True
 
     async def me(self):
         return (await self._request("/me"))["data"]["partner"]
