@@ -84,6 +84,7 @@ from db import (
     mark_promo_used, mark_stars_delivered,
     get_credits, get_pool, get_user, log_payment, redeem_promo, get_order_num, get_setting,
 )
+from emoji_set import eid as _own_eid
 from keyboards import (
     _btn_emoji_id, _eib, _icon_btn, kb_buy, pay_btn_kwargs, tg_emoji, tg_emoji_ui,
 )
@@ -440,7 +441,7 @@ async def build_service_screen(key: str, uid: int = 0, username=None):
         try:
             _inst_btn = InlineKeyboardButton(
                 text="Установить Приложение", callback_data="gpt_install_app",
-                icon_custom_emoji_id="5796185041717433060")
+                icon_custom_emoji_id=_own_eid("m_ChatGPT", "5796185041717433060"))
         except Exception:
             _inst_btn = InlineKeyboardButton(
                 text="📲 Установить Приложение", callback_data="gpt_install_app")
@@ -605,7 +606,7 @@ async def shop_confirm(cb: CallbackQuery, state: FSMContext):
         [InlineKeyboardButton(
             text=f"Оплатить — {final_price}₽",
             callback_data=f"shop_pay_sbp:{key}:{plan_idx}:{final_price}",
-            icon_custom_emoji_id="5357079680002310747"
+            icon_custom_emoji_id=_own_eid("p_card", "5357079680002310747")
         )],
     ]
     if not promo_code:
@@ -825,11 +826,11 @@ async def shop_pay_sbp(cb: CallbackQuery, state: FSMContext):
         # Раньше тут стояла полная цена p['price'], из-за чего клиент с промокодом
         # платил больше, чем записано в заказе.
         shop_buttons.append([InlineKeyboardButton(text=f"СБП без монеток {price_for_link}₽", url=fk_pay_url(price_for_link, order_id), **pay_btn_kwargs())])
-        shop_buttons.append([InlineKeyboardButton(text=f"Оплатить картой {price_for_link}₽", callback_data=f"shop_pay_card:{order_id}", icon_custom_emoji_id="5357079680002310747")])
+        shop_buttons.append([InlineKeyboardButton(text=f"Оплатить картой {price_for_link}₽", callback_data=f"shop_pay_card:{order_id}", icon_custom_emoji_id=_own_eid("p_card", "5357079680002310747"))])
     else:
         # Два способа: СБП (форма, работает сейчас) и Карта (через API)
         shop_buttons.append([InlineKeyboardButton(text=f"СБП · {price_for_link}₽", url=pay_url, **pay_btn_kwargs())])
-        shop_buttons.append([InlineKeyboardButton(text=f"Оплатить картой {price_for_link}₽", callback_data=f"shop_pay_card:{order_id}", icon_custom_emoji_id="5357079680002310747")])
+        shop_buttons.append([InlineKeyboardButton(text=f"Оплатить картой {price_for_link}₽", callback_data=f"shop_pay_card:{order_id}", icon_custom_emoji_id=_own_eid("p_card", "5357079680002310747"))])
 
     kb = InlineKeyboardMarkup(inline_keyboard=shop_buttons + [
         [InlineKeyboardButton(
@@ -977,7 +978,7 @@ async def shop_pay_card(cb: CallbackQuery):
             "<blockquote>Открой страницу оплаты и оплати картой Visa, Mastercard или МИР. "
             "Подписка активируется автоматически.</blockquote>")
     _kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Перейти к оплате картой", url=card_url, icon_custom_emoji_id="5357079680002310747")],
+        [InlineKeyboardButton(text="Перейти к оплате картой", url=card_url, icon_custom_emoji_id=_own_eid("p_card", "5357079680002310747"))],
         [InlineKeyboardButton(text="✅ Я оплатил · написать", callback_data=f"shop_paid:{order_id}")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data=_back_cb)]])
     try:

@@ -21,6 +21,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
+from emoji_set import eid as _own_eid
 from config import (
     ADMIN_ID, FAL_API_KEY, REMINDER_TEXTS, _activation_jobs, _claude_job_results, bot,
     user_conversations, user_orig_images,
@@ -722,7 +723,7 @@ async def subscription_reminder_loop():
                             f"Продлить подписку → 🛍 Магазин",
                             parse_mode="HTML",
                             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                                [InlineKeyboardButton(text=f"Продлить {s['service_name']}", callback_data=f"shop_renew:{s['service_key']}", icon_custom_emoji_id="5262479378880673679")],
+                                [InlineKeyboardButton(text=f"Продлить {s['service_name']}", callback_data=f"shop_renew:{s['service_key']}", icon_custom_emoji_id=_own_eid("p_refresh", "5262479378880673679"))],
                                 [InlineKeyboardButton(text="👤 Мой профиль", callback_data="show_profile")],
                             ])
                         )
@@ -751,7 +752,7 @@ async def subscription_reminder_loop():
                             f"Закажи продление 👇",
                             parse_mode="HTML",
                             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                                [InlineKeyboardButton(text=f"Продлить {s['service_name']}", callback_data=f"shop_renew:{s['service_key']}", icon_custom_emoji_id="5262479378880673679")],
+                                [InlineKeyboardButton(text=f"Продлить {s['service_name']}", callback_data=f"shop_renew:{s['service_key']}", icon_custom_emoji_id=_own_eid("p_refresh", "5262479378880673679"))],
                             ])
                         )
                         await conn.execute("UPDATE user_subscriptions SET notified_1d=TRUE WHERE id=$1", s["id"])

@@ -358,7 +358,7 @@ class EsimScreens(unittest.IsolatedAsyncioTestCase):
             shop.get_setting.side_effect = lambda k, default: "1" if on and k.endswith(":esim") else default
             await shop.sync_menu()
             self.assertEqual("svc=esim" in str(keyboards.kb_main()), on)  # main menu opens the Mini App
-            self.assertEqual("6224064230799185624" in str(keyboards.kb_main()), on)  # owner's eSIM icon
+            self.assertEqual(keyboards.UI_EMOJI_IDS["gift_esim"] in str(keyboards.kb_main()), on)  # owner's eSIM icon
             self.assertEqual(bool(keyboards.esim_profile_row()), on)
             # chat fallback for clients without Mini App
             self.assertEqual("es:start" in str((await handlers_shop._build_shop_menu())[1]), on)

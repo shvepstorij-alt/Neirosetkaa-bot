@@ -17,6 +17,7 @@ import logging
 
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
 from config import UI_EMOJI_IDS
+import emoji_set
 
 # ── Обычный эмодзи (БЕЗ variation selector) → id премиум-эмодзи ───────────────
 PREMIUM_EMOJI = {
@@ -33,7 +34,7 @@ PREMIUM_EMOJI = {
     "🎉": "5461151367559141950",
     "💸": "5316709465616031741",
     "➕": "5397916757333654639",
-    "🔑": "5420094143089111506",
+    "🔑": "5330115548900501467",
     "🎟": "5431742115870700579",
     "🔧": "5348239232852836489",
     "⬅": "5816895683256390576",
@@ -46,6 +47,41 @@ PREMIUM_EMOJI = {
     "3⃣": "5427160442327808993",
     "4️⃣": "5429229156275598979",
     "4⃣": "5429229156275598979",
+    # Значки рассылок (23.12.2026)
+    "⌨": "5472111548572900003",
+    "☕": "5395463497783983254",
+    "⚡": "5456140674028019486",
+    "✈": "5361600266225326825",
+    "✉": "5253742260054409879",
+    "❗": "5274099962655816924",
+    "⭐": "5438496463044752972",
+    "🇫🇷": "5202132623060640759",
+    "🌍": "5399898266265475100",
+    "🌐": "5447410659077661506",
+    "🌷": "5404835520150773707",
+    "🎄": "5463156670609768068",
+    "🎙": "5294339927318739359",
+    "🎨": "5431456208487716895",
+    "🎮": "5467583879948803288",
+    "🐟": "5382210409824525356",
+    "💎": "5427168083074628963",
+    "💾": "5389107968388118121",
+    "📄": "5388571741721213408",
+    "📅": "5388986661331808995",
+    "📈": "5244837092042750681",
+    "📞": "5467539229468793355",
+    "📣": "5424818078833715060",
+    "📶": "5391222629896040985",
+    "🔁": "5375473130850502090",
+    "🔗": "5271604874419647061",
+    "🖥": "5389017202844252816",
+    "🚀": "5445284980978621387",
+    "🤖": "5372981976804366741",
+    "🤝": "5357080225463149588",
+    "🥂": "5372923951796198347",
+    "🥐": "5388976044172655295",
+    "🧩": "5389021613775668324",
+    "🪙": "5379600444098093058",
 }
 
 # ── Вариант A: переиспользуем уже имеющиеся кастомные иконки ──────────────────
@@ -66,6 +102,9 @@ for _ch, _key in _VARIANT_A.items():
     _eid = UI_EMOJI_IDS.get(_key, "")
     if _eid:
         PREMIUM_EMOJI.setdefault(_ch, _eid)
+
+# 23.12.2026: свой набор значков поверх старых id (откат — EMOJI_SET=old)
+PREMIUM_EMOJI.update(emoji_set.char_map())
 
 _VS16 = "️"
 _BUILTIN = dict(PREMIUM_EMOJI)   # зашитые в код — их не перетираем наборами
@@ -116,9 +155,18 @@ def unregister(chars) -> None:
 _protect_re = re.compile(r"<tg-emoji\b[^>]*>.*?</tg-emoji>", re.S)
 
 
-def _convert(text: str) -> str:
+# Telegram принимает не больше 100 entities на сообщение: лишние отбрасывает, и в длинных
+# списках пропали бы жирный текст и ссылки. Сверх лимита оставляем обычные эмодзи.
+_MAX_ENTITIES = 95
+_tag_re = re.compile(r"<(?:b|i|u|s|a|code|pre|strong|em|blockquote|tg-emoji|tg-spoiler)\b", re.I)
+
+
+def _convert(text: str, budget: list) -> str:
     def _repl(m):
         ch = m.group(1)
+        if budget[0] <= 0:
+            return m.group(0)
+        budget[0] -= 1
         return f'<tg-emoji emoji-id="{PREMIUM_EMOJI[ch]}">{m.group(0)}</tg-emoji>'
     return _emoji_re.sub(_repl, text)
 
@@ -127,15 +175,16 @@ def premiumize_text(text: str) -> str:
     """Заменяет эмодзи на <tg-emoji>, НЕ трогая уже существующие <tg-emoji> теги."""
     if not text:
         return text
+    budget = [_MAX_ENTITIES - len(_tag_re.findall(text))]
     if "<tg-emoji" not in text:
-        return _convert(text)
+        return _convert(text, budget)
     out = []
     last = 0
     for m in _protect_re.finditer(text):
-        out.append(_convert(text[last:m.start()]))
+        out.append(_convert(text[last:m.start()], budget))
         out.append(m.group(0))
         last = m.end()
-    out.append(_convert(text[last:]))
+    out.append(_convert(text[last:], budget))
     return "".join(out)
 
 

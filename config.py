@@ -2563,3 +2563,7 @@ def model_title_n(name: str) -> str:
 # Reviewed defaults; DB migration preserves later owner edits. Prices and names stay intact.
 from catalog_descriptions import apply_catalog as _apply_reviewed_defaults
 _apply_reviewed_defaults(SHOP_CATALOG)
+
+# 23.12.2026: свой набор значков (пиксельные + официальные логотипы). Откат: EMOJI_SET=old.
+import emoji_set as _emoji_set
+_emoji_set.apply(UI_EMOJI_IDS, CUSTOM_EMOJI_IDS, SHOP_CATALOG)

@@ -96,6 +96,9 @@ def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool
     _GIFT_BTNS["stars"], _GIFT_BTNS["premium"] = bool(stars), bool(premium)
 
 
+from emoji_set import eid as _own_eid  # noqa: E402  свой набор значков, 23.12.2026
+
+
 def _icon_btn(text: str, fallback: str, key: str, **kw) -> "InlineKeyboardButton":
     """Кнопка с премиум-иконкой из UI_EMOJI_IDS; без иконки — обычное эмодзи в тексте."""
     eid = UI_EMOJI_IDS.get(key, "")
@@ -109,14 +112,14 @@ def _gift_row():
         return []
     row = []
     if _GIFT_BTNS["stars"]:
-        row.append(_icon_btn("Telegram Stars", "⭐", "gift_stars",
+        row.append(_icon_btn("Telegram Stars", "⭐", "gift_stars", style="primary",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="tgstars"))))
     if _GIFT_BTNS["premium"]:
-        row.append(_icon_btn("Telegram Premium", "💎", "gift_premium",
+        row.append(_icon_btn("Telegram Premium", "💎", "gift_premium", style="primary",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="telegram"))))
     rows = [row] if row else []
     if _GIFT_BTNS["steam"]:
-        rows.append([_icon_btn("Пополнить Steam", "🎮", "gift_steam",
+        rows.append([_icon_btn("Пополнить Steam", "🎮", "gift_steam", style="primary",
                                           web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="steam")))])
     return rows
 
@@ -153,7 +156,7 @@ def kb_main():
     return InlineKeyboardMarkup(inline_keyboard=[
         *([[InlineKeyboardButton(text=_GW_BTN["text"][:24], url=_GW_BTN["url"])]]
           if _GW_BTN.get("url") else []),
-        *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), icon_custom_emoji_id="5197260068562676798")]] if WEBAPP_BASE_URL else []),
+        *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), style="success", icon_custom_emoji_id=UI_EMOJI_IDS.get("menu_catalog", "5197260068562676798"))]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
         # eSIM: кнопка открывает Mini App; без Mini App — путь в чате через «Магазин» → «eSIM для поездок».
         *([[_icon_btn("Связь и путешествия", "📶", "gift_esim",
@@ -161,9 +164,9 @@ def kb_main():
           if _GIFT_BTNS["esim"] and WEBAPP_BASE_URL else
           [[_icon_btn("Связь и путешествия", "📶", "gift_esim", callback_data="es:menu")]]
           if _GIFT_BTNS["esim"] else []),
-        *([[InlineKeyboardButton(text="🖥 Аренда серверов VPS",
-                                 web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="vps")))
-            if WEBAPP_BASE_URL else InlineKeyboardButton(text="🖥 Аренда серверов VPS", callback_data="vp:home")]]
+        *([[_icon_btn("Аренда серверов VPS", "🖥", "menu_vps",
+                       web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="vps")))
+            if WEBAPP_BASE_URL else _icon_btn("Аренда серверов VPS", "🖥", "menu_vps", callback_data="vp:home")]]
           if _GIFT_BTNS["vps"] else []),
         [_menu_btn("Генерации", "menu_gen", "🎨"), _eib("Магазин", "menu_shop")],
         *([[_menu_btn("Обучение", "menu_learn", "🎓"), _menu_btn("VPN-подборка", "menu_vpn", "🛡")],
@@ -614,13 +617,13 @@ def kb_admin_panel():
     _ap  = {"icon_custom_emoji_id": CUSTOM_EMOJI_IDS["appstore"]} if CUSTOM_EMOJI_IDS.get("appstore") else {}
     _px  = {"icon_custom_emoji_id": CUSTOM_EMOJI_IDS["perplexity"]} if CUSTOM_EMOJI_IDS.get("perplexity") else {}
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Статистика",          callback_data="adm_stat_menu",      icon_custom_emoji_id="5190481218600189255"),
-         InlineKeyboardButton(text="Аналитика",           callback_data="adm_analytics_menu", icon_custom_emoji_id="5296265790654264117")],
+        [InlineKeyboardButton(text="Статистика",          callback_data="adm_stat_menu",      icon_custom_emoji_id=_own_eid("p_chart", "5190481218600189255")),
+         InlineKeyboardButton(text="Аналитика",           callback_data="adm_analytics_menu", icon_custom_emoji_id=_own_eid("p_search", "5296265790654264117"))],
         [InlineKeyboardButton(text="💰 Прибыль / себестоимость", callback_data="adm_profit")],
-        [InlineKeyboardButton(text="Найти по ID",         callback_data="adm_find",           icon_custom_emoji_id="5389071547065457874"),
+        [InlineKeyboardButton(text="Найти по ID",         callback_data="adm_find",           icon_custom_emoji_id=_own_eid("p_id", "5389071547065457874")),
          InlineKeyboardButton(text="💳 Балансы",          callback_data="adm_balance_menu")],
         [InlineKeyboardButton(text="🧾 История платежей",  callback_data="adm_payments"),
-         InlineKeyboardButton(text="Блокировки",          callback_data="adm_blocks",         icon_custom_emoji_id="5361709792186351461")],
+         InlineKeyboardButton(text="Блокировки",          callback_data="adm_blocks",         icon_custom_emoji_id=_own_eid("p_ban", "5361709792186351461"))],
         [InlineKeyboardButton(text="🎟 Промокоды",         callback_data="adm_promos"),
          InlineKeyboardButton(text="🤖 Модели",           callback_data="adm_models")],
         [InlineKeyboardButton(text="🛍 Продажи магазина",  callback_data="adm_shop_sales"),
@@ -632,9 +635,9 @@ def kb_admin_panel():
          InlineKeyboardButton(text="🛡 VPN-подборка", callback_data="adm_vpn")],
         [InlineKeyboardButton(text="🎨 Премиум-эмодзи", callback_data="adm_pemoji")],
         [InlineKeyboardButton(text="🔐 Вход в аккаунт", callback_data="adm_creds")],
-        [InlineKeyboardButton(text="Приветствие",         callback_data="adm_welcome",        icon_custom_emoji_id="5190859184312167965"),
-         InlineKeyboardButton(text="Рассылка",            callback_data="adm_broadcast",      icon_custom_emoji_id="5907027384439148391")],
-        [InlineKeyboardButton(text="Техобслуживание",     callback_data="adm_maintenance",    icon_custom_emoji_id="5458865216597012027")],
+        [InlineKeyboardButton(text="Приветствие",         callback_data="adm_welcome",        icon_custom_emoji_id=_own_eid("h_wave", "5190859184312167965")),
+         InlineKeyboardButton(text="Рассылка",            callback_data="adm_broadcast",      icon_custom_emoji_id=_own_eid("p_mega", "5907027384439148391"))],
+        [InlineKeyboardButton(text="Техобслуживание",     callback_data="adm_maintenance",    icon_custom_emoji_id=_own_eid("p_gear", "5458865216597012027"))],
         [InlineKeyboardButton(text="Консультации — только в личке", callback_data="adm_assistant")],
         [InlineKeyboardButton(text="ChatGPT Mini App",    callback_data="adm_gpt_webapp", **_gpt)],
         [InlineKeyboardButton(text="Claude Mini App",     callback_data="adm_claude_webapp", **_cl)],

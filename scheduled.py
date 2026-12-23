@@ -30,7 +30,7 @@ def targets():
     services = {k: v.get("name") or k for k, v in SHOP_CATALOG.items() if v.get("plans")}
     services.update(tgstars="Telegram Stars", telegram="Telegram Premium", steam="Steam", esim="eSIM")
     return dict(section=SECTIONS, service=services,
-                app={**PAGES, **{"svc:"+k: v for k, v in services.items()}})
+                app={**PAGES, "svc:vps": "Аренда VPS", **{"svc:"+k: v for k, v in services.items()}})
 
 
 def unpack(row):
