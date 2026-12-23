@@ -2522,7 +2522,9 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
     секунд, а состояние лежит в настройках — после рестарта бот сам предложит
     дослать оставшимся.
     """
-    from aiogram.exceptions import TelegramRetryAfter, TelegramForbiddenError, TelegramBadRequest
+    from aiogram.exceptions import (TelegramRetryAfter, TelegramForbiddenError, TelegramBadRequest,
+                                    TelegramNetworkError, TelegramServerError)
+    from scheduled import retry_connect, is_connect_error
     import json as _json_bc, time as _t_bc, uuid as _uuid_bc
 
     bc_id = bc_id or _uuid_bc.uuid4().hex[:12]
@@ -2556,9 +2558,9 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
                 "SELECT user_id,ok,reason FROM broadcast_sent WHERE bc_id=$1", bc_id)
             uncertain = [r["user_id"] for r in receipts
                          if not r["ok"] and r["reason"] == "delivery_uncertain"]
-            if uncertain and scheduled:
-                raise RuntimeError(f"Неизвестен результат доставки {uncertain[0]}")
-            if uncertain:
+            # Запланированная: таких получателей пропускаем (done ниже), чтобы один
+            # обрыв связи не блокировал «Продолжить» для всех остальных.
+            if uncertain and not scheduled:
                 await notify.answer(
                     "⛔ Досылка остановлена: результат предыдущей отправки неизвестен "
                     "для получателя " + str(uncertain[0]) +
@@ -2576,6 +2578,7 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
     blocked = failed = 0
     _edit_fails = 0
     _last_edit = 0.0
+    _lost_row = 0       # подряд отправок без ответа Telegram
 
     if scheduled:
         sent = sum(r["ok"] for r in receipts)
@@ -2657,10 +2660,11 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
         for _try in (1, 2):
             try:
                 if scheduled:
-                    await sb.send_post(bot, uid, scheduled, token, ids)
+                    await retry_connect(lambda: sb.send_post(bot, uid, scheduled, token, ids))
                 else:
-                    await bot.copy_message(chat_id=uid, from_chat_id=src_chat,
-                                       message_id=src_msg, reply_markup=reply_markup)
+                    await retry_connect(lambda: bot.copy_message(
+                        chat_id=uid, from_chat_id=src_chat,
+                        message_id=src_msg, reply_markup=reply_markup))
                 _ok = True
                 break
             except TelegramRetryAfter as _e_fl:
@@ -2680,6 +2684,14 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
                 _reason = str(_e_s)[:120]
                 break
             except Exception as _e_s:
+                if (scheduled and isinstance(_e_s, (TelegramNetworkError, TelegramServerError))
+                        and not is_connect_error(_e_s) and _lost_row < 4):
+                    # Ответ потерян: могло дойти, повторять нельзя. Пропускаем
+                    # одного человека; пять подряд — это уже авария, стоп.
+                    _lost_row += 1
+                    _reason = "нет ответа Telegram"
+                    logging.warning(f"broadcast: нет ответа Telegram для {uid}: {_e_s}")
+                    break
                 if scheduled:
                     raise RuntimeError(f"Неизвестный результат доставки {uid}") from _e_s
                 # Delivery may have succeeded even though its response was lost.
@@ -2688,6 +2700,8 @@ async def _do_broadcast_inner(src_chat: int, src_msg: int, reply_markup, notify:
                     f"для получателя {uid}. Автоматический повтор заблокирован, "
                     "чтобы не отправить дубль. Нужна проверка доставки.")
                 raise RuntimeError(f"Неизвестный результат доставки {uid}") from _e_s
+        if _reason != "нет ответа Telegram":
+            _lost_row = 0
         if _ok:
             sent += 1
         elif _reason == "заблокировал бота":

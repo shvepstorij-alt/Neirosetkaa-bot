@@ -9,7 +9,9 @@ import secrets
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode, urlsplit
 
-from aiogram.exceptions import TelegramRetryAfter, TelegramBadRequest, TelegramForbiddenError
+from aiohttp import ClientConnectorError
+from aiogram.exceptions import (TelegramRetryAfter, TelegramBadRequest, TelegramForbiddenError,
+                                TelegramNetworkError)
 from aiogram.types import (InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo,
                            CopyTextButton, InputMediaPhoto, InputMediaVideo)
 from config import ADMIN_ID, bot, webapp_url, SHOP_CATALOG
@@ -243,6 +245,22 @@ async def send_post(client, uid, d, token="", ids=None):
     return ids
 
 
+def is_connect_error(e):
+    """Соединение не открылось — запрос точно не ушёл, повтор не создаст дубль."""
+    return isinstance(e, TelegramNetworkError) and isinstance(e.__cause__, ClientConnectorError)
+
+
+async def retry_connect(call, delays=(2, 5, 15, 30, 60, 120)):
+    for delay in (*delays, None):
+        try:
+            return await call()
+        except TelegramNetworkError as e:
+            if delay is None or not is_connect_error(e):
+                raise
+            logging.warning("broadcast: нет связи с Telegram, повтор через %s с", delay)
+            await asyncio.sleep(delay)
+
+
 async def intent(pool, d, uid, token):
     saved = await pool.fetchval("""INSERT INTO broadcast_sent(bc_id,user_id,sbc_id,ok,reason,link_token)
         VALUES($1,$2,$3,false,'delivery_uncertain',$4)
@@ -366,7 +384,8 @@ async def run_due(pool):
                 logging.exception("sbc: остановлена отправка %s",d["id"])
                 await conn.execute("""UPDATE scheduled_broadcasts SET status='failed',finished_at=now()
                     WHERE id=$1 AND status='sending'""",d["id"])
-                await notice(f"⚠️ «{d['title']}» остановлена. Проверьте журнал и неподтверждённые доставки перед продолжением.")
+                await notice(f"⚠️ «{d['title']}» остановлена. Кому дошло — записано: продолжение уйдёт только остальным.",
+                             d["id"], [("retry","▶️ Продолжить оставшимся")])
         finally:
             if claimed:
                 broadcast_release()

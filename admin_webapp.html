@@ -3795,6 +3795,7 @@ function sbcSave(mode){var b=sbcCollect();
   else go2();}
 function sbcOp(op){var names={pause:'Поставить на паузу?','resume':'Снять с паузы?','send-now':'Отправить прямо сейчас?',cancel:'Отменить рассылку?',delete:'Удалить рассылку из списка?'};
   _gwConfirm2('Подтверди действие',names[op]||op,'Да',function(){api('/api/admin/sbc/op',{id:_sbc.d.id,op:op}).then(function(r){if(!r.ok){toast(r.msg||'Ошибка');return;}toast('Готово');back();});});}
+function sbcRetry(id){_gwConfirm2('Продолжить рассылку?','Уйдёт только тем, кому ещё не отправляли. Кто уже получил, второй раз не получит.','Да, продолжить',function(){api('/api/admin/sbc/op',{id:id,op:'retry'}).then(function(r){toast(r.ok?'Продолжу в течение 30 секунд':(r.msg||'Ошибка'));if(r.ok)back();});});}
 function sbcCopy(){api('/api/admin/sbc/copy',{id:_sbc.d.id}).then(function(r){if(!r.ok){toast(r.msg||'Ошибка');return;}toast('Копия создана как черновик');stack.pop();sbcEdit(r.id);});}
 
 /* ── Отчёт ───────────────────────────────────────────────── */
@@ -3823,7 +3824,8 @@ function sbcHours(h){var keys=Object.keys(h||{}).map(Number).sort(function(a,b){
     +'</div><div class="sbc-hx"><span>0 ч</span><span>'+Math.round(last/2)+' ч</span><span>'+last+' ч</span></div>'
     +'<div class="sbc-leg"><span><i style="background:var(--acc)"></i>клики по кнопкам</span><span><i style="background:var(--txt2)"></i>первые визиты</span></div>';}
 function sbcReportDraw(id){var r=_sbc.report,it=r.item,s=r.stats,el=document.getElementById('sbc_rep_body');
-  var head='<div class="sbc-rh2"><b>'+esc(it.title)+'</b><div class="sbc-s">'+sbcMsk(it.started_at||it.run_at)+' · '+esc(sbcAudName(it.audience))+'</div></div>';
+  var head='<div class="sbc-rh2"><b>'+esc(it.title)+'</b><div class="sbc-s">'+sbcMsk(it.started_at||it.run_at)+' · '+esc(sbcAudName(it.audience))+'</div></div>'
+    +(it.status==='failed'?'<button class="btn" onclick="sbcRetry('+Number(id)+')">▶️ Продолжить оставшимся</button>':'');
   if(!s){el.innerHTML=head+'<div class="note">Рассылка ещё не отправлялась — статистики пока нет.</div>';return;}
   var reached=s.button+s.self;
   var h=head+'<div class="mgrid">'

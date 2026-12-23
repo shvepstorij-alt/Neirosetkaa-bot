@@ -5,6 +5,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock, patch
 
+import aiogram.exceptions  # noqa: F401  до patch.dict: иначе классы ошибок импортируются дважды
+import aiohttp  # noqa: F401
+
 os.environ.setdefault("BOT_TOKEN", "123:test")
 with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
     import config
@@ -188,6 +191,58 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
             for t in list(bt._tasks):
                 await t
         handler.assert_awaited()
+
+
+class NetworkDropTests(unittest.IsolatedAsyncioTestCase):
+    """23.12.2026: один обрыв связи остановил рассылку на 2844-м получателе."""
+
+    @staticmethod
+    def connect_error():
+        from aiohttp import ClientConnectorError
+        e = sb.TelegramNetworkError(method=Mock(), message="reset")
+        e.__cause__ = ClientConnectorError(Mock(), OSError(104, "reset"))
+        return e
+
+    async def run_bc(self, users, receipts, send):
+        class Ctx:
+            async def __aenter__(self): return conn
+            async def __aexit__(self, *a): return False
+        conn = Mock(fetch=AsyncMock(side_effect=[[{"user_id": u} for u in users], receipts]))
+        pool = Mock(acquire=lambda: Ctx())
+        d = dict(id=4, title="t", bc_id="x", audience={"segment": "all"}, options={}, content={}, buttons=[])
+        self.receipt = AsyncMock()
+        with patch.object(handlers_admin, "get_pool", AsyncMock(return_value=pool)), \
+                patch.dict("sys.modules", scheduled=sb), \
+                patch.object(sb, "send_post", send), patch.object(sb, "intent", AsyncMock()), \
+                patch.object(sb, "receipt", self.receipt), \
+                patch.object(sb, "start_notice", AsyncMock(return_value=AsyncMock())), \
+                patch.object(sb.asyncio, "sleep", AsyncMock()):
+            return await handlers_admin._do_broadcast_inner(0, 0, None, None, bc_id="x", scheduled=d)
+
+    async def test_connect_error_is_retried_for_same_user(self):
+        send = AsyncMock(side_effect=[self.connect_error(), self.connect_error(), [1], [2]])
+        st = await self.run_bc([1, 2], [], send)
+        self.assertEqual((st["ok"], st["failed"]), (2, 0))
+        self.assertEqual([c.args[1] for c in send.call_args_list], [1, 1, 1, 2])
+
+    async def test_lost_answer_skips_one_without_resend(self):
+        send = AsyncMock(side_effect=[sb.TelegramNetworkError(method=Mock(), message="timeout"), [2]])
+        st = await self.run_bc([1, 2], [], send)
+        self.assertEqual((st["ok"], st["failed"]), (1, 1))
+        self.assertEqual([c.args[1] for c in send.call_args_list], [1, 2])
+
+    async def test_five_lost_answers_in_a_row_stop(self):
+        send = AsyncMock(side_effect=sb.TelegramNetworkError(method=Mock(), message="timeout"))
+        with self.assertRaises(RuntimeError):
+            await self.run_bc(list(range(1, 9)), [], send)
+        self.assertEqual(send.await_count, 5)
+
+    async def test_resume_sends_only_to_the_rest(self):
+        receipts = [dict(user_id=1, ok=True, reason=""), dict(user_id=2, ok=False, reason="delivery_uncertain")]
+        send = AsyncMock(return_value=[9])
+        st = await self.run_bc([1, 2, 3], receipts, send)
+        self.assertEqual([c.args[1] for c in send.call_args_list], [3])
+        self.assertEqual((st["total"], st["ok"]), (3, 2))
 
 
 if __name__ == "__main__":
