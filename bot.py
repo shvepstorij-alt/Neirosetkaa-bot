@@ -85,6 +85,7 @@ import catalog_ops     # /catalog_update: годовые тарифы и пер�
 import ref_tools       # /ref_check, /ref_set — диагностика рефералки
 import platega         # вторая платёжка для СБП: /pay, колбэк, /platega
 import vpn_menu        # VPN-подборка: главное меню + раздел в /admin
+import unpaid_reminder  # Напоминание о неоплаченном заказе + раздел в /admin (24.12.2026)
 import learning_menu   # Обучение: курсы в боте + раздел в /admin (05.12.2026)
 
 # ── Premium-эмодзи: middleware подменяет обычные эмодзи на custom во всех
@@ -445,6 +446,7 @@ async def main():
     _spawn_bg(receipts_loop, "payment_receipts")
     from background import scheduled_broadcast_loop
     _spawn_bg(scheduled_broadcast_loop, "scheduled_broadcast_loop")
+    _spawn_bg(unpaid_reminder.unpaid_reminder_loop, "unpaid_reminder_loop")
     from giftapi import client as gift_client
     from astravps import client as vps_client
     from background import astravps_loop, giftapi_stuck_orders_loop, giftapi_balance_alert_loop, giftapi_esim_loop
