@@ -13,14 +13,15 @@ import gift_shop
 import aiohttp
 from aiohttp import web
 import anthropic
-from section_cover import RETRY_ADVICE, show_section, show_text
+from section_cover import RETRY_ADVICE, show_section, show_text, RECEIPT_TEXT
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message, ChatMemberUpdated, InlineKeyboardMarkup,
     InlineKeyboardButton, CallbackQuery,
     LabeledPrice, PreCheckoutQuery, BufferedInputFile,
-    ReplyKeyboardMarkup, KeyboardButton
+    ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
 )
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import ChatMemberUpdatedFilter, JOIN_TRANSITION, StateFilter
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.context import FSMContext
@@ -72,7 +73,7 @@ from db import (
     flag_claude_code,
 )
 from keyboards import (
-    _eib, kb_admin_panel, tg_emoji, tg_emoji_ui,
+    _eib, _GIFT_BTNS, _icon_btn, _menu_btn, kb_admin_panel, tg_emoji, tg_emoji_ui,
 )
 
 async def check_not_blocked(cb_or_msg, uid: int) -> bool:
@@ -16613,19 +16614,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 import urllib.parse as _uparse
                 _plan_name = p.get("name", "Plus")
                 if not rt.chatgpt_webapp_enabled:
-                    await bot.send_message(
-                        user_id,
-                        f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                        f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                        f"🔧 Сейчас ведутся технические работы. "
-                        f"Александр активирует подписку вручную в течение часа 🙌{delayed_note}",
-                        parse_mode="HTML",
-                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="❓ Написать Александру",
-                                url=f"https://t.me/{PERSONAL_USERNAME}")],
-                        ])
-                    )
+                    await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                     await gpt_card_send(order_id, 
                         ADMIN_ID,
                         f"🛍 <b>Заказ ChatGPT (ручная активация)</b>\n"
@@ -16641,13 +16630,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 _plan_key  = plan_name_to_key(_plan_name)
                 _code, _gpt_prov = await _gpt_pick_code(_plan_key)
                 if _code is None:
-                    await bot.send_message(
-                        user_id,
-                        f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                        f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                        f"⚠️ Коды временно закончились. Александр активирует вручную в течение часа 🙌"
-                        f"{delayed_note}", parse_mode="HTML")
+                    await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                     await gpt_card_send(order_id, 
                         ADMIN_ID,
                         f"🚨 <b>КОДЫ ChatGPT ЗАКОНЧИЛИСЬ НА ВСЕХ САЙТАХ!</b>\n"
@@ -16722,21 +16705,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 _plan_name_cl = p.get("name", "Pro")
                 _plan_key_cl = _claude_plan_key(_plan_name_cl)
                 if not rt.claude_webapp_enabled:
-                    await bot.send_message(
-                        user_id,
-                        f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                        f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                        f"Александр активирует Claude вручную в течение часа 🙌"
-                        f"{delayed_note}",
-                        parse_mode="HTML",
-                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(
-                                text="❓ Написать Александру",
-                                url=f"https://t.me/{PERSONAL_USERNAME}"
-                            )],
-                        ])
-                    )
+                    await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                     await gpt_card_send(order_id, 
                         ADMIN_ID,
                         f"🛍 <b>Claude (ручная активация)</b>\n"
@@ -16747,16 +16716,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 else:
                     _code_cl, _prov_cl = await _claude_pick_code(_plan_key_cl)
                     if _code_cl is None:
-                        await bot.send_message(
-                            user_id,
-                            f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                            f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                            f"⚠️ Коды временно закончились. "
-                            f"Александр активирует вручную в течение часа 🙌"
-                            f"{delayed_note}",
-                            parse_mode="HTML"
-                        )
+                        await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                         await gpt_card_send(order_id, 
                             ADMIN_ID,
                             f"🚨 <b>КОДЫ Claude {_plan_name_cl} ЗАКОНЧИЛИСЬ НА ВСЕХ САЙТАХ!</b>\n"
@@ -16780,21 +16740,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 _plan_key_cl = "pro"
                 logging.info(f"[perplexity-pay] order={order_id} uid={user_id} enabled={rt.perplexity_webapp_enabled} plan_idx={plan_idx}")
                 if not rt.perplexity_webapp_enabled:
-                    await bot.send_message(
-                        user_id,
-                        f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                        f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                        f"Александр активирует Perplexity вручную в течение часа 🙌"
-                        f"{delayed_note}",
-                        parse_mode="HTML",
-                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(
-                                text="❓ Написать Александру",
-                                url=f"https://t.me/{PERSONAL_USERNAME}"
-                            )],
-                        ])
-                    )
+                    await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                     await gpt_card_send(order_id, 
                         ADMIN_ID,
                         f"🛍 <b>Perplexity (ручная активация)</b>\n"
@@ -16805,19 +16751,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                 else:
                     _code_cl = await get_next_perplexity_code(_plan_key_cl)
                     if _code_cl is None:
-                        await bot.send_message(
-                            user_id,
-                            f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                            f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                            f"⚠️ Коды временно закончились. "
-                            f"Александр активирует вручную в течение часа 🙌"
-                            f"{delayed_note}",
-                            parse_mode="HTML",
-                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                                [InlineKeyboardButton(text="❓ Написать Александру", url=f"https://t.me/{PERSONAL_USERNAME}")],
-                            ])
-                        )
+                        await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                         await gpt_card_send(order_id, 
                             ADMIN_ID,
                             f"🚨 <b>КОДЫ Perplexity {_plan_name_cl} ЗАКОНЧИЛИСЬ!</b>\n"
@@ -16839,17 +16773,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                                 await release_perplexity_code(_code_cl)
                             except Exception:
                                 pass
-                            await bot.send_message(
-                                user_id,
-                                f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                                f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
-                        f"{_oref_pay}\n"
-                                f"Александр активирует Perplexity вручную в течение часа 🙌{delayed_note}",
-                                parse_mode="HTML",
-                                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                                    [InlineKeyboardButton(text="❓ Написать Александру", url=f"https://t.me/{PERSONAL_USERNAME}")],
-                                ])
-                            )
+                            await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
                             await gpt_card_send(order_id, 
                                 ADMIN_ID,
                                 f"🚨 <b>Perplexity: не удалось отправить кнопку активации</b>\n"
@@ -16870,27 +16794,8 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                     order_id=order_id, amount_rub=amount_rub, delayed_note=delayed_note,
                 )
             else:
-                await bot.send_message(
-                    user_id,
-                    f"🎉 <b>Оплата прошла успешно!</b>\n\n"
-                    f"━━━━━━━━━━━━━━━━━━━\n"
-                    f"📦 <b>Товар:</b> {service_name}\n"
-                    f"💵 <b>Сумма:</b> {amount_rub}₽\n"
-                    f"💳 <b>Способ оплаты:</b> СБП\n"
-                    f"━━━━━━━━━━━━━━━━━━━\n\n"
-                    f"{_oref_pay}\n"
-                    f"🆔 Заказ: <code>{order_id}</code>\n"
-                    + await _fk_num_line(order_id) + "\n"
-                    + f"Александр свяжется с тобой и выполнит заказ в течение часа 🙌\n"
-                    f"{delayed_note}\n\n"
-                    f"<i>Пока ждёшь - попробуй генерацию фото и видео прямо в боте! 🎨</i>",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🎨 Генерировать фото", callback_data="menu_image"),
-                         InlineKeyboardButton(text="🎬 Генерировать видео", callback_data="menu_video")],
-                        [_eib("Купить кредиты", "menu_buy")],
-                        [_eib("Главное меню", "back_main")],
-                    ]))
+                # Выдаёт Александр сам: клиент пишет ему чек и номер заказа (24.12.2026).
+                await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
         else:
             # Покупка кредитов - показываем баланс
             await bot.send_message(
@@ -27260,6 +27165,72 @@ def _strip_tg_html(s: str) -> str:
     return _re_st.sub(r"\s{2,}", " ", s).strip()
 
 
+async def _ask_for_receipt(user_id, order_id, service_name, delayed_note=""):
+    """Заказ выдаёт Александр: просим клиента самому прислать ему чек и номер
+    заказа. Кнопка открывает личку с готовым текстом — остаётся приложить чек."""
+    order = {}
+    for _ in range(2):  # разовый сбой базы не должен оставить клиента без суммы и тарифа
+        try:
+            order = dict(await fk_get_order(order_id) or {})
+            break
+        except Exception as e:
+            logging.warning(f"_ask_for_receipt {order_id}: {e!r}")
+    # Номер платежа в FreeKassa — чтобы клиент и админ сверялись по ОДНОМУ номеру
+    num, fk_no = order.get("num"), order.get("fk_intid") or ""
+    shown = f"#{num}" if num else (fk_no or order_id)
+    # Оплата целиком монетками: чека банка нет, просить его нельзя.
+    by_coins = int(order.get("coins_spent") or 0) > 0 and not int(order.get("amount_rub") or 0)
+    ask = "номер вашего заказа" if by_coins else "чек об оплате и номер вашего заказа"
+    import urllib.parse as _uq_rc
+    pack = str(order.get("pack") or "").split(":")
+    svc = plan = ""
+    if len(pack) > 2 and pack[0] == "shop":
+        found, tariff = _plan_by_order(pack[1], int(pack[2]) if pack[2].isdigit() else 0,
+                                       _pack_plan_name(order["pack"]))
+        svc, plan = found.get("name") or "", _pack_plan_name(order["pack"]) or tariff.get("name") or ""
+        if svc:  # «<» в названии ломает HTML, и Telegram отклоняет всё сообщение
+            service_name = (f"{tg_emoji({**found, '_key': pack[1]})} "
+                            f"{tg_name(svc)}{' - ' + tg_name(plan) if plan else ''}").strip()
+    rub, coins = int(order.get("amount_rub") or 0), int(order.get("coins_spent") or 0)
+    paid = " + ".join(([f"{rub} ₽"] if rub else []) + ([f"{coins} монеток"] if coins else []))
+    text = _uq_rc.quote("\n".join(line for line in [
+        f"{RECEIPT_TEXT} {shown}",
+        f"Номер FreeKassa: {fk_no}" if fk_no else f"ID заказа: {order_id}",
+        f"Сервис: {svc or _strip_tg_html(service_name)}",
+        f"Тариф: {plan}" if plan else "",
+        f"Сумма: {paid}" if paid else ""] if line))
+    # Рекламируем только то, что сейчас включено в админке.
+    gifts = [name for key, name in (("stars", "Stars"), ("premium", "Premium"), ("steam", "Steam"))
+             if _GIFT_BTNS[key]]
+    more = "\n".join(["🎨 Фото и видео в нейросетях", "▶️ Оживить своё фото",
+                      *(["⭐ " + ", ".join(gifts)] if gifts else []),
+                      *(["✈️ eSIM для поездок"] if _GIFT_BTNS["esim"] else [])])
+    esim = [_icon_btn("eSIM", "✈️", "gift_esim", **(
+        {"web_app": WebAppInfo(url=webapp_url("/webapp/shop", svc="esim"))} if WEBAPP_BASE_URL
+        else {"callback_data": "es:menu"}))] if _GIFT_BTNS["esim"] else []
+    catalog = [_icon_btn("Каталог", "🛍", "menu_catalog",
+                         web_app=WebAppInfo(url=webapp_url("/webapp/shop")))] if WEBAPP_BASE_URL else []
+    body = (f"🎉 <b>Оплата прошла!</b>\n\n📦 <b>{service_name}</b>\n\n"
+            f"🧾 Номер заказа: <code>{shown}</code>\n\n"
+            f"❗️ <b>Отправьте Александру {ask}</b> 👇{delayed_note}\n\n"
+            f"<blockquote><b>Пока ждёте, загляните в другие разделы:</b>\n{more}</blockquote>")
+    write = InlineKeyboardButton(text="✍️ Написать Александру", style="success",
+                                 url=f"https://t.me/{PERSONAL_USERNAME}?text={text}")
+    try:
+        await bot.send_message(user_id, body, parse_mode="HTML",
+                               reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                                   [write],
+                                   [_menu_btn("Генерации", "menu_gen", "🎨"), *esim],
+                                   [_eib("Купить кредиты", "menu_buy"), *catalog],
+                                   [_eib("Главное меню", "back_main")],
+                               ]))
+    except TelegramBadRequest as e:
+        # Telegram не принял оформление: просьбу прислать чек клиент всё равно получит.
+        logging.warning(f"_ask_for_receipt {order_id}, шлю без оформления: {e}")
+        await bot.send_message(user_id, f"Оплата прошла!\n\nНомер заказа: {shown}\n\nОтправьте Александру {ask} 👇",
+                               parse_mode=None, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[write]]))
+
+
 async def _send_manual_order(user_id, shop_key, service_name, plan_name,
                              order_id, amount_rub, delayed_note=""):
     """Тариф с ручной выдачей: создаём заказ, уведомляем клиента и админа (с кнопками)."""
@@ -27274,33 +27245,7 @@ async def _send_manual_order(user_id, shop_key, service_name, plan_name,
         await create_linkpay_order(user_id, _uname, order_id, shop_key,
                                    service_name, plan_name, amount_rub,
                                    kind="manual", status="awaiting_payment")
-        # Номер платежа в FreeKassa — чтобы клиент и админ сверялись по ОДНОМУ номеру
-        _fk_no_cl = ""
-        _num_h = None
-        try:
-            _dbo_cl = await fk_get_order(order_id)
-            _fk_no_cl = (_dbo_cl or {}).get("fk_intid") or ""
-            _num_h = (_dbo_cl or {}).get("num")
-        except Exception:
-            pass
-        _onum_h = f"#{_num_h}" if _num_h else (_fk_no_cl or order_id)
-        _num_line = (f"\U0001f9fe Номер заказа: <code>{_onum_h}</code>\n\n"
-                     if (_num_h or _fk_no_cl) else f"\U0001f194 Номер заказа: <code>{order_id}</code>\n\n")
-        import urllib.parse as _uq_manual
-        _msg_to_alex = _uq_manual.quote(
-            f"Приветствую! Оплатил заказ {_onum_h}\nСервис: {_strip_tg_html(service_name)}\n"
-            f"Номер заказа: {_fk_no_cl or order_id}")
-        await bot.send_message(
-            user_id,
-            f"🎉 <b>Оплата прошла!</b>\n\n📦 <b>{service_name}</b>\n\n"
-            f"{_num_line}"
-            f"❗️ <b>Отправьте Александру чек об оплате и номер вашего заказа</b> 👇"
-            f"{delayed_note}",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="✍️ Написать Александру",
-                                      url=f"https://t.me/{PERSONAL_USERNAME}?text={_msg_to_alex}")],
-            ]))
+        await _ask_for_receipt(user_id, order_id, service_name, delayed_note)
         # Сообщение админу формирует section 4 (единое изменяющееся сообщение заказа)
         await log_event(user_id, "manual_order", f"order={order_id} svc={shop_key}")
     except Exception as e:

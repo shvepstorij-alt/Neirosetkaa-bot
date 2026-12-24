@@ -1,19 +1,24 @@
 """HTML-экраны Telegram. Входящие сообщения заменять нельзя, только отвечать."""
 import logging
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 from aiogram.types import FSInputFile, InputMediaPhoto
 
 ASSETS = Path(__file__).resolve().parent / "webapp_assets"
 _file_ids: dict[str, str] = {}
+RECEIPT_TEXT = "Приветствую! Оплатил заказ"  # начало текста из common._ask_for_receipt
 RETRY_ADVICE = "Попробуй ещё раз. Если не помогает — отправь /start, это перезапустит бота."
 
 
 def _is_result(message):
     # У готовой генерации есть своя клавиатура. Превью должно остаться в чате.
     rows = getattr(getattr(message, "reply_markup", None), "inline_keyboard", None)
+    # Просьба прислать чек тоже остаётся: в ней номер заказа и кнопка с готовым текстом.
     return isinstance(rows, (list, tuple)) and any(
-        getattr(b, "callback_data", None) == "fav_save" for row in rows for b in row
+        getattr(b, "callback_data", None) == "fav_save"
+        or RECEIPT_TEXT in unquote_plus(getattr(b, "url", None) or "")
+        for row in rows for b in row
     )
 
 

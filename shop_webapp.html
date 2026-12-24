@@ -2211,8 +2211,8 @@ function payVia(el,key,idx,method,useCoins){
     if(d&&d.ok&&d.paidByCoins){
       window._coins=Math.max(0,(window._coins||0)-(d.coinsUsed||0));
       row.innerHTML='<div class="pm-wait" style="color:var(--green)">🪙 Оплачено монетками ('+(d.coinsUsed||0)+'₽)!<br>'
-        +'Заказ '+(d.num?('#'+d.num):'')+' принят — Александр активирует подписку в течение часа.<br>'
-        +'Подтверждение отправлено в чат бота.</div>';
+        +'Заказ '+(d.num?('#'+d.num):'')+' принят. Что делать дальше — в чате бота.<br>'
+        +'Закрой каталог и открой сообщение о заказе.</div>';
       return;
     }
     if(d&&d.ok&&d.url){ if(d.coinsUsed){ window._coins=Math.max(0,(window._coins||0)-d.coinsUsed); } _afterPay(row,d.url,d.orderId); }
@@ -2276,7 +2276,7 @@ function _paySuccess(act){
   body.innerHTML='<div style="text-align:center;padding:34px 10px">'
     +'<i class="art model-success"></i>'
     +'<div style="font-size:22px;font-weight:800;margin:12px 0 6px">Оплата прошла!</div>'
-    +'<div class="card-desc">Заказ активируется автоматически — доступ/код придёт в чат бота.</div>'
+    +'<div class="card-desc">Что делать дальше — в сообщении о заказе в чате бота. Закрой каталог и открой его.</div>'
     +'<div class="plan-buy" onclick="showHome()">Вернуться в каталог</div></div>';
 }
 
