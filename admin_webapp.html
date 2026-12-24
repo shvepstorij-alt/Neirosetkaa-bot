@@ -913,7 +913,7 @@ const groups=[
  ['VPN','VPN-подборка','shield'],
  ['Каталог','Редактор цен|Модели|NS Gifts каталог|GiftAPI|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift star phone user photo grid bag board edit star'],
  ['Маркетинг','Источники|Баннеры|Промокоды|Розыгрыш|Рассылка|Промо активации|Приветствие','chart photo gift star chat spark user'],
- ['Клиенты','Найти по ID|Балансы|Блокировки|Рефералы|Премиум-рефералка|Партнёры','search wallet shield user star board'],
+ ['Клиенты','Найти по ID|Балансы|Блокировки|Рефералы|Закрепить друга|Премиум-рефералка|Партнёры','search wallet shield user user star board'],
  ['Система','ChatGPT Mini App|Claude Mini App|Perplexity Mini App|Время активации|Медиа активации|Техобслуживание','spark chat search clock video gear']
 ].map(([title,items,icons])=>({title,items:items.split('|').map((name,i)=>[name,icons.split(' ')[i]])}))
 const labels={'Аналитика':'Генерации и аудитория','Редактор цен':'Цены и себестоимость','Модели':'Модели и стоимость','NS Gifts каталог':'App Store · NS Gifts','Аккаунты на выдачу':'Аккаунты CapCut','Партнёры':'Партнёры B2B','Промо активации':'Промо после активации','Рефералы':'Кто кого привёл'}
@@ -963,6 +963,7 @@ function _isMut(path,body){
      заблокированный запрос оставил бы вид и сервер в разных положениях. */
   if(body&&(typeof body.on==='boolean'||typeof body.off==='boolean'||typeof body.enabled==='boolean'))return false;
   if(_MUT_RE.test(path))return true;
+  if(path==='/api/admin/ref-attach')return body.apply===true;   // расчёт без начисления — чтение
   if(path==='/api/admin/traffic/save'||path==='/api/admin/traffic/delete')return true;
   if(path==='/api/admin/partner-set')return _MUT_PARTNER.indexOf(body.action)>=0;
   return !!(body&&(body.save||body.reset));
@@ -1131,6 +1132,70 @@ function userCardHtml(u){
     '<div class="btns2"><button class="btn row2 sec" onclick="leaf(function(){return balForm(\'add\',\''+u.id+'\')})">Начислить кредиты</button><button class="btn row2 danger" onclick="toggleBlock('+u.id+','+(u.blocked?'false':'true')+')">'+(u.blocked?'Разблокировать':'Заблокировать')+'</button></div>';
 }
 function toggleBlock(id,block){toast('…');api('/api/admin/block',{id:id,block:block}).then(function(d){toast(d.ok?(block?'Заблокирован':'Разблокирован'):'Ошибка');if(d.ok&&window._curUser){window._curUser.blocked=block;var el=document.getElementById('findres');if(el)el.innerHTML=userCardHtml(window._curUser);}});}
+
+/* ── Закрепить друга вручную ─────────────────────────────────────────────
+   Для случаев, когда приглашение не засчиталось само. Сначала сервер считает
+   бонусы обеим сторонам, начисление — только по второй кнопке. Ниже — все
+   переходы по ссылкам, после которых друг остался ни за кем не закреплён. */
+SCREENS["Закрепить друга"]=function(){return _raScreen('','')};
+function refAttachOpen(friend,ref){leaf(function(){return _raScreen(friend||'',ref||'')});}
+function _raScreen(friend,ref){
+  setTimeout(function(){_raList();if(friend&&ref)_raCheck();},0);
+  return hdr("Закрепить друга","бонусы получат обе стороны")+'<div class="wrap"><div class="block">'
+    +'<label class="fl" style="margin-top:0" for="ra_f">Кого пригласили — @ник или ID</label>'
+    +'<input class="f" id="ra_f" autocapitalize="off" autocomplete="off" placeholder="@friend" value="'+esc(friend)+'" oninput="_raReset()"/>'
+    +'<label class="fl" for="ra_r">Кто пригласил — @ник или ID</label>'
+    +'<input class="f" id="ra_r" autocapitalize="off" autocomplete="off" placeholder="@inviter" value="'+esc(ref)+'" oninput="_raReset()"/>'
+    +'<button class="btn" onclick="_raCheck()">Посчитать бонусы</button><div id="ra_out"></div></div>'
+    +'<div class="glabel" style="margin-top:16px">Незасчитанные переходы</div><div id="ra_list">'+skel(3,60)+'</div></div>';
+}
+function _raReset(){window._raN=(window._raN||0)+1;var o=document.getElementById('ra_out');if(o)o.innerHTML='';}
+function _raErr(d){return '<div class="note neg" style="margin-top:12px">'+esc((d&&d.msg)||'Не удалось. Проверьте связь и повторите.')+'</div>';}
+function _raCheck(){
+  var f=fv('ra_f').trim(),r=fv('ra_r').trim();
+  if(!f||!r){toast('Укажите обоих');return;}
+  _raReset();var n=window._raN;
+  api('/api/admin/ref-attach',{friend:f,ref:r}).then(function(d){
+    var o=document.getElementById('ra_out');if(!o||n!==window._raN)return;
+    if(!d||!d.ok){o.innerHTML=_raErr(d);return;}
+    window._raP=d;
+    var later=d.ref_credits||d.ref_coins?'':(d.orders?'с его следующей покупки':'после его первой покупки');
+    o.innerHTML='<div style="margin-top:14px">'
+      +'<div class="kv"><span class="k">Друг</span><span>'+esc(d.friend.user)+'<br><b class="pos">+'+nf(d.friend_credits)+' кредитов</b></span></div>'
+      +'<div class="kv"><span class="k">Пригласил</span><span>'+esc(d.referrer.user)+'<br><b class="pos">'
+        +(later?('бонус '+later):[d.ref_credits?'+'+nf(d.ref_credits)+' кредитов':'',d.ref_coins?'+'+nf(d.ref_coins)+' монеток':''].filter(Boolean).join('<br>'))+'</b></span></div>'
+      +'<div class="kv"><span class="k">Покупки друга</span><span>'+(d.orders?(d.orders+' на '+rub(d.spent)):'пока нет')+'</span></div>'
+      +(d.premium?'<div class="sub">У пригласившего премиум-рефералка: процент с каждой покупки вместо разового бонуса.</div>':'')
+      +'<button class="btn" id="ra_go" onclick="_raApply()">Закрепить и начислить</button>'
+      +'<div class="sub">Обоим придёт сообщение от бота. Отменить кнопкой нельзя.</div></div>';
+  });
+}
+function _raApply(){
+  var p=window._raP,b=document.getElementById('ra_go'),n=window._raN;if(!p||!b||b.disabled)return;b.disabled=true;
+  api('/api/admin/ref-attach',{friend:String(p.friend.id),ref:String(p.referrer.id),apply:true}).then(function(d){
+    var o=document.getElementById('ra_out');if(!o||n!==window._raN)return;
+    if(!d||!d.ok){o.innerHTML=_raErr(d);return;}
+    var miss=[];if(!d.notified.ref)miss.push(d.referrer.user);if(d.friend_credits&&!d.notified.friend)miss.push(d.friend.user);
+    o.innerHTML='<div class="note" style="margin-top:12px">✅ <b>'+esc(d.friend.user)+'</b> закреплён за <b>'+esc(d.referrer.user)+'</b>.<br>'
+      +'Другу: +'+nf(d.friend_credits)+' кредитов. Пригласившему: +'+nf(d.ref_credits)+' кредитов, +'+nf(d.ref_coins)+' монеток.'
+      +(miss.length?'<br>Сообщение не дошло (бот заблокирован): '+esc(miss.join(', '))+'.':'')+'</div>';
+    _raList();
+  });
+}
+function _raList(hide,ref){
+  api('/api/admin/ref-touches',hide?{hide:hide,ref:ref}:{}).then(function(d){
+    var el=document.getElementById('ra_list');if(!el)return;
+    if(!d||!d.ok){el.innerHTML=errBox('_raList()');return;}
+    if(!d.rows.length){el.innerHTML='<div class="note">Все переходы по ссылкам засчитаны.</div>';return;}
+    el.innerHTML=d.rows.map(function(x){
+      var when=x.ts?new Date(x.ts*1000).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · ':'';
+      return '<div class="block"><div class="lbl2" style="overflow-wrap:anywhere">'+esc(x.friend.user)+' ← '+esc(x.ref.user)+'</div>'
+        +'<div class="sub">'+when+esc(x.why)+(x.paid?' · покупок: '+x.paid:' · не покупал')+'</div>'
+        +'<div class="btns2" style="margin-top:8px"><button class="btn row2" onclick="refAttachOpen(\''+x.friend.id+'\',\''+x.ref.id+'\')">Проверить</button>'
+        +'<button class="btn row2 sec" onclick="_raList('+x.friend.id+','+x.ref.id+')">Скрыть</button></div></div>';
+    }).join('');
+  });
+}
 
 /* ── Рефералы: кто сколько человек привёл ─────────────────────────────────
    Этого в панели не было вообще: ни один админский эндпоинт не обращался к
@@ -5522,7 +5587,7 @@ function _ucLoad(uid,nav){
       +'<div class="mcard fx"><div class="mlab">Stars / монетками</div><div class="mval">'+nf(M.stars||0)+' ⭐</div><div class="delta muted">'+(M.starsRub?('≈ '+rub(M.starsRub)+' · '):'')+'монетками оплачено '+nf(M.coins||0)+'</div></div></div>';
     h+='<div class="block fx"><h4>🧭 Откуда и когда</h4>'
       +'<div class="kv"><span class="k">Пришёл</span><span>'+(u.partnerOf?('от партнёра <a class="lnk" onclick="pOpen('+u.partnerOf.id+')">'+esc(u.partnerOf.user)+' ›</a>'):
-          (u.invitedBy?('по ссылке <a class="lnk" onclick="userOpen('+u.invitedBy.id+')">'+esc(u.invitedBy.user)+' ›</a>'):'сам'))+'</span></div>'
+          (u.invitedBy?('по ссылке <a class="lnk" onclick="userOpen('+u.invitedBy.id+')">'+esc(u.invitedBy.user)+' ›</a>'):('сам · <a class="lnk" onclick="refAttachOpen('+u.id+')">закрепить за другом ›</a>')))+'</span></div>'
       +(u.partnerOf&&u.invitedBy?'<div class="kv"><span class="k">Пригласил</span><span><a class="lnk" onclick="userOpen('+u.invitedBy.id+')">'+esc(u.invitedBy.user)+' ›</a></span></div>':'')
       +'<div class="kv"><span class="k">Появился в базе</span><span>'+esc(u.created||'—')+'</span></div>'
       +'<div class="kv"><span class="k">Запустил бота</span><span>'+esc(u.started||'не запускал')+'</span></div>'

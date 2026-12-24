@@ -9,6 +9,7 @@ import aiohttp
 from aiohttp import web
 import anthropic
 from section_cover import show_section, show_text, RETRY_ADVICE
+import referrals
 from traffic import parse_start
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
@@ -31,7 +32,7 @@ from config import (
 from db import (
     add_credits_batch, ensure_user, fk_get_order, get_coins, get_credits, get_gen_count,
     get_pool, get_user, is_blocked, attach_partner_client,
-    mark_started, attach_referrer_late, get_setting, set_setting,
+    mark_started, get_setting, set_setting,
 )
 from keyboards import (
     _eib, kb_image_brands, kb_main, kb_reply, kb_video_brands, tg_emoji_ui,
@@ -122,11 +123,15 @@ async def cmd_start(message: Message, state: FSMContext):
     if len(parts) != 2 or parts[0].split("@")[0] != "/start":
         source = None
     referred_by = None
+    if rid is None:
+        rid = await referrals.pending_referrer(uid)
     if rid is not None:
         try:
             if rid != uid:
                 # Проверяем что пригласивший не заблокирован (иначе можно ему рефбонусами нагадить)
-                if not await is_blocked(rid):
+                if await is_blocked(rid):
+                    await referrals.touch(rid, uid, "blocked")
+                else:
                     referred_by = rid
                     # Взаимные приглашения: если ЭТОТ пользователь уже значится
                     # пригласившим для rid, связь не засчитываем — иначе пара
@@ -136,6 +141,7 @@ async def cmd_start(message: Message, state: FSMContext):
                         if _r_owner and _r_owner.get("referred_by") == uid:
                             logging.info(f"ref: взаимное приглашение uid={uid} rid={rid} — игнорируем")
                             referred_by = None
+                            await referrals.touch(rid, uid, "mutual")
                     except Exception:
                         pass
         except ValueError:
@@ -156,11 +162,16 @@ async def cmd_start(message: Message, state: FSMContext):
     # (partner_id) и обычным рефералом НЕ становится: партнёру идёт только его
     # доля с наценки, никаких кредитов и монеток сверху. Закрепляем лишь новых.
     _partner_ref = None
-    if _first_time and referred_by:
+    if referred_by:
         try:
             _pu = await get_user(referred_by)
             if _pu and _pu.get("partner"):
-                _partner_ref = referred_by
+                if _first_time:
+                    _partner_ref = referred_by
+                    await referrals.touch(referred_by, uid, "partner")
+                elif existing.get("partner_id") != referred_by:
+                    # Старые клиенты к партнёру не переходят — так договорились.
+                    await referrals.touch(referred_by, uid, "partner_old")
                 referred_by = None      # обычную рефералку для партнёра выключаем
         except Exception as _e_pr:
             logging.warning(f"partner ref check {referred_by}: {_e_pr}")
@@ -172,41 +183,40 @@ async def cmd_start(message: Message, state: FSMContext):
         referred_by=referred_by if is_new else None,
         source=source,
     )
-    # Строка была, но бота не открывали — досчитываем приглашение сейчас.
-    if referred_by and _never_started:
+    # Два «Старт» подряд могли прийти одновременно, и строку успел завести
+    # соседний, без пригласившего. Поэтому смотрим, что реально записалось.
+    if is_new and referred_by:
+        is_new = ((await get_user(uid)) or {}).get("referred_by") == referred_by
+        if is_new:
+            await referrals.touch(referred_by, uid, "attached")
+    # Человек уже был в базе: закрепляем, если он ещё ничего не покупал
+    # (правила — в referrals.py). Итог любого перехода остаётся в журнале.
+    if referred_by and not is_new:
         try:
-            if await attach_referrer_late(uid, referred_by):
-                logging.info(f"ref: приглашение {uid} ← {referred_by} засчитано постфактум")
-                # Раньше пригласившему здесь ничего не приходило — для него это
-                # выглядело так, будто бот друга «не увидел». 30.11.2026
-                try:
-                    await bot.send_message(
-                        referred_by,
-                        f"🎉 <b>По твоей ссылке пришёл новый пользователь!</b>\n\n"
-                        f"💰 <b>+{REF_BONUS} кредитов</b> начислятся тебе, когда он сделает первую покупку.",
-                        parse_mode="HTML")
-                except Exception:
-                    pass
-        except Exception as _e_lr:
-            logging.warning(f"ref: поздняя привязка {uid}: {_e_lr}")
-    elif referred_by and not is_new:
-        # Человек уже пользовался ботом — приглашение не считается (так и задумано).
-        # Пишем в лог: иначе на жалобу «друг пришёл, а не засчиталось» ответить нечем.
-        logging.info(f"ref: {uid} уже запускал бота — приглашение от {referred_by} не засчитано")
-        # Сообщаем пригласившему, почему не засчитано, — иначе непонятно,
-        # «сломалась» ли рефералка. Не чаще раза на пару (флаг в settings).
-        try:
-            _flag = f"ref_notcounted:{referred_by}:{uid}"
-            if not await get_setting(_flag, ""):
-                await set_setting(_flag, "1")
-                await bot.send_message(
+            _res, _bonus = await referrals.attach_by_link(uid, referred_by)
+            await referrals.touch(referred_by, uid, _res)
+            if _res == "attached":
+                await referrals._send(
                     referred_by,
-                    "ℹ️ По твоей ссылке перешёл человек, который <b>уже пользовался ботом раньше</b>, "
-                    "поэтому он не засчитан как новый реферал. Засчитываются только те, кто "
-                    "впервые открывает бота по твоей ссылке.",
-                    parse_mode="HTML")
-        except Exception as _e_nc:
-            logging.warning(f"ref not-counted notify: {_e_nc}")
+                    f"🎉 <b>По твоей ссылке пришёл новый пользователь!</b>\n\n"
+                    f"💰 <b>+{REF_BONUS} кредитов</b> начислятся тебе, когда он сделает первую покупку.")
+                await referrals._send(
+                    uid, f"🤝 Приглашение от друга засчитано: <b>+{_bonus} кредитов</b> уже на балансе.")
+            elif _res not in ("same", "mutual", "unknown"):
+                # «same» — тот же друг нажал «Старт» ещё раз: он засчитан, и
+                # писать «не засчитан» нельзя. Остальным — раз на пару.
+                _flag = f"ref_notcounted:{referred_by}:{uid}"
+                if not await get_setting(_flag, ""):
+                    await set_setting(_flag, "1")
+                    _why = {"other": "он уже закреплён за другим пригласившим",
+                            "partner": "он уже закреплён за другим пригласившим",
+                            "bought": "он уже покупал в боте раньше"}.get(
+                                _res, "он уже давно пользуется ботом")
+                    await referrals._send(
+                        referred_by,
+                        f"ℹ️ По твоей ссылке перешёл человек, но приглашение не засчитано: {_why}.")
+        except Exception as _e_lr:
+            logging.error(f"ref: закрепление {uid} за {referred_by}: {_e_lr}", exc_info=True)
     try:
         await mark_started(uid)
     except Exception as _e_ms:

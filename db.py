@@ -602,6 +602,8 @@ async def init_db():
         await conn.execute(
             "INSERT INTO settings (key, value) VALUES ('maintenance', '0') ON CONFLICT DO NOTHING"
         )
+        import referrals                       # журнал переходов по реф-ссылкам
+        await referrals.init(conn)
         # Разовая миграция: возвращаем в пул свободные коды ChatGPT, которые речекер
         # мог ошибочно пометить check_status='used'/'invalid' (старые слишком широкие
         # маркеры на 987ai.vip). Сбрасываем статус в 'unchecked' — исправленный речекер
@@ -2558,42 +2560,6 @@ async def mark_started(user_id: int) -> None:
             user_id)
 
 
-async def attach_referrer_late(user_id: int, referrer_id: int) -> bool:
-    """Досчитывает приглашение тому, кто попал в базу мимо /start.
-
-    Строку без /start заводил вход в канал: человек подписывался раньше,
-    чем открывал реф-ссылку, — и приглашение пропадало навсегда: ни в
-    розыгрыше, ни в рефералке его было не видно.
-
-    Условия жёсткие и проверяются в самом UPDATE, чтобы не было гонки:
-    пригласившего ещё нет, бота ни разу не запускал, ничего не покупал.
-    Старого клиента «усыновить» так нельзя.
-    """
-    if not referrer_id or referrer_id == user_id:
-        return False
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        _r = await conn.execute(
-            "UPDATE users SET referred_by=$2 "
-            "WHERE user_id=$1 AND referred_by IS NULL AND started_at IS NULL "
-            "  AND ref_bonus_paid=FALSE "
-            "  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.user_id=$1) "
-            "  AND NOT EXISTS (SELECT 1 FROM payments_fk f WHERE f.user_id=$1)",
-            user_id, referrer_id)
-    _ok = isinstance(_r, str) and _r.strip().endswith(" 1")
-    if _ok:
-        # Приветственные кредиты он уже получил при заведении строки,
-        # реферальных положено больше — доначисляем разницу, а не всю сумму заново.
-        _diff = int(REF_WELCOME_CREDITS) - int(FREE_CREDITS)
-        if _diff > 0:
-            try:
-                await add_credits_batch(user_id, _diff, source="referral", days_valid=30)
-            except Exception as _e_lc:
-                logging.warning(f"late ref {user_id}: кредиты не начислены: {_e_lc}")
-        logging.info(f"✨ Поздняя рефералка: {user_id} ← {referrer_id}")
-    return _ok
-
-
 async def get_setting(key: str, default: str = "") -> str:
     pool = await get_pool()
     async with pool.acquire() as conn:
@@ -3588,7 +3554,7 @@ async def attach_partner_client(client_id: int, partner_id: int) -> bool:
     pool = await get_pool()
     async with pool.acquire() as conn:
         r = await conn.execute(
-            "UPDATE users SET partner_id=$2 WHERE user_id=$1 AND partner_id IS NULL",
+            "UPDATE users SET partner_id=$2 WHERE user_id=$1 AND partner_id IS NULL AND referred_by IS NULL",
             client_id, partner_id)
     try:
         return str(r).split()[-1] == "1"

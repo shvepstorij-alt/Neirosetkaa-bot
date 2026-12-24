@@ -1116,8 +1116,10 @@ async def process_referral_bonus(user_id: int, order_amount: float = 0) -> bool:
     нет; тогда вызывающий начисляет 5% через process_repeat_referral."""
     pool = await get_pool()
     async with pool.acquire() as conn:
+        # FOR UPDATE: если друга прямо сейчас закрепляют, дожидаемся конца —
+        # иначе и закрепление, и оплата не увидят друг друга и бонус пропадёт.
         row = await conn.fetchrow(
-            "SELECT referred_by, ref_bonus_paid FROM users WHERE user_id=$1", user_id
+            "SELECT referred_by, ref_bonus_paid FROM users WHERE user_id=$1 FOR UPDATE", user_id
         )
         if not row or not row["referred_by"] or row["ref_bonus_paid"]:
             return False
@@ -1134,7 +1136,12 @@ async def process_referral_bonus(user_id: int, order_amount: float = 0) -> bool:
         # сбой между ними навсегда помечал бонус выплаченным, хотя его никто
         # не получил, и повторить было нельзя. Внешний аудит 29.09.2026.
         bonus_amount = 0
+        coins_earned = 0.0
         async with conn.transaction():
+            # Покупки двух друзей одновременно: уровень бонуса считаем по очереди.
+            # Порядок блокировок по user_id — как в referrals.attach_manual.
+            await conn.fetch("SELECT 1 FROM users WHERE user_id = ANY($1::bigint[]) "
+                             "ORDER BY user_id FOR UPDATE", [user_id, referrer_id])
             # Атомарно захватываем «бонус ещё не выплачен» — защита от гонки двух параллельных платежей
             _claim = await conn.execute(
                 "UPDATE users SET ref_bonus_paid=TRUE WHERE user_id=$1 AND ref_bonus_paid=FALSE", user_id
@@ -1155,30 +1162,18 @@ async def process_referral_bonus(user_id: int, order_amount: float = 0) -> bool:
             bonus_amount = _ref_bonus_for_count(paid_count)
             await add_credits_batch(referrer_id, bonus_amount, source="referral",
                                     days_valid=30, conn=conn)
-
-    # Начисляем монетки - 10% от суммы покупки реферала.
-    # Сумму берём из КОНКРЕТНОГО заказа, который сейчас оплачен: «последний
-    # платёж» мог оказаться чужим, если два заказа помечались оплаченными
-    # почти одновременно (вебхук + авто-проверка).
-    try:
-        last_amount = float(order_amount or 0)
-        if last_amount <= 0:
-            pool2 = await get_pool()
-            async with pool2.acquire() as conn2:
-                last_amount = await conn2.fetchval(
+            # Монетки — 10% от суммы покупки, в той же транзакции: раньше сбой на
+            # этом шаге терял их навсегда, флаг выплаты был уже записан (24.12.2026).
+            # Сумму берём из КОНКРЕТНОГО заказа, который сейчас оплачен.
+            last_amount = float(order_amount or 0)
+            if last_amount <= 0:
+                last_amount = float(await conn.fetchval(
                     """SELECT amount_rub FROM fk_orders
                        WHERE user_id=$1 AND status='paid'
-                       ORDER BY paid_at DESC LIMIT 1""",
-                    user_id
-                )
-        if last_amount:
-            coins_earned = round(float(last_amount) * COINS_REF_PERCENT, 2)
-            await add_coins(referrer_id, coins_earned, reason=f"ref_purchase uid={user_id}")
-        else:
-            coins_earned = 0
-    except Exception as ce:
-        logging.error(f"coins accrual error: {ce}")
-        coins_earned = 0
+                       ORDER BY paid_at DESC LIMIT 1""", user_id) or 0)
+            coins_earned = round(last_amount * COINS_REF_PERCENT, 2)
+            if coins_earned > 0:
+                await add_coins(referrer_id, coins_earned, reason=f"ref_purchase uid={user_id}", conn=conn)
 
     try:
         new_bal = await get_credits(referrer_id)
@@ -16385,10 +16380,19 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
         except Exception as _log_err:
             logging.error(f"FK: не записал журнал платежа order={order_id}: {_log_err}")
         _first_ref = True
-        try:
-            _first_ref = await process_referral_bonus(user_id, order_amount=float(amount_rub or 0))
-        except Exception as _ref_err:
-            logging.error(f"FK referral bonus error order={order_id}: {_ref_err}")
+        # Сбой откатывает бонус целиком, а вебхук по оплаченному заказу второй раз
+        # сюда не дойдёт — поэтому повторяем сразу, а не вышло — зовём владельца.
+        for _try in range(3):
+            try:
+                _first_ref = await process_referral_bonus(user_id, order_amount=float(amount_rub or 0))
+                break
+            except Exception as _ref_err:
+                logging.error(f"FK referral bonus error order={order_id}: {_ref_err}")
+                if _try < 2:
+                    await asyncio.sleep(1 + _try)
+                else:
+                    await notify_admin_error(f"Не начислен реферальный бонус: заказ {order_id}, клиент {user_id}",
+                                             _ref_err)
         # Не первая покупка друга — 5% монетками пригласившему.
         if not _first_ref:
             await process_repeat_referral(user_id, order_id, amount_rub)
@@ -17502,6 +17506,8 @@ async def setup_webhook_server():
     app.router.add_post("/api/admin/partners", api_admin_partners_handler)
     app.router.add_post("/api/admin/partner-set", api_admin_partner_set_handler)
     app.router.add_post("/api/admin/referral-set", api_admin_referral_set_handler)
+    import referrals
+    referrals.register(app)
     app.router.add_post("/api/admin/svc-list", api_admin_svc_list_handler)
     app.router.add_post("/api/admin/svc-save", api_admin_svc_save_handler)
     app.router.add_post("/api/admin/miniapp-detail", api_admin_miniapp_detail_handler)
@@ -25170,6 +25176,16 @@ async def api_cabinet_handler(request: web.Request) -> web.Response:
         uid = _verify_tg_init_data((body.get("initData") if isinstance(body, dict) else None) or "")
         if not uid:
             return web.json_response({"ok": False, "error": "auth"}, status=403)
+        # Кабинет показывает реф-ссылку. Без строки в users бонусы её владельцу
+        # было бы некуда начислить (открыл каталог, не нажав «Старт»). 24.12.2026
+        try:
+            if not await get_user(int(uid)):
+                from urllib.parse import parse_qsl
+                _tu = json.loads(dict(parse_qsl(body.get("initData") or "")).get("user") or "{}")
+                await ensure_user(int(uid), _tu.get("username") or "", " ".join(
+                    filter(None, (_tu.get("first_name"), _tu.get("last_name")))))
+        except Exception as _e_eu:
+            logging.warning(f"cabinet ensure_user {uid}: {_e_eu}")
         try:
             credits = await get_credits(int(uid))
         except Exception:

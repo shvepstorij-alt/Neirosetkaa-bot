@@ -4,7 +4,8 @@
 /ref_check <@ник | id>                — почему приглашение засчитано или нет
 /ref_set <@ник | id друга> <@ник | id пригласившего>
                                        — вручную записать пригласившего;
-                                         если друг уже платил — начислить бонус
+                                         и начислить бонусы обеим сторонам
+То же самое кнопками: /admin → «Клиенты» → «Закрепить друга».
 """
 import html
 import logging
@@ -13,7 +14,7 @@ from aiogram import F
 from aiogram.filters import StateFilter
 from aiogram.types import Message
 
-from config import ADMIN_ID, bot, dp
+from config import ADMIN_ID, dp
 
 
 def _e(x) -> str:
@@ -100,9 +101,8 @@ async def ref_check(message: Message):
              "(тогда идёт % с каждой оплаты) или он заблокирован." if orders else
              "Бонус придёт пригласившему после первой оплаты.")))
     else:
-        verdict = ("Пригласивший не записан. Обычно это значит, что человек открыл бота "
-                   "раньше, чем перешёл по реф-ссылке (повторный «Старт» уже не засчитывается), "
-                   "или зашёл не по ссылке. Привязать вручную: "
+        verdict = ("Пригласивший не записан: человек зашёл не по ссылке, либо перешёл по ней "
+                   "уже после покупки или спустя месяц в боте. Привязать вручную: "
                    f"<code>/ref_set {u['user_id']} ID_пригласившего</code>")
     lines.append(f"\n💡 {verdict}")
     if ref:
@@ -128,40 +128,23 @@ async def ref_set(message: Message):
         await message.answer("Формат: <code>/ref_set @друг @пригласивший</code> (можно ID)",
                              parse_mode="HTML")
         return
-    u = await _resolve(parts[1])
-    r = await _resolve(parts[2])
+    import referrals
+    u, r = await referrals.find_user(parts[1]), await referrals.find_user(parts[2])
     if not u or not r:
         await message.answer("❌ Кого-то из них нет в базе бота (не нажимал «Старт»).")
         return
-    if u["user_id"] == r["user_id"]:
-        await message.answer("❌ Нельзя пригласить самого себя.")
-        return
-    if u.get("referred_by") and u["referred_by"] != r["user_id"]:
-        await message.answer(f"⚠️ У {_who(u)} уже записан другой пригласивший: "
-                             f"<code>{u['referred_by']}</code>. Не меняю.", parse_mode="HTML")
-        return
-    from db import get_pool
-    pool = await get_pool()
-    async with pool.acquire() as c:
-        await c.execute("UPDATE users SET referred_by=$2 WHERE user_id=$1 AND referred_by IS NULL",
-                        u["user_id"], r["user_id"])
-    orders = await _paid_orders(u["user_id"])
-    out = [f"✅ {_who(u)} записан как друг {_who(r)}."]
     try:
-        await bot.send_message(
-            r["user_id"],
-            "🎉 <b>Тебе засчитан новый реферал!</b>\n\nДруг, которого ты пригласил, "
-            "теперь в твоей реферальной программе."
-            + ("" if orders else " Бонус придёт после его первой покупки."),
-            parse_mode="HTML")
-    except Exception:
-        pass
-    if orders and not u.get("ref_bonus_paid"):
-        try:
-            from common import process_referral_bonus
-            await process_referral_bonus(u["user_id"], order_amount=float(orders[0]["amount_rub"] or 0))
-            out.append(f"💰 Он уже платил ({orders[0]['amount_rub']}₽) — бонус за первую покупку начислен.")
-        except Exception as e:
-            logging.error(f"ref_set bonus {u['user_id']}: {e}")
-            out.append(f"⚠️ Бонус не начислился: {_e(str(e)[:150])}")
-    await message.answer("\n".join(out), parse_mode="HTML")
+        p = await referrals.attach_manual(u["user_id"], r["user_id"], apply=True)
+    except referrals.RefError as e:
+        await message.answer(f"⚠️ {_e(e)}", parse_mode="HTML")
+        return
+    except Exception as e:
+        logging.error(f"ref_set {u['user_id']}: {e}", exc_info=True)
+        await message.answer("⚠️ Сбой, ничего не начислено. Попробуйте ещё раз.")
+        return
+    await referrals.notify_manual(p)
+    await message.answer(
+        f"✅ {_who(u)} закреплён за {_who(r)}.\n\n"
+        f"Другу: +{p['friend_credits']} кредитов\n"
+        f"Пригласившему: +{p['ref_credits']} кредитов, +{p['ref_coins']:.0f} ₽ монетками"
+        + ("" if p["orders"] else "\nПокупок пока нет: бонус придёт после первой."), parse_mode="HTML")

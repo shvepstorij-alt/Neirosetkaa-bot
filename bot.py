@@ -196,6 +196,14 @@ async def _maintenance_guard(handler, event, data):
     if user is not None and user.id != ADMIN_ID and await _maintenance_on():
         cbq = getattr(event, "callback_query", None)
         msg = getattr(event, "message", None)
+        # Ссылку друга запоминаем: приглашение засчитается при первом «Старт» после работ.
+        _st = (getattr(msg, "text", "") or "").split()
+        if len(_st) == 2 and _st[0].split("@")[0] == "/start":
+            from traffic import parse_start
+            _rid, _ = parse_start(_st[1])
+            if _rid and _rid != user.id:
+                import referrals
+                await referrals.touch(_rid, user.id, "maintenance")
         try:
             if cbq is not None:
                 await cbq.answer("⚙️ Идут техработы. Загляни чуть позже 🙏", show_alert=True)

@@ -47,7 +47,7 @@ def _boundary(value):
 # Границы приходят с устройства в UTC. Повторы считаем отдельно от оплат.
 _COHORT = """
     SELECT user_id, created_at,
-           CASE WHEN referred_by IS NOT NULL THEN ':ref' ELSE source END AS tag
+           CASE WHEN source IS NULL AND referred_by IS NOT NULL THEN ':ref' ELSE source END AS tag
     FROM users
     WHERE ($1::timestamptz IS NULL OR created_at >= $1::timestamptz::timestamp)
       AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz::timestamp)
