@@ -29,7 +29,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from config import gpt_is_new_account_plan
 from config import (
-    ACTIVITY_DAYS_PER_PAGE, ADMIN_ID, ANIM_LIMIT_PER_HOUR, CLAUDE_API_KEY, COINS_REF_PERCENT, COINS_REF_REPEAT_PERCENT, FK_ALLOWED_IPS,
+    ACTIVITY_DAYS_PER_PAGE, ADMIN_ID, ANIM_LIMIT_PER_HOUR, CLAUDE_API_KEY, COINS_REF_PERCENT, COINS_REF_REPEAT_PERCENT, CREDIT_PACKS, FK_ALLOWED_IPS,
     FK_API_KEY, FK_IP_CHECK_DISABLED, FK_SECRET2, FK_SHOP_ID, MAX_CONCURRENT_GENS, MOTION_LIMIT_PER_HOUR,
     PAYMENTS_PAGE_SIZE, PERSONAL_USERNAME, PHOTO_LIMIT_PER_HOUR, SHOP_CATALOG, USERS_PAGE_SIZE, VIDEO_LIMIT_PER_HOUR,
     UI_EMOJI_IDS, WEBAPP_BASE_URL, webapp_url, _BOT_TZ, _CLAUDE_WEBAPP_HTML_PATH, _WEBAPP_HTML_PATH, _activation_jobs, _active_generations,
@@ -4066,7 +4066,7 @@ async def _fin_cfg(conn) -> dict:
     соединений из пула (get_setting берёт своё соединение)."""
     rows = await conn.fetch(
         "SELECT key, value FROM settings WHERE key LIKE 'cost_usd%' OR key LIKE 'manual:%' "
-        "OR key IN ('fk_fee_pct','fin_stars_rub','nsgifts_usd_rate')")
+        "OR key IN ('fk_fee_pct','fin_stars_rub','nsgifts_usd_rate','sms_usd_rate','fin_credit_cost_rub')")
     kv = {r["key"]: r["value"] for r in rows}
     rate = _fin_f(kv.get("cost_usd_rate")) or 90.0
     # Комиссия FreeKassa — ОДНА настройка на всю панель (та же, что в
@@ -4088,9 +4088,45 @@ def _fin_unit(cfg, key, idx, route=None):
     return (round(v * rate) if v > 0 else 0), False
 
 
+_FIN_CREDIT_DEFAULT = 0.34
+
+
+def _fin_credit_rate(kv):
+    raw = kv.get("fin_credit_cost_rub")
+    return _FIN_CREDIT_DEFAULT if raw in (None, "") else _fin_f(raw)
+
+
+def _fin_credit_pack(payload):
+    parts = (payload or "").split(":")
+    key = parts[1] if len(parts) > 1 and parts[0] in ("stars", "pack") else parts[0]
+    return CREDIT_PACKS.get(key) or {}
+
+
+async def _fin_sms(conn, ids, warnings=None):
+    if not ids:
+        return {}
+    sql = "SELECT order_id, status, cost_usd FROM sms_orders WHERE order_id = ANY($1::text[])"
+    try:
+        # Таблица создаётся при первом использовании SMS. Внутри внешней
+        # транзакции изолируем необязательный запрос точкой сохранения.
+        if getattr(conn, "is_in_transaction", lambda: False)():
+            async with conn.transaction():
+                rows = await conn.fetch(sql, ids)
+        else:
+            rows = await conn.fetch(sql, ids)
+        return {x["order_id"]: x for x in rows}
+    except Exception as exc:
+        logging.warning("fin: sms_orders: %s", exc)
+        if warnings is not None:
+            warnings.append("Не удалось прочитать sms_orders. Закуп номеров SMS не учтён.")
+        return {}
+
+
 def _fin_pack(pack, credits=0, nsg_name=""):
     """(ключ_сервиса, имя_сервиса, эмодзи, индекс_тарифа, имя_тарифа) из pack."""
     p = pack or ""
+    if p.startswith("sms:"):
+        return "sms", "Номера SMS", "📱", 0, " · ".join(p.split(":", 2)[1:])
     if p.startswith("shop:"):
         pp = p.split(":")
         k = pp[1] if len(pp) > 1 else ""
@@ -4113,11 +4149,7 @@ def _fin_pack(pack, credits=0, nsg_name=""):
                 "⭐" if stars else "💎", 0, gift_orders.label(p, nsg_name))
     if p.startswith("nsg:"):
         return "appstore", "App Store", "🍎", 0, (nsg_name or "App Store")
-    try:
-        from config import CREDIT_PACKS as _CP
-        _pk = (_CP.get(p) or {}).get("name", "")
-    except Exception:
-        _pk = ""
+    _pk = _fin_credit_pack(p).get("name", "")
     return "credits", "Кредиты", "💳", 0, (_pk or (f"{int(credits)} кр" if credits else "Пакет"))
 
 
@@ -4189,11 +4221,19 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         "LEFT JOIN giftapi_orders g ON g.fk_order_id=f.order_id "
         "WHERE f.status='paid' AND f.paid_at>=$1 AND f.paid_at<$2", A, B)
     ids_all = [r["order_id"] for r in rows]
-    ids_by = {"chatgpt": [], "claude": [], "perplexity": []}
+    ids_by = {"chatgpt": [], "claude": [], "perplexity": [], "sms": []}
     for r in rows:
         k = _fin_pack(r["pack"])[0]
         if k in ids_by:
             ids_by[k].append(r["order_id"])
+    sms = await _fin_sms(conn, ids_by["sms"], warnings)
+    # Как sms_numbers._rate(), включая резервный курс при отсутствии обеих настроек.
+    sms_rate = _fin_f(cfg["kv"].get("sms_usd_rate"))
+    if sms_rate <= 0:
+        sms_rate = _fin_f(cfg["kv"].get("cost_usd_rate"))
+    if sms_rate <= 0:
+        sms_rate = 95.0
+    credit_rate = _fin_credit_rate(cfg["kv"])
     used = {}          # order_id -> [route|None, ...] по реально потраченным кодам
     for k, tbl in (("chatgpt", "gpt_codes"), ("claude", "claude_codes"), ("perplexity", "perplexity_codes")):
         if not ids_by[k]:
@@ -4294,7 +4334,15 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
     T = {"money": 0, "moneyOrders": 0, "orders": 0, "cost": 0, "fee": 0, "partner": 0,
          "partnerOrders": 0, "coins": 0, "coinsOrders": 0, "stars": 0, "starsN": 0,
          "starsRub": 0, "starsOrders": 0, "appstoreUndelivered": 0, "costMissing": 0,
-         "creditsNoCost": 0}
+         "creditsNoCost": 0, "costEstimated": False, "creditCostRub": credit_rate}
+
+    def _credit_cost(count):
+        if count <= 0:
+            T["creditsNoCost"] += 1
+            return 0
+        T["costEstimated"] = True
+        return round(count * credit_rate)
+
     payers = set()
     svc = {}
     # Способ (СБП/карта) у большинства заказов не записывается — бот ставит
@@ -4308,12 +4356,12 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
     def _svc(k, name, emoji):
         return svc.setdefault(k, {"key": k, "name": name, "emoji": emoji, "cnt": 0, "money": 0,
                                   "stars": 0, "starsRub": 0, "coins": 0, "cost": 0, "fee": 0,
-                                  "partner": 0, "missing": False, "plans": {}})
+                                  "partner": 0, "missing": False, "costEstimated": False, "plans": {}})
 
     def _plan(S, pname):
         return S["plans"].setdefault(pname, {"name": pname, "cnt": 0, "money": 0, "coins": 0,
                                              "cost": 0, "fee": 0, "partner": 0, "stars": 0,
-                                             "starsRub": 0, "missing": False})
+                                             "starsRub": 0, "missing": False, "costEstimated": False})
 
     for r in rows:
         oid = r["order_id"]
@@ -4330,7 +4378,14 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         # Закуп
         cost = 0
         miss = False
-        if (r["pack"] or "").startswith("gft:"):
+        estimated = False
+        if k == "sms":
+            number = sms.get(oid)
+            if not number:
+                miss = True
+            elif number["status"] in ("active", "done"):
+                cost = round(_fin_f(number["cost_usd"]) * sms_rate)
+        elif (r["pack"] or "").startswith("gft:"):
             if r["gst"]:  # gusd — уже нетто-закупка (общая SQL-формула выше)
                 cost = round(_fin_f(r["gusd"]) * _fin_f(cfg["kv"].get("nsgifts_usd_rate", 100))
                              + _fin_f(r.get("vps_rub")))
@@ -4354,7 +4409,9 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
             else:
                 T["appstoreUndelivered"] += 1
         else:
-            T["creditsNoCost"] += 1
+            count = int(r["credits"] or _fin_credit_pack(r["pack"]).get("credits") or 0)
+            cost = _credit_cost(count)
+            estimated, miss = count > 0, count <= 0
         fee = round(money * fee_pct / 100) if money > 0 else 0
         psum = partner.get(oid, 0)
         dt_l = _fin_from_db(r["paid_at"], off)
@@ -4409,7 +4466,8 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
             X["partner"] += psum
             X["stars"] += st_amt
             X["starsRub"] += st_rub
-            if miss and k not in ("appstore", "credits"):
+            X["costEstimated"] |= estimated
+            if miss:
                 X["missing"] = True
 
         if items is not None:
@@ -4418,7 +4476,8 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
                 "plan": pname, "bk": (None if bk is None else
                                       (f"{bk:02d}:00" if hourly else bk.isoformat())),
                 "money": money, "coins": coins, "starsAmt": st_amt, "starsRub": st_rub,
-                "cost": cost, "fee": fee, "partner": psum,
+                "cost": cost, "fee": fee, "partner": psum, "revenue": money + st_rub,
+                "costEstimated": estimated, "missing": miss, "service": name,
                 "profit": money + st_rub - cost - fee - psum,
                 "order": True, "payer": bool(money > 0 or is_stars or coins > 0),
                 "src": ([("fk")] if money > 0 else []) + (["coins"] if coins > 0 else [])
@@ -4468,6 +4527,8 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         src["stars"]["stars"] += _amt
         src["stars"]["rub"] += _rub
         _is_shop = _payload.startswith("shop:")
+        cost = 0
+        estimated = miss = False
         if _is_shop:
             _k2, _n2, _e2, _i2, _p2 = _fin_pack(_payload)
             # имя тарифа в payload Stars — отпечаток, не имя; берём по индексу
@@ -4475,13 +4536,21 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
             _pl2 = _cat2.get("plans", []) or []
             _p2 = _pl2[_i2]["name"] if 0 <= _i2 < len(_pl2) else f"#{_i2}"
         else:
-            _k2, _n2, _e2, _p2 = "credits", "Кредиты", "💳", "за Stars"
+            pack = _fin_credit_pack(_payload)
+            count = int(pack.get("credits") or 0)
+            cost = _credit_cost(count)
+            estimated, miss = count > 0, count <= 0
+            T["cost"] += cost
+            _k2, _n2, _e2, _p2 = "credits", "Кредиты", "💳", pack.get("name") or "за Stars"
             T["orders"] += 1          # пакет кредитов за Stars: заказа в fk_orders нет
         S = _svc(_k2, _n2, _e2)
         P = _plan(S, _p2)
         for X in (S, P):
             X["stars"] += _amt
             X["starsRub"] += _rub
+            X["cost"] += cost
+            X["costEstimated"] |= estimated
+            X["missing"] |= miss
             if not _is_shop:
                 X["cnt"] += 1
         _bk_s = None
@@ -4490,6 +4559,7 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
             _bk_s = (f"{bk:02d}:00" if hourly else bk.isoformat())
             if bk in buckets:
                 buckets[bk]["stars"] += _rub
+                buckets[bk]["cost"] += cost
                 if not _is_shop:
                     buckets[bk]["orders"] += 1
         if items is not None:
@@ -4497,12 +4567,16 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
                 "kind": "stars", "id": stars_ids[_i_st] if _i_st < len(stars_ids) else "", "ts": _when,
                 "uid": int(_uid or 0), "svc": _k2, "plan": _p2, "bk": _bk_s,
                 "money": 0, "coins": 0, "starsAmt": _amt, "starsRub": _rub,
-                "cost": 0, "fee": 0, "partner": 0, "profit": _rub,
+                "cost": cost, "fee": 0, "partner": 0, "profit": _rub - cost, "revenue": _rub,
+                "costEstimated": estimated, "missing": miss, "service": _n2,
                 # Stars за подписку без найденного заказа: в выручке есть,
                 # отдельным заказом не считается (заказ посчитан как fk).
                 "order": not _is_shop, "payer": True, "src": ["stars"],
                 "shopNoOrder": _is_shop})
 
+    if T["creditsNoCost"]:
+        warnings.append(f"Неизвестно количество кредитов в {T['creditsNoCost']} заказах "
+                        "(включая оплаты Stars без данных пакета). Закуп по ним принят за 0 ₽.")
     rev = T["money"] + T["starsRub"]
     T["revenue"] = rev
     T["profit"] = rev - T["cost"] - T["fee"] - T["partner"]
@@ -4653,8 +4727,8 @@ async def api_admin_fin_handler(request: web.Request) -> web.Response:
         if T["appstoreUndelivered"]:
             notes.append(f"App Store: {T['appstoreUndelivered']} оплаченных заказов ещё не выдано — "
                          "закупа по ним нет, в затратах их нет.")
-        if T["creditsNoCost"]:
-            notes.append("Пакеты кредитов: стоимость генераций (API нейросетей) в затраты не входит.")
+        if T["costEstimated"]:
+            notes.append(f"Закуп кредитов посчитан примерно, {T['creditCostRub']:g} ₽ за кредит.")
         if T["partner"]:
             notes.append(f"Доля партнёров: {T['partner']} ₽ по {T['partnerOrders']} заказ(ам) — вычтена "
                          "из прибыли (эти деньги принадлежат партнёрам).")
@@ -4692,15 +4766,95 @@ async def api_admin_fin_handler(request: web.Request) -> web.Response:
         return web.json_response({"ok": False}, status=500)
 
 
+# Как в users-list: Stars за подписку уже учтены в fk_orders, а старые
+# платежи за кредиты из payments берём только до начала журнала Stars.
+# Все три времени сводим к TIMESTAMP сессии БД, как в _fin_to_db.
+_FIN_PURCHASES = """
+    SELECT user_id, order_id, paid_at AS ts FROM fk_orders
+    WHERE status='paid' AND paid_at IS NOT NULL
+    UNION ALL
+    SELECT user_id, 'stars:' || charge_id, created_at::timestamp FROM stars_payments
+    WHERE COALESCE(payload,'') NOT LIKE 'shop:%'
+    UNION ALL
+    SELECT user_id, 'stars:legacy' || id, created_at FROM payments
+    WHERE method='stars' AND created_at < COALESCE(
+        (SELECT MIN(created_at)::timestamp FROM stars_payments), 'infinity'::timestamp)
+"""
+
+
+async def _fin_acquisition(conn, a, b):
+    rows = await conn.fetch(f"""
+        WITH purchases AS ({_FIN_PURCHASES}), buyers AS (
+            SELECT user_id, MIN(ts) AS first_at FROM purchases WHERE user_id > 0 GROUP BY user_id
+        )
+        SELECT COALESCE(u.source,'') AS source, COUNT(*) AS buyers,
+               COUNT(*) FILTER (WHERE first_at >= $1 AND first_at < $2) AS fresh,
+               COUNT(*) FILTER (WHERE first_at >= $1 AND first_at < $2 AND u.referred_by > 0) AS refs
+        FROM buyers LEFT JOIN users u USING (user_id) GROUP BY 1
+    """, a, b)
+    sources = {r["source"]: r["fresh"] for r in rows if r["source"] and r["fresh"]}
+    tagged = sum(r["buyers"] for r in rows if r["source"])
+    sums = await conn.fetchrow("""
+        SELECT (SELECT SUM(cost_rub) FROM traffic_sources) AS ads,
+               COALESCE((SELECT SUM(coins) FROM ref_repeat_log WHERE created_at >= $1 AND created_at < $2), 0)
+             + COALESCE((SELECT SUM(coins) FROM ref_premium_log WHERE created_at >= $1 AND created_at < $2), 0)
+               AS coins
+    """, a, b)
+    ads = _fin_f(sums["ads"])
+    return {"newBuyers": sum(r["fresh"] for r in rows), "newRef": sum(r["refs"] for r in rows),
+            "newSrc": sum(sources.values()), "sources": sources,
+            "adTotal": ads, "cacAll": round(ads / tagged, 2) if ads and tagged else None,
+            "refCoins": _fin_f(sums["coins"]),
+            "refCoinsNote": "Без бонусов за первую покупку. Из заработка не вычтены."}
+
+
+async def api_admin_fin_sales_handler(request: web.Request) -> web.Response:
+    try:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if _admin_uid_from_body(body) != ADMIN_ID:
+            return web.json_response({"ok": False}, status=403)
+        rg = _fin_range(str(body.get("period") or "today"), str(body.get("date") or ""))
+        pool = await get_pool()
+        async with pool.acquire() as conn:
+            off = await _fin_db_offset(conn)
+            cfg = await _fin_cfg(conn)
+            items = []
+            cur = await _fin_collect(conn, rg["a"], rg["b"], off, cfg, items=items)
+            acq = await _fin_acquisition(conn, _fin_to_db(rg["a"], off), _fin_to_db(rg["b"], off))
+        # По всему периоду, даже если эти заказы за пределами первой страницы.
+        services = {s["key"]: s for s in cur["services"]}
+        for it in items:
+            if it["coins"] > 0 and it["profit"] < 0:
+                loss = services[it["svc"]].setdefault("coinLoss", {"count": 0, "coins": 0, "loss": 0})
+                loss["count"] += 1
+                loss["coins"] += it["coins"]
+                loss["loss"] -= it["profit"]
+        now = datetime.datetime.now(_BOT_TZ)
+        return web.json_response({
+            "ok": True, "period": rg["period"], "label": rg["label"], "live": rg["live"],
+            "since": rg["since"].isoformat(), "until": rg["until"].isoformat(),
+            "today": now.date().isoformat(), "asOf": now.strftime("%d.%m %H:%M"),
+            "rate": cfg["rate"], "totals": cur["totals"], "services": cur["services"],
+            "warnings": cur["warnings"], "acq": acq})
+    except Exception:
+        logging.exception("api_admin_fin_sales")
+        return web.json_response({"ok": False}, status=500)
+
+
 async def api_admin_fin_settings_handler(request: web.Request) -> web.Response:
-    """Комиссия FreeKassa (%) и курс звезды (₽ за 1 ⭐) для расчёта денег."""
+    """Комиссия FreeKassa, курс звезды и оценка закупа кредитов."""
     try:
         try: body = await request.json()
         except Exception: body = {}
         if _admin_uid_from_body(body) != ADMIN_ID:
             return web.json_response({"ok": False}, status=403)
         _out = {}
-        for _k, _key, _lo, _hi in (("fee", "fk_fee_pct", 0.0, 30.0), ("stars", "fin_stars_rub", 0.0, 100.0)):
+        changes = {}
+        for _k, _key, _lo, _hi in (("fee", "fk_fee_pct", 0.0, 30.0), ("stars", "fin_stars_rub", 0.0, 100.0),
+                                   ("creditCostRub", "fin_credit_cost_rub", 0.0, 10.0)):
             if _k in body and body.get(_k) is not None:
                 _raw = str(body.get(_k)).strip().replace(",", ".")
                 try:
@@ -4709,8 +4863,10 @@ async def api_admin_fin_settings_handler(request: web.Request) -> web.Response:
                     return web.json_response({"ok": False, "msg": "Нужно число"})
                 if not (_lo <= _v <= _hi):
                     return web.json_response({"ok": False, "msg": f"Допустимо от {_lo:g} до {_hi:g}"})
-                await set_setting(_key, (f"{_v:g}" if _raw else ""))
-                _out[_k] = _v
+                changes[_key] = f"{_v:g}" if _raw else ""
+                _out[_k] = _FIN_CREDIT_DEFAULT if _k == "creditCostRub" and not _raw else _v
+        for key, value in changes.items():
+            await set_setting(key, value)
         return web.json_response({"ok": True, **_out})
     except Exception as _e:
         logging.error(f"api_admin_fin_settings: {_e}")
@@ -4766,6 +4922,7 @@ async def _adm_order_states(conn, rows, kv, off=None) -> dict:
     by_svc = {}
     for r in rows:
         by_svc.setdefault(_fin_pack(r["pack"])[0], []).append(r["order_id"])
+    sms = await _fin_sms(conn, by_svc.get("sms"))
     used, held, pend = {}, {}, {}
     for k, (tbl, ptbl, acc) in _ADM_CODE_SVC.items():
         lst = by_svc.get(k) or []
@@ -4970,6 +5127,15 @@ async def _adm_order_states(conn, rows, kv, off=None) -> dict:
                 s = {"key": "work", "label": f"выдаётся ({ns})", "level": "wait"}
             else:
                 s = {"key": "no_trace", "label": "нет записи о выдаче", "level": "act"}
+        elif k == "sms":
+            status = sms[oid]["status"] if oid in sms else ""
+            label = {"active": "номер выдан, ожидается SMS", "done": "SMS получено",
+                     "received": "SMS получено", "pending": "подбирается номер", "paid": "подбирается номер",
+                     "offer": "предложена замена", "refunded": "возврат"}.get(status, "номер SMS оплачен")
+            level = "wait" if status in ("paid", "pending", "offer") else "done"
+            s = {"key": "delivered" if level == "done" else "sms_wait", "label": label, "level": level}
+            if status == "refunded":
+                s = {"key": "refunded", "label": label, "level": "off"}
         elif k == "credits":
             s = {"key": "delivered", "label": "кредиты начислены", "level": "done"}
         else:
@@ -5105,12 +5271,7 @@ def _adm_star_item(x, off) -> dict:
             "paid": True, "stage": "Stars за подписку — заказ не найден, проверь выдачу",
             "stageKey": "stars_no_order", "level": "act",
             "activated": False, "isAuto": False, "code": "", "acc": ""}
-    try:
-        from config import CREDIT_PACKS as _CP3
-    except Exception:
-        _CP3 = {}
-    _pk = _pl.split(":")
-    _pkn = ((_CP3.get(_pk[1]) or {}).get("name", "") if len(_pk) > 1 else "") or "Пакет кредитов"
+    _pkn = _fin_credit_pack(_pl).get("name") or "Пакет кредитов"
     return {
         "_ts": _w,
         "id": "stars:" + str(x["id"]), "virtual": True, "num": None,
@@ -5186,12 +5347,34 @@ def _adm_int(v, d=0):
         return d
 
 
+async def _fin_order_info(conn, page):
+    if not page:
+        return {}
+    rows = await conn.fetch(f"""
+        WITH purchases AS ({_FIN_PURCHASES}), numbered AS (
+            SELECT user_id, order_id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY ts, order_id) AS num
+            FROM purchases WHERE user_id = ANY($1::bigint[])
+        ), bonuses AS (
+            SELECT order_id, coins FROM ref_repeat_log WHERE order_id = ANY($2::text[])
+            UNION ALL
+            SELECT order_id, coins FROM ref_premium_log WHERE order_id = ANY($2::text[])
+        )
+        SELECT n.order_id, n.num, u.referred_by, u.source, b.coins
+        FROM numbered n LEFT JOIN users u USING (user_id)
+        LEFT JOIN (SELECT order_id, SUM(coins) AS coins FROM bonuses GROUP BY order_id) b USING (order_id)
+        WHERE n.order_id = ANY($2::text[])
+    """, list({it["uid"] for it in page}), [it["id"] for it in page])
+    return {r["order_id"]: {"buyNo": r["num"], "isNew": r["num"] == 1,
+                            "origin": "ref" if r["referred_by"] else (r["source"] or ""),
+                            "refCoins": _fin_f(r["coins"])} for r in rows}
+
+
 async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
     """Записи, из которых сложены цифры «Денег»/«Сводки» за период.
 
     body: period, date, view (orders | money | payers), bucket ("HH:00" или
     "YYYY-MM-DD" — столбик графика), svc, plan, src (fk | stars | coins),
-    page."""
+    uid (заказы одного покупателя), page."""
     try:
         try: body = await request.json()
         except Exception: body = {}
@@ -5205,6 +5388,7 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
         f_svc = str(body.get("svc") or "").strip()
         f_plan = str(body.get("plan") or "").strip()
         f_src = str(body.get("src") or "").strip()
+        f_uid = _adm_int(body.get("uid"), 0)
         page = max(0, _adm_int(body.get("page"), 0))
         PAGE = 40
         pool = await get_pool()
@@ -5216,6 +5400,7 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
             T0 = res["totals"]
             flt = [it for it in its
                    if (not f_bk or it.get("bk") == f_bk)
+                   and (not f_uid or it["uid"] == f_uid)
                    and (not f_svc or it.get("svc") == f_svc)
                    and (not f_plan or it.get("plan") == f_plan)
                    and (not f_src or f_src in (it.get("src") or []))]
@@ -5227,8 +5412,9 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
                    "cost": sum(it["cost"] for it in flt),
                    "fee": sum(it["fee"] for it in flt),
                    "partner": sum(it["partner"] for it in flt)}
+            tot["costEstimated"] = any(it["costEstimated"] for it in flt)
             tot["revenue"] = tot["money"] + tot["starsRub"]
-            tot["profit"] = tot["revenue"] - tot["cost"] - tot["fee"] - tot["partner"]
+            tot["profit"] = sum(it["profit"] for it in flt)
             tot["payers"] = len({it["uid"] for it in flt if it["payer"] and it["uid"]})
             out = {"ok": True, "label": rg["label"], "view": view, "totals": tot,
                    "rate": cfg["rate"],
@@ -5248,20 +5434,34 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
                     x["coins"] += it["coins"]
                     x["stars"] += it["starsAmt"]
                     x["profit"] += it["profit"]
-                lst = sorted(g.values(), key=lambda x: (-x["revenue"], -x["orders"], -x["coins"]))
-                if lst:
-                    for u in await conn.fetch(
-                            "SELECT user_id, COALESCE(username,'') AS username, "
-                            "COALESCE(full_name,'') AS full_name FROM users WHERE user_id = ANY($1::bigint[])",
-                            [x["uid"] for x in lst]):
-                        x = g.get(u["user_id"])
-                        if x is not None:
-                            x["user"] = _adm_nick(u["username"], u["full_name"], u["user_id"])
-                for x in lst:
-                    x.setdefault("user", f"id{x['uid']}")
+                if body.get("sort") == "profit":
+                    lst = sorted(g.values(), key=lambda x: (-x["profit"], -x["orders"], x["uid"]))
+                else:
+                    lst = sorted(g.values(), key=lambda x: (-x["revenue"], -x["orders"], -x["coins"]))
                 pages = max(1, (len(lst) + PAGE - 1) // PAGE)
                 page = min(page, pages - 1)
-                out.update({"payers": lst[page * PAGE:(page + 1) * PAGE], "total": len(lst),
+                visible = lst[page * PAGE:(page + 1) * PAGE]
+                names = {x["uid"]: {} for x in visible}
+                for it in flt:
+                    if it["uid"] in names:
+                        names[it["uid"]][it["service"]] = None
+                if visible:
+                    for u in await conn.fetch(f"""
+                            WITH purchases AS ({_FIN_PURCHASES}), first_buy AS (
+                                SELECT user_id, MIN(ts) AS ts FROM purchases
+                                WHERE user_id = ANY($1::bigint[]) GROUP BY user_id
+                            )
+                            SELECT first_buy.user_id, u.username, u.full_name, ts >= $2 AND ts < $3 AS fresh
+                            FROM first_buy LEFT JOIN users u USING (user_id)
+                            """, list(names), _fin_to_db(rg["a"], off), _fin_to_db(rg["b"], off)):
+                        x = g[u["user_id"]]
+                        x["user"] = _adm_nick(u["username"], u["full_name"], u["user_id"])
+                        x["isNew"] = bool(u["fresh"])
+                for x in visible:
+                    x.setdefault("user", f"id{x['uid']}")
+                    x.setdefault("isNew", False)
+                    x["services"] = list(names[x["uid"]])
+                out.update({"payers": visible, "total": len(lst),
                             "page": page, "pages": pages})
                 return web.json_response(out)
             sel = [it for it in flt if it["order"]] if view == "orders" else flt
@@ -5269,7 +5469,7 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
             # только видимые 40, а не все записи периода (на 75 тыс. заказов
             # это было 4 с).
             _far = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
-            sel.sort(key=lambda it: it.get("ts") or _far, reverse=True)
+            sel.sort(key=lambda it: (it.get("ts") or _far, it["id"]), reverse=True)
             if str(body.get("sort") or "") == "profit":
                 # «Прибыль»: от самых убыточных — по ВСЕМ записям периода.
                 sel.sort(key=lambda it: (it["profit"], -(it["money"] + it["starsRub"])))
@@ -5280,6 +5480,7 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
             st_ids = [it["id"] for it in pg_items if it["kind"] == "stars" and it["id"]]
             objs = await _adm_items_for_orders(conn, fk_ids, off, cfg)
             objs.update(await _adm_items_for_stars(conn, st_ids, off))
+            info = await _fin_order_info(conn, pg_items)
         lst = []
         for it in pg_items:
             o = objs.get(it["id"])
@@ -5287,6 +5488,9 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
                 continue
             o = dict(o)
             o.pop("_ts", None)
+            o.update(info.get(it["id"], {"buyNo": None, "isNew": False, "origin": "", "refCoins": 0}))
+            o.update(coins=it["coins"], costEstimated=it["costEstimated"], missing=it["missing"],
+                     starsAmount=it["starsAmt"], amount=it["money"])
             o["fin"] = {"rev": it["money"] + it["starsRub"], "cost": it["cost"], "fee": it["fee"],
                         "partner": it["partner"], "profit": it["profit"], "order": it["order"],
                         "shopNoOrder": bool(it.get("shopNoOrder"))}
@@ -17231,6 +17435,7 @@ async def setup_webhook_server():
     app.router.add_post("/api/admin/profit", api_admin_profit_handler)
     app.router.add_post("/api/admin/gpt-unbound", api_admin_gpt_unbound_handler)
     app.router.add_post("/api/admin/fin", api_admin_fin_handler)
+    app.router.add_post("/api/admin/fin-sales", api_admin_fin_sales_handler)
     app.router.add_post("/api/admin/fin-settings", api_admin_fin_settings_handler)
     app.router.add_post("/api/admin/orders-feed", api_admin_orders_feed_handler)
     app.router.add_post("/api/admin/fin-items", api_admin_fin_items_handler)

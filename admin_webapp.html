@@ -419,6 +419,49 @@ label.fl,.note,.kv,.sub,.row .sub,.hb .sub,.muted{font-size:13px}
 #ofbody .row .sub{font-size:12px}
 .search-toggle{display:block;padding:8px 4px;margin:-8px 0 6px;color:var(--deep);background:none;font-size:13px;font-weight:600;border:0}
 .search-toggle[hidden],.search-toggle+.psbar:not(.expanded){display:none}
+/* Деньги → Продажи */
+.ms-screen{--ms-cost:#79738d;--ms-fee:#d98a5b;--ms-part:#5f9fe0;line-height:1.4;overflow-wrap:anywhere;font-size:15px}
+.ms-screen button,.ms-screen input{min-height:44px;font:inherit}
+.ms-screen button{cursor:pointer}
+.ms-screen button:disabled{opacity:.4;cursor:default}
+.ms-screen h3{font-size:19px;letter-spacing:-.03em;margin:20px 0 10px}
+.ms-screen .block{border-radius:19px}
+.ms-screen .seg,.seg.ms-tabs{overflow:visible;border-radius:14px;gap:2px;margin-bottom:12px}
+.ms-screen .seg button,.seg.ms-tabs button{font-size:clamp(12px,3.55vw,14px);font-weight:600;border-radius:11px;min-width:0;line-height:1.2}
+.ms-screen .seg button.on,.seg.ms-tabs button.on{background:var(--cta);color:var(--on);box-shadow:none}
+.ms-screen .ms-sort{background:none;padding:0;box-shadow:none;gap:6px;flex-wrap:wrap}
+.ms-screen .ms-sort button{background:var(--card);box-shadow:var(--shadow);border-radius:22px;padding:5px 7px;font-size:13px}
+.ms-day{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;gap:6px}
+.ms-day .circle{font-size:24px}
+.ms-screen .ms-pick{border:0;background:none;color:var(--ink);padding:0;flex:1;text-align:center}
+.ms-screen .ms-periods{flex-wrap:wrap}
+.ms-screen .ms-periods button{min-width:72px}
+.ms-screen input.f{max-width:100%;min-width:0;margin-bottom:12px}
+.ms-screen small{font-size:13px;color:var(--sub)}
+.ms-time{display:block;color:var(--sub);font-size:13px;font-weight:500;letter-spacing:normal;margin-top:4px}
+.ms-num,.ms-big,.ms-side,.ms-three b{font-variant-numeric:tabular-nums}
+.ms-big{font-size:clamp(30px,10vw,38px);font-weight:800;letter-spacing:-.04em;line-height:1.1;color:var(--gold);margin:3px 0}
+.ms-pos{color:var(--ok)}.ms-neg{color:var(--danger)}
+.ms-bar{display:flex;gap:2px;height:14px;border-radius:5px;overflow:hidden;margin:14px 0 8px}
+.ms-bar i{min-width:3px}
+.ms-kv{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.ms-bar+.ms-kv,.ms-kv:first-child{border:0}
+.ms-num{text-align:right;flex:none;max-width:49%}
+.ms-total{font-weight:700;border-top:2px solid var(--soft)}
+.ms-dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+.ms-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:10px 0}
+.ms-three b{display:block;font-size:19px}
+.ms-screen .ms-list{padding:2px 14px}
+.ms-screen .ms-line{display:flex;align-items:center;gap:10px;width:100%;min-height:68px;padding:11px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;text-align:left}
+.ms-line:first-child{border:0}
+.ms-main{flex:1;min-width:0}.ms-main b,.ms-side b{font-weight:600;display:block}
+.ms-side{text-align:right;max-width:40%}
+.ms-icon,.ms-screen .order-logo,.ms-screen .order-logo img{width:38px;height:38px;border-radius:11px}
+.ms-icon{display:grid;place-items:center;flex:none;font-weight:700;background:var(--soft)}
+.ms-tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:9px;background:var(--soft);color:var(--sub)}
+.ms-tag.ms-new{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}
+.ms-warn{border-left:3px solid var(--gold);padding:2px 0 2px 12px;margin:0 0 14px;font-size:14px}
+.ms-screen .btn{font-weight:600;min-height:48px;margin-top:10px}
 
 
 /* Статические иллюстрации, WebP до 360 px */
@@ -5102,12 +5145,274 @@ function _smsSave(){
 SCREENS["Деньги"]=function(){
   var per=window._mP||'today', dts=window._mDate||'';
   if(per==='date'&&!dts)per='today';
+  window._mTab=window._mTab||'totals';
+  const tabs='<div class="seg ms-tabs">'+[['totals','Итоги'],['sales','Продажи']].map(([key,title])=>
+    '<button class="'+(window._mTab===key?'on':'')+'" onclick="window._mTab=\''+key+'\';open2(\'Деньги\')">'+title+'</button>').join('')+'</div>';
+  const entry=stack[stack.length-1], saved=entry._msReturn;
+  delete entry._msReturn;
+  if(window._mTab==='sales'){
+    const state=saved&&saved.period===per&&saved.date===dts?saved:{period:per,date:dts,view:'services',sort:'profit',page:0};
+    return studioHeader('Деньги','',settingsButton())+tabs+msScreen(state);
+  }
   setTimeout(function(){_mLoad(per,dts)},0);
-  return hdr("Деньги","выручка · закуп · прибыль · сервисы")+'<div class="wrap">'
+  return hdr("Деньги","выручка · закуп · прибыль · сервисы")+'<div class="wrap">'+tabs
     +periodSeg(dts?'':per,'_mSet',_M_PERIODS)
     +'<input class="f" type="date" value="'+dts+'" onchange="window._mP=\'date\';window._mDate=this.value;open2(\'Деньги\')" style="margin:-4px 0 12px"/>'
     +'<div id="mbody">'+skel(1,170)+skel(3,60)+'</div></div>';
 };
+/* Продажи. Суммы приходят из _fin_collect, списки — из fin-items. */
+function msTime(value){
+  const text=String(value||''), m=text.match(/(\d\d):(\d\d)$/);
+  if(!m)return esc(text);
+  const hour=Number(m[1]);
+  return esc(text)+' · МСК '+String((hour+22)%24).padStart(2,'0')+':'+m[2]+(hour<2?' (−1 день)':'');
+}
+function msDate(iso,delta){
+  return new Date(Date.parse(iso+'T00:00:00Z')+delta*86400000).toISOString().slice(0,10);
+}
+function msDay(d,st){
+  const single=['today','yesterday','date'].includes(d.period);
+  const date=single?new Date(d.since+'T00:00:00Z').toLocaleDateString('ru-RU',{
+    day:'numeric',month:'long',year:d.since.slice(0,4)===d.today.slice(0,4)?undefined:'numeric',timeZone:'UTC'
+  }):'';
+  const title=(d.period==='date'?'':d.label+(single?', ':''))+date;
+  return `<div class="ms-day">
+    <button class="circle" data-step="-1" aria-label="Предыдущий день">‹</button>
+    <button class="ms-pick" data-pick aria-expanded="${!!st.pick}"><b>${esc(title)} ▾</b><br>
+      <small>${d.live?'на '+msTime(d.asOf.slice(-5)):'00:00–24:00 · МСК 22:00–22:00'}</small></button>
+    <button class="circle" data-step="1" aria-label="Следующий день" ${d.since>=d.today?'disabled':''}>›</button>
+  </div>${st.pick?periodSeg(d.period,'_mSet',_M_PERIODS).replace('class="seg"','class="seg ms-periods"')+
+    `<input type="date" aria-label="Дата продаж" class="f" value="${esc(d.since)}" max="${esc(d.today)}">`:''}`;
+}
+function msKV(label,value,cls=''){
+  return `<div class="ms-kv ${cls}"><span>${label}</span><span class="ms-num">${value}</span></div>`;
+}
+function msWarn(text){return '<div class="ms-warn">'+text+'</div>';}
+function msProfit(n,signed=true){
+  return `<b class="${n<0?'ms-neg':'ms-pos'}">${signed?sgn(n)+' ₽':rub(n)}</b>`;
+}
+function msMargin(t){return t.revenue?'маржа '+nf(Math.round(t.profit/t.revenue*100))+' %':'';}
+function msCount(n,forms){
+  const form=new Intl.PluralRules('ru').select(n);
+  return nf(n)+' '+forms[form==='one'?0:form==='few'?1:2];
+}
+function msChain(t,T,order=false){
+  const segments=[[t.cost,'--ms-cost'],[t.fee,'--ms-fee'],[t.partner,'--ms-part'],[t.profit,'--gold']];
+  const dot=i=>`<i class="ms-dot" style="background:var(${segments[i][1]})"></i>`;
+  const bar=segments.filter(([n])=>n>0).map(([n,c])=>`<i style="flex:${Number(n)};background:var(${c})"></i>`).join('');
+  let h=order?'':`<div class="ms-bar">${bar}</div>`;
+  if(!order||!t.isStars)h+=msKV(order?'Пришло рублями':'Клиенты заплатили рублями','<b>'+rub(t.money)+'</b>');
+  if(t.stars)h+=msKV('Telegram Stars · '+nf(t.stars)+' ⭐',T.starsRate?'≈ '+rub(t.starsRub):'Курс не задан');
+  else if(t.isStars)h+=msKV('Оплачено Stars','Платёж не найден');
+  if(t.stars&&!T.starsRate)h+='<small>Stars не входят в выручку без курса.</small>';
+  h+=msKV(dot(0)+(order?'Закуп':'Закуп у поставщиков')+(t.costEstimated?' ≈':''),rub(-t.cost));
+  if(!order||t.money)h+=msKV(dot(1)+'Комиссия FreeKassa, '+nf(T.feePct)+' %',rub(-t.fee));
+  if(t.partner)h+=msKV(dot(2)+'Партнёры',rub(-t.partner));
+  return h+msKV(dot(3)+(order?'Заработал':'Осталось тебе'),msProfit(t.profit,order),'ms-total');
+}
+function msSummary(d,t){
+  const n=t.cnt??t.orders;
+  const info=[msCount(n,['заказ','заказа','заказов']),n?'в среднем '+rub(t.profit/n)+' с заказа':'',msMargin(t)];
+  if(t.coins)info.push('монетками оплачено '+nf(t.coins));
+  return `<div class="block"><small>Заработал ${d.period==='today'?'сегодня':d.period==='yesterday'?'вчера':'за период'}</small>
+    <div class="ms-big ${t.profit<0?'ms-neg':''}">${rub(t.profit)}</div>
+    <small>${info.filter(Boolean).join(' · ')}</small>${msChain(t,d.totals)}</div>`;
+}
+function msAcquisition(a){
+  return `<div class="block"><b>Откуда покупатели</b>
+    <div class="ms-three"><span><b>${nf(a.newBuyers)}</b><small>первая покупка</small></span>
+    <span><b>${nf(a.newRef)}</b><small>из них по рефералке</small></span>
+    <span><b>${nf(a.newSrc)}</b><small>из них с меткой</small></span></div>
+    ${Object.entries(a.sources).map(([key,n])=>msKV(esc(key),nf(n))).join('')}
+    ${msKV('Реклама за всё время',nf(a.adTotal)+' ₽')}
+    ${msKV('Цена покупателя с меткой<br><small>за всё время</small>',a.cacAll==null?'—':nf(a.cacAll)+' ₽')}
+    ${msKV('Бонусы за друзей<br><small>'+esc(a.refCoinsNote)+'</small>',nf(a.refCoins)+' мон.')}
+    </div>`;
+}
+function msIcon(o){
+  const key=o.svc||o.key;
+  if(Object.prototype.hasOwnProperty.call(orderLogos,key))return orderSymbol({svc:key});
+  return `<span class="ms-icon" style="background:${esc(svcColor(key))}30">${esc(o.emoji||'🛍')}</span>`;
+}
+function msAvatar(name){return '<span class="ms-icon">'+esc(Array.from(name||'?')[0])+'</span>';}
+function msLine(action,icon,title,sub,profit,amount,tags=''){
+  const tag=action?'button':'div';
+  return `<${tag} class="ms-line" ${action}>${icon}
+    <span class="ms-main"><b>${esc(title)}</b><small>${sub}</small> ${tags}</span>
+    <span class="ms-side">${msProfit(profit)}<small>${amount}</small></span></${tag}>`;
+}
+function msGroup(attr,current,choices,cls=''){
+  return `<div class="seg ${cls}">${choices.map(([key,label])=>
+    `<button data-${attr}="${key}" class="${key===current?'on':''}">${label}</button>`).join('')}</div>`;
+}
+function msServices(st){
+  const items=st.data.services.map((s,i)=>({s,i}));
+  items.sort(({s:a},{s:b})=>st.sort==='weak'?a.profit-b.profit:b[st.sort]-a[st.sort]);
+  return msGroup('sort',st.sort,[['profit','По заработку'],['revenue','По выручке'],['weak','Сначала слабые']],'ms-sort')+
+    '<div class="block ms-list">'+items.map(({s,i})=>msLine('data-service="'+i+'"',msIcon(s),s.name,
+      msCount(s.cnt,['продажа','продажи','продаж'])+' на '+rub(s.revenue),s.profit,msMargin(s),
+      s.missing?'<span class="ms-tag">закуп не задан</span>':'')).join('')+'</div>';
+}
+function msService(d,s){
+  const loss=s.coinLoss;
+  let h=msSummary(d,s);
+  if(loss)h+=msWarn(`<b>${s.profit<0?'Почему минус.':'Монетки снизили заработок.'}</b> Убыточных заказов с монетками — ${nf(loss.count)}.
+    Списано ${nf(loss.coins)} монеток, убыток по этим заказам — ${rub(loss.loss)}.
+    Без них заработок составил бы ${rub(s.profit+loss.loss)}.`);
+  if(s.costEstimated)h+=msWarn('<b>Закуп примерный.</b> Кредиты тратятся постепенно. Считаем по '+nf(d.totals.creditCostRub)+' ₽ за кредит.');
+  if(s.missing)h+=msWarn('Для части заказов закуп не задан. Прибыль может быть завышена.');
+  return h+'<h3>Тарифы</h3><div class="block ms-list">'+s.plans.map(p=>msLine('','',p.name,
+    nf(p.cnt)+' шт · '+(p.missing?'закуп не задан':p.cnt?'закуп '+(p.costEstimated?'≈ ':'')+rub(p.cost/p.cnt)+' за штуку':'Stars без заказа'),
+    p.profit,'из '+rub(p.revenue))).join('')+'</div><h3>Кто купил</h3>';
+}
+function msNew(o){return o.isNew?'<span class="ms-tag ms-new">новый</span>':'';}
+function msList(st){
+  const l=st.list;
+  if(!l)return skel(3,68);
+  if(!l.ok)return msRetry();
+  let h=l.missing?msWarn('Часть заказов не найдена. Обнови список.'):'';
+  const rows=l[st.view].map((o,i)=>{
+    const action='data-item="'+i+'"';
+    if(st.view==='payers')return msLine(action,msAvatar(o.user),o.user,esc(o.services.join(', ')),o.profit,
+      'на '+rub(o.revenue)+(o.stars?' · '+nf(o.stars)+' ⭐':''),msNew(o));
+    const sub=msTime(o.date)+' · '+esc(st.service?o.plan:o.user);
+    return msLine(action,st.service?msAvatar(o.user):msIcon(o),st.service?o.user:o.service+' · '+o.plan,sub,
+      o.fin.profit,o.stars?nf(o.starsAmount)+' ⭐':o.amount?'из '+rub(o.amount):'0 ₽',
+      msNew(o)+(o.coins?' <span class="ms-tag">монетки</span>':''));
+  }).join('');
+  h+=rows?'<div class="block ms-list">'+rows+'</div>':'<div class="block">Нет записей</div>';
+  if(l.pages>1)h+=`<div class="ms-day">
+    <button class="circle" data-page="-1" aria-label="Предыдущая страница" ${!l.page?'disabled':''}>‹</button>
+    <small>${nf(l.page+1)} из ${nf(l.pages)}</small>
+    <button class="circle" data-page="1" aria-label="Следующая страница" ${l.page+1>=l.pages?'disabled':''}>›</button></div>`;
+  return h;
+}
+function msOrder(d,o){
+  const t={...o.fin,money:o.amount,stars:o.starsAmount,isStars:o.stars,starsRub:o.stars?o.fin.rev:0,costEstimated:o.costEstimated};
+  let h=`<div class="block"><div class="ms-line">${msIcon(o)}<span class="ms-main"><b>${esc(o.service)}</b>
+    <small>${esc(o.plan)}</small></span><span class="ms-tag ms-new">оплачен</span></div>`;
+  if(!o.stars)h+=msKV(o.promo?'Цена с промокодом '+esc(o.promo):'Цена',rub(o.amount+o.coins));
+  else if(o.promo)h+=msKV('Промокод',esc(o.promo));
+  if(o.coins)h+=msKV(!o.amount&&!o.stars?'Оплачено монетками':'Списано монеток',nf(o.coins));
+  h+=msChain(t,d.totals,true)+'</div>';
+  if(o.missing)h+=msWarn('Закуп не задан.');
+  if(o.costEstimated)h+=msWarn('Закуп примерный, '+nf(d.totals.creditCostRub)+' ₽ за кредит.');
+  const bonus=o.refCoins?nf(o.refCoins)+' мон.':o.origin==='ref'&&o.isNew?'сумма не записана':'нет';
+  return h+`<h3>Покупатель</h3><div class="block"><div class="ms-line">${msAvatar(o.user)}
+    <span class="ms-main"><b>${esc(o.user)}</b><small>${o.isNew?'первая покупка':o.buyNo?'покупка №'+nf(o.buyNo):'номер неизвестен'}</small></span>
+    ${msNew(o)|| (o.buyNo?'<span class="ms-tag">постоянный</span>':'')}</div>
+    ${msKV('Откуда пришёл',o.origin==='ref'?'по ссылке друга':esc(o.origin||'без метки'))}
+    ${msKV('Бонус пригласившему',bonus)}
+    <button class="btn sec" data-client>Карточка клиента</button>
+    <button class="btn sec" data-order>Открыть заказ</button></div>`;
+}
+function msRetry(){
+  return '<div class="block">Не удалось загрузить данные.<button class="btn sec" data-retry>Повторить</button></div>';
+}
+function msScreen(st){
+  const seq=_seq('ms'), nav=window._navN;
+  setTimeout(()=>{
+    const root=document.getElementById('ms-root');
+    if(!root||!_seqOk('ms',seq)||nav!==window._navN)return;
+    const current=q=>!window._apiStale&&_seqOk('ms',seq)&&_seqOk('msRequest',q)&&root.isConnected;
+    function render(){
+      const d=st.data;
+      if(!d){root.innerHTML=msRetry();return;}
+      if(st.order){root.innerHTML=msOrder(d,st.order);return;}
+      let h='';
+      if(st.service)h=msService(d,st.service);
+      else{
+        h=msDay(d,st)+d.warnings.map(w=>msWarn(esc(w))).join('');
+        if(!d.services.length){
+          root.innerHTML=h+'<div class="block">За этот период продаж нет.</div>';
+          return;
+        }
+        h+=msSummary(d,d.totals)+msAcquisition(d.acq)+
+          msGroup('view',st.view,[['services','Сервисы'],['orders','Заказы'],['payers','Покупатели']]);
+      }
+      root.innerHTML=h+'<div id="ms-rows">'+(st.view==='services'?msServices(st):msList(st))+'</div>';
+    }
+    function load(){
+      const q=_seq('msRequest');
+      if(!st.data){
+        root.innerHTML=skel(1,220)+skel(2,90);
+        api('/api/admin/fin-sales',{period:st.period,date:st.date}).then(d=>{
+          if(!current(q))return;
+          if(d&&d.ok){st.data=d;_setUsd(d);}
+          render();
+        });
+        return;
+      }
+      render();
+      if(!st.order&&st.view!=='services'&&!st.list){
+        api('/api/admin/fin-items',{period:st.period,date:st.date,view:st.view,svc:st.service?.key||'',
+          sort:st.view==='payers'?'profit':'',page:st.page}).then(l=>{
+          if(!current(q))return;
+          st.list=l||{ok:false};
+          if(l&&l.ok)st.page=l.page;
+          render();
+        });
+      }
+    }
+    function remember(){
+      st.scroll=window.scrollY;
+      if(!st.service&&!st.order)stack[stack.length-1]._msReturn=st;
+    }
+    function child(extra){
+      remember();
+      const next={period:st.period,date:st.date,data:st.data,view:'orders',page:0,...extra};
+      leaf(()=>msScreen(next));
+    }
+    function latestOrder(buyer,button){
+      if(!buyer.orders){remember();userOpen(buyer.uid);return;}
+      const q=_seq('msRequest');
+      button.querySelector('.ms-main small').textContent='Загрузка заказа…';
+      api('/api/admin/fin-items',{period:st.period,date:st.date,view:'orders',uid:buyer.uid}).then(l=>{
+        if(!current(q))return;
+        if(l&&l.ok&&l.orders.length)child({order:l.orders[0]});
+        else button.querySelector('.ms-main small').textContent='Не удалось загрузить. Повторить';
+      });
+    }
+    function pick(date){
+      if(!date||date>st.data.today)return;
+      window._mDate=date===st.data.today?'':date;
+      window._mP=window._mDate?'date':'today';
+      open2('Деньги');
+    }
+    root.onchange=e=>{if(e.target.type==='date')pick(e.target.value);};
+    root.onclick=e=>{
+      const b=e.target.closest('button');
+      if(!b||b.disabled)return;
+      const x=b.dataset;
+      if('retry' in x){st.list=null;load();}
+      else if('pick' in x){st.pick=!st.pick;render();}
+      else if(x.step)pick(msDate(st.data.since,Number(x.step)));
+      else if(x.sort){st.sort=x.sort;render();}
+      else if(x.view||x.page){
+        if(x.view===st.view)return;
+        st.page=x.page?st.page+Number(x.page):0;
+        st.view=x.view||st.view;
+        st.list=null;
+        load();
+        if(x.page)root.querySelector('#ms-rows').scrollIntoView({block:'start'});
+      }
+      else if('service' in x)child({service:st.data.services[x.service]});
+      else if('item' in x){
+        const o=st.list[st.view][x.item];
+        if(st.view==='payers')latestOrder(o,b);
+        else child({order:o});
+      }
+      else if('client' in x){remember();userOpen(st.order.userId);}
+      else if('order' in x){remember();orderOpen(st.order.id);}
+    };
+    load();
+    if(st.scroll)window.scrollTo(0,st.scroll);
+  },0);
+  const header=st.order?studioHeader('Заказ<small class="ms-time">'+msTime(st.order.date)+'</small>','back()'):
+    st.service?studioHeader(esc(st.service.name),'back()'):'';
+  return header+'<div id="ms-root" class="wrap ms-screen">'+skel(1,220)+'</div>';
+}
+
 function _mLoad(per,dts){
   var q=_seq('m');
   api('/api/admin/fin',{period:per,date:dts||null}).then(function(d){
@@ -5201,6 +5506,7 @@ function _mLoad(per,dts){
       +'<label class="fl" style="margin-top:0">Комиссия FreeKassa, % '+(d.feeSet?'':'<span class="neg">— не задана, считаю 2% как раньше</span>')+'</label><input class="f" id="fs_fee" inputmode="decimal" value="'+(d.feeSet?T.feePct:'')+'" placeholder="2"/>'
       +'<div class="sub" style="margin-top:4px">Одна настройка на всю панель — та же, что в «Партнёрах».'+(d.feeSet?'':' Пока не задана: здесь считается 2% (как в прежней «Прибыли»), а «Партнёры» считают 0%. Задай значение — и везде будет одинаково.')+'</div>'
       +'<label class="fl">Сколько рублей ты получаешь за 1 ⭐ (пусто — Stars не входят в выручку)</label><input class="f" id="fs_st" inputmode="decimal" value="'+(T.starsRate||'')+'" placeholder="например 1.2"/>'
+      +'<label class="fl">Примерный закуп, ₽ за кредит (от 0 до 10, пусто — 0,34)</label><input class="f" id="fs_credit" inputmode="decimal" value="'+esc(T.creditCostRub)+'" placeholder="0,34"/>'
       +'<button class="btn" onclick="_mSaveSet()">💾 Сохранить и пересчитать</button></div>';
     h+='<button class="btn sec" onclick="leaf(profitCosts)">💵 Закуп и цены по тарифам</button>';
     var _nd=Math.round((new Date(d.until)-new Date(d.since))/864e5)||1;
@@ -5217,7 +5523,7 @@ function _mTog(i){var e=document.getElementById('mpl_'+i);if(e)e.style.display=(
 function _mSaveSet(){
   var fee=(document.getElementById('fs_fee')||{}).value, st=(document.getElementById('fs_st')||{}).value;
   toast('Сохраняю…');
-  api('/api/admin/fin-settings',{fee:fee,stars:st}).then(function(d){
+  api('/api/admin/fin-settings',{fee:fee,stars:st,creditCostRub:document.getElementById('fs_credit').value}).then(function(d){
     if(d&&d.ok){toast('Сохранено — пересчитываю');open2('Деньги');}else toast((d&&d.msg)||'Не сохранилось');});
 }
 var _finCh=null;
