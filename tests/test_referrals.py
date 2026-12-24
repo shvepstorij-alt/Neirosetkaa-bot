@@ -157,6 +157,19 @@ class MoneyTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await db.attach_partner_client(2, 3))
         self.assertTrue(await db.attach_partner_client(1, 3))
 
+    async def test_watch_alerts_once(self):
+        with mock.patch.object(referrals, "_send", mock.AsyncMock(return_value=True)) as send:
+            await referrals.watch_once()
+            send.assert_not_awaited()
+            await self.c.execute("UPDATE users SET referred_by=1 WHERE user_id=2")
+            await self.order("a", 1000)
+            await referrals.touch(1, 3, "old")
+            await referrals.watch_once()
+            self.assertIn("<code>2</code>", send.await_args.args[1])
+            self.assertIn("<b>1</b>", send.await_args.args[1])
+            await referrals.watch_once()
+            self.assertEqual(send.await_count, 1)
+
     async def test_journal(self):
         self.assertEqual(await self.c.fetchval("SELECT result FROM ref_touches"), "before")
         await referrals.touch(1, 2, "maintenance")
@@ -247,6 +260,8 @@ class MoneyTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(common, "_admin_uid_from_body", return_value=5):
             self.assertEqual((await call(referrals.api_attach))[0], 403)
             self.assertEqual((await call(referrals.api_touches))[0], 403)
+            with mock.patch("aiohttp.web.Response.__bool__", lambda _s: False, create=True):
+                self.assertEqual((await call(referrals.api_attach))[0], 403)
         with mock.patch.object(common, "_admin_uid_from_body", return_value=ADMIN_ID), \
                 mock.patch.object(referrals, "_send", mock.AsyncMock(return_value=True)):
             self.assertEqual(len((await call(referrals.api_touches))[1]["rows"]), 1)

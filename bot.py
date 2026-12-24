@@ -457,6 +457,8 @@ async def main():
     _spawn_bg(scheduled_broadcast_loop, "scheduled_broadcast_loop")
     _spawn_bg(unpaid_reminder.unpaid_reminder_loop, "unpaid_reminder_loop")
     _spawn_bg(expired_reminder.expired_reminder_loop, "expired_reminder_loop")
+    import referrals
+    _spawn_bg(referrals.watch_loop, "referrals_watch_loop")
     from giftapi import client as gift_client
     from astravps import client as vps_client
     from background import astravps_loop, giftapi_stuck_orders_loop, giftapi_balance_alert_loop, giftapi_esim_loop

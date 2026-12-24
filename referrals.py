@@ -12,12 +12,13 @@
 Ручное закрепление владельцем (attach_manual) срок и покупки не ограничивает:
 начисляет обеим сторонам то, что они получили бы, перейди друг по ссылке сразу.
 """
+import asyncio
 import logging
 from datetime import datetime
 
 from config import (ADMIN_ID, COINS_REF_PERCENT, COINS_REF_REPEAT_PERCENT, FREE_CREDITS,
                     REF_WELCOME_CREDITS, _ref_bonus_for_count, bot)
-from db import add_coins, add_credits_batch, get_pool
+from db import add_coins, add_credits_batch, get_pool, get_setting, set_setting
 
 WINDOW_DAYS = 30
 # 5 % с повторных покупок действуют с этой даты — раньше их никто не получал.
@@ -289,6 +290,52 @@ async def notify_manual(p: dict) -> dict:
     return dict(ref=ref_ok, friend=friend_ok)
 
 
+# ── Сторож ───────────────────────────────────────────────────────────────────
+# Друг закреплён и платил рублями больше 15 минут назад, а бонус не отмечен.
+_UNPAID = """SELECT DISTINCT u.user_id, u.referred_by FROM users u
+    JOIN users r ON r.user_id=u.referred_by AND NOT COALESCE(r.ref_premium,FALSE)
+    JOIN fk_orders f ON f.user_id=u.user_id AND f.status='paid' AND f.amount_rub>0
+      AND f.paid_at < (now() AT TIME ZONE 'utc') - INTERVAL '15 minutes'
+      AND NOT (f.pack LIKE 'nsg:%' AND COALESCE(f.coins_spent,0)>=f.amount_rub)
+    WHERE NOT u.ref_bonus_paid
+      AND NOT EXISTS (SELECT 1 FROM settings s WHERE s.key='ref_unpaid_alert:'||u.user_id)
+    ORDER BY 1 LIMIT 20"""
+_REFUSED = """SELECT COUNT(*) AS n, extract(epoch FROM MAX(t.last_at)) AS upto FROM ref_touches t
+    JOIN users u ON u.user_id=t.friend_id AND u.referred_by IS NULL AND u.partner_id IS NULL
+    WHERE NOT t.hidden AND t.result IN ('bought','old','maintenance')
+      AND t.last_at > to_timestamp($1::float8)"""
+
+
+async def watch_once() -> None:
+    """Пишет владельцу о невыплаченных бонусах и новых незасчитанных переходах."""
+    since = float(await get_setting("ref_watch_since", "0") or 0)
+    pool = await get_pool()
+    async with pool.acquire() as c:
+        unpaid = await c.fetch(_UNPAID)
+        refused = await c.fetchrow(_REFUSED, since)
+    lines = [f"💸 Бонус не начислен: друг <code>{r['user_id']}</code>, пригласил <code>{r['referred_by']}</code>"
+             for r in unpaid]
+    if refused["n"]:
+        lines.append(f"🔗 Незасчитанных переходов по ссылкам: <b>{refused['n']}</b>. "
+                     "Проверить: /admin → «Клиенты» → «Закрепить друга»")
+    if not lines or not await _send(ADMIN_ID, "👥 <b>Рефералка: нужна проверка</b>\n\n" + "\n".join(lines)):
+        return
+    for r in unpaid:
+        await set_setting(f"ref_unpaid_alert:{r['user_id']}", "1")
+    if refused["n"]:
+        # +0,001 с: float округляет микросекунды, и последняя запись нашлась бы снова.
+        await set_setting("ref_watch_since", str(float(refused["upto"]) + 0.001))
+
+
+async def watch_loop() -> None:
+    while True:
+        await asyncio.sleep(3600)
+        try:
+            await watch_once()
+        except Exception as e:
+            logging.error(f"ref watch: {e}", exc_info=True)
+
+
 # ── Админка ──────────────────────────────────────────────────────────────────
 async def _body(request):
     from aiohttp import web
@@ -307,7 +354,7 @@ async def api_attach(request):
     from aiohttp import web
     from common import _adm_nick
     body, denied = await _body(request)
-    if denied:
+    if denied is not None:            # пустой web.Response в булевом виде — False
         return denied
     try:
         friend, ref = await find_user(body.get("friend")), await find_user(body.get("ref"))
@@ -339,7 +386,7 @@ async def api_touches(request):
     from aiohttp import web
     from common import _adm_nick
     body, denied = await _body(request)
-    if denied:
+    if denied is not None:            # пустой web.Response в булевом виде — False
         return denied
     try:
         pool = await get_pool()
