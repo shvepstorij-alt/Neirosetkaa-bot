@@ -1,11 +1,12 @@
 """Stars и Premium через NS Gifts: одна оплата на заказ, проверка закупки, промокод."""
 import unittest
 from decimal import Decimal
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import UUID, uuid4
 
 import aiohttp
+
+import runtime_state
 
 from tests.test_giftapi import common, config, gift_orders, gift_shop, mock_pool  # с заглушками asyncpg/anthropic
 
@@ -48,7 +49,7 @@ class FakeNS:
 
 class SupplierTests(unittest.IsolatedAsyncioTestCase):
     def use(self, api):
-        p = patch.object(ns_topup, "rt", SimpleNamespace(nsgifts_client=api))
+        p = patch.object(runtime_state.rt, "nsgifts_client", api)  # тот же объект, что заполняет bot.py
         p.start()
         self.addCleanup(p.stop)
         return api
@@ -138,7 +139,7 @@ class FulfilTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(gift_orders, "notify", AsyncMock()) as notify, \
                 patch.object(gift_orders, "fail", AsyncMock()) as fail, \
                 patch.object(gift_orders, "apply_result", AsyncMock()) as apply, \
-                patch.object(ns_topup, "rt", SimpleNamespace(nsgifts_client=api)), \
+                patch.object(runtime_state.rt, "nsgifts_client", api), \
                 patch.object(ns_topup, "catalog", AsyncMock(return_value=CATEGORIES)):
             await gift_orders.giftapi_fulfill_after_payment(OID)
         return apply, fail, notify

@@ -10,7 +10,7 @@ from uuid import UUID
 
 import aiohttp
 
-import runtime_state as rt
+from runtime_state import rt
 from giftapi import GiftError
 from ns_gifts import get_stock_cached
 
