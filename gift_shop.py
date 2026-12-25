@@ -1060,7 +1060,7 @@ async def tg_api(request):
         product = str(body.get("product"))
         if product == cards.PRODUCT:
             if body.get("catalog") is True:
-                return web.json_response({"ok": True, "visible": await card_visible(int(uid))},
+                return web.json_response({"ok": True, "visible": await enabled(cards.PRODUCT)},
                                          headers={"Cache-Control": "no-store"})
             await require_card(int(uid))
             n = cards.amount(body.get("quantity", 10))

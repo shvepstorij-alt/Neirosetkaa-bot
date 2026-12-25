@@ -227,7 +227,7 @@ async def _build_shop_menu(uid=None):
             row = []
     if row:
         rows.append(row)
-    if await gift_shop.card_visible(uid):
+    if await gift_shop.enabled("payment_card"):
         from keyboards import payment_card_button
         rows.insert(0, [payment_card_button()])
     if await gift_shop.enabled("vps"):

@@ -25,6 +25,7 @@ with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
     import gift_orders as orders
     import gift_shop as shop
     import handlers_cards as chat
+    import handlers_shop
     import keyboards
 
 SKU = "sku"
@@ -99,7 +100,11 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.cfg["cardOn"], self.cfg["card"]), ("0", "15"))
         self.enterContext(patch.dict(keyboards._GIFT_BTNS, card=False))
         self.assertNotIn("pc:home", str(keyboards.kb_main(7)))
-        self.assertIn("pc:home", str(keyboards.kb_main(99)))
+        self.assertNotIn("pc:home", str(keyboards.kb_main(99)))
+        self.assertIn("pc:home", str(keyboards.kb_admin_panel()))
+        self.assertNotIn("pc:home", str((await handlers_shop._build_shop_menu(99))[1]))
+        with patch.dict(keyboards._GIFT_BTNS, card=True):
+            self.assertIn("pc:home", str(keyboards.kb_main(7)))
         msg = AsyncMock()
         msg.chat.id = 7
         self.pool.fetchval.return_value = None
@@ -125,7 +130,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         for uid in (7, 99, 7):
             verify.return_value = uid
             resp = await shop.tg_api(req)
-            self.assertEqual(json.loads(resp.text)["visible"], uid == 99)
+            self.assertEqual(json.loads(resp.text)["visible"], False)
             self.assertEqual(resp.headers["Cache-Control"], "no-store")
         req.json.return_value = self.body
         for path in ("/api/tg/prices", "/api/tg/pay"):

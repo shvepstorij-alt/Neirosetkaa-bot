@@ -954,7 +954,7 @@ var SCREENS={};
 const groups=[
  ['Продажи','Деньги|Заказы|Выдача|Оплата по ссылке|Вход в аккаунт|Аналитика Каталога|Аналитика','wallet orders box jump user chart spark'],
  ['VPN','VPN-подборка','shield'],
- ['Каталог','Редактор цен|Модели|NS Gifts каталог|GiftAPI|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift star phone user photo grid bag board edit star'],
+ ['Каталог','Редактор цен|Модели|NS Gifts каталог|GiftAPI|Выпуск карты|Номера SMS|Аккаунты на выдачу|Шапка магазина|Логотипы сервисов|Витрина магазина|Категории магазина|Разделы категорий|Лента рекомендаций','coin spark gift star wallet phone user photo grid bag board edit star'],
  ['Маркетинг','Источники|Баннеры|Промокоды|Розыгрыш|Рассылка|Промо активации|Приветствие','chart photo gift star chat spark user'],
  ['Клиенты','Найти по ID|Балансы|Блокировки|Рефералы|Закрепить друга|Премиум-рефералка|Партнёры','search wallet shield user user star board'],
  ['Система','ChatGPT Mini App|Claude Mini App|Perplexity Mini App|Время активации|Медиа активации|Техобслуживание','spark chat search clock video gear']
@@ -3420,6 +3420,16 @@ async function vpsSettings(){
     toast(r.ok?'Сохранено ✓':r.msg||'Не удалось сохранить настройки');
   };
 }
+SCREENS["Выпуск карты"]=function(){
+  setTimeout(function(){api('/api/admin/settings',{kind:'giftapi'}).then(function(d){
+    var el=document.getElementById('pcstate');if(!el)return;
+    el.textContent=!d||!d.ok?'Не удалось узнать, включён ли раздел.':(d.giftapi.cardOn==='1'?'Раздел включён, его видят все клиенты.':'Раздел выключен. Клиенты его не видят, вход только из админки.');
+  });},0);
+  return hdr("Выпуск карты")+'<div class="wrap"><div class="note" id="pcstate">Проверяем…</div>'
+    +'<button class="btn" onclick="location.href=\'/webapp/shop?svc=payment_card\'">Открыть раздел</button>'
+    +'<button class="btn sec" onclick="window._ofCards=true;window._ofDays=3650;open2(\'Заказы\')">Заказы карт</button>'
+    +'<button class="btn sec" onclick="open2(\'GiftAPI\')">Наценка и включение</button></div>';
+};
 SCREENS["GiftAPI"]=function(){
   setTimeout(giftSettings,0);
   return hdr("⭐ GiftAPI","Telegram Stars, Premium, Steam и eSIM")+'<div class="wrap" id="gift-settings"><div class="note">Проверяем баланс…</div></div>';

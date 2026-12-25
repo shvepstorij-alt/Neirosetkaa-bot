@@ -165,7 +165,7 @@ def kb_main(uid=None):
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), style="success", icon_custom_emoji_id=UI_EMOJI_IDS.get("menu_catalog", "5197260068562676798"))]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
-        *([[payment_card_button()]] if _GIFT_BTNS["card"] or (uid and is_admin(uid)) else []),
+        *([[payment_card_button()]] if _GIFT_BTNS["card"] else []),
         # eSIM: кнопка открывает Mini App; без Mini App — путь в чате через «Магазин» → «eSIM для поездок».
         *([[_icon_btn("Связь и путешествия", "📶", "gift_esim",
                                  web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="esim")))]]
@@ -652,6 +652,11 @@ def kb_admin_panel():
         [InlineKeyboardButton(text="ChatGPT Mini App",    callback_data="adm_gpt_webapp", **_gpt)],
         [InlineKeyboardButton(text="Claude Mini App",     callback_data="adm_claude_webapp", **_cl)],
         [InlineKeyboardButton(text="Perplexity Mini App", callback_data="adm_perplexity_webapp", **_px)],
+        # Пока раздел выключен, вход в него только отсюда. После включения он появится в меню и каталоге.
+        [payment_card_button(),
+         *([InlineKeyboardButton(text="Карта в Mini App", icon_custom_emoji_id=_own_eid("p_card"),
+                                 web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="payment_card")))]
+           if WEBAPP_BASE_URL else [])],
         [InlineKeyboardButton(text="⭐ GiftAPI", callback_data="adm_gft:menu")],
         [InlineKeyboardButton(text="Настройка App Store", callback_data="adm_nsgifts", **_ap)],
         *([[InlineKeyboardButton(text="🧠 Сообщество (тест)", web_app=WebAppInfo(url=webapp_url("/webapp/community")))]] if WEBAPP_BASE_URL else []),
