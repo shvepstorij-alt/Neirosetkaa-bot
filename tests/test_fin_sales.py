@@ -102,6 +102,20 @@ class SalesTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(s["level"] == "act" for s in states.values()))
         self.assertEqual(states["done"]["level"], "done")
 
+    async def test_supplier_price_of_each_order(self):
+        self.conn.settings["nsgifts_usd_rate"] = "89"
+        gift = dict(gst="completed", vps_rub=0)
+        self.conn.orders = [order("gft_ns_1", "gft:stars:50", gusd=0.7755, **gift),
+                            order("gft_2", "gft:steam:300", gusd=3.42, **gift),
+                            order("nsg_3", "nsg:7", nst="fulfilled", nusd=6.7412, nprice=700),
+                            order("shop_4"), order("gft_ns_5", "gft:stars:50", gusd=0, gst="processing")]
+        _, items = await self.collect()
+        got = {i["id"]: i["supplier"] for i in items}
+        self.assertEqual(got["gft_ns_1"], dict(name="NS Gifts", usd=0.7755, rate=89, exact=True))
+        self.assertEqual((got["gft_2"]["name"], got["nsg_3"]["usd"]), ("GiftAPI", 6.7412))
+        self.assertEqual(got["shop_4"], dict(name="", usd=2, rate=90, exact=False))
+        self.assertIsNone(got["gft_ns_5"])
+
     async def test_optional_sms_table(self):
         self.conn.orders = [order("sms", "sms:tg:kz"), order("other")]
         self.conn.sms = None

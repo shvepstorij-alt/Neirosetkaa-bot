@@ -4077,6 +4077,13 @@ async def _fin_cfg(conn) -> dict:
             "stars_rub": _fin_f(kv.get("fin_stars_rub"))}
 
 
+def _fin_unit_usd(cfg, key, idx, route=None):
+    """Закуп одной единицы в $ из настроек «Себестоимость»."""
+    kv = cfg["kv"]
+    return ((_fin_f(kv.get(f"cost_usd:{key}:{idx}:{route}")) if route in ("ph", "ios") else 0)
+            or _fin_f(kv.get(f"cost_usd:{key}:{idx}")))
+
+
 def _fin_unit(cfg, key, idx, route=None):
     """Закуп одной единицы в рублях: (рубли, точно_по_маршруту)."""
     kv, rate = cfg["kv"], cfg["rate"]
@@ -4379,16 +4386,22 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
         cost = 0
         miss = False
         estimated = False
+        # Поставщик, его цена в $ и курс. exact: цена из самого заказа, а не из настроек.
+        sup_name, sup_usd, sup_rate, sup_exact = "", 0, cfg["rate"], True
         if k == "sms":
             number = sms.get(oid)
             if not number:
                 miss = True
             elif number["status"] in ("active", "done"):
                 cost = round(_fin_f(number["cost_usd"]) * sms_rate)
+                sup_name, sup_usd, sup_rate = "5sim", _fin_f(number["cost_usd"]), sms_rate
         elif (r["pack"] or "").startswith("gft:"):
             if r["gst"]:  # gusd — уже нетто-закупка (общая SQL-формула выше)
                 cost = round(_fin_f(r["gusd"]) * _fin_f(cfg["kv"].get("nsgifts_usd_rate", 100))
                              + _fin_f(r.get("vps_rub")))
+                sup_name = ("AstraVPS" if k == "vps" else
+                            "NS Gifts" if gift_orders.ns_topup.owns(oid) else "GiftAPI")
+                sup_usd, sup_rate = _fin_f(r["gusd"]), _fin_f(cfg["kv"].get("nsgifts_usd_rate", 100))
         elif k not in ("appstore", "credits"):
             # Подписки магазина: по кодам, если они есть (ChatGPT/Claude/
             # Perplexity), иначе одна единица закупа по тарифу.
@@ -4403,9 +4416,12 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
                 u, _ex = _fin_unit(cfg, k, idx)
                 cost = u
                 miss = (u == 0)
+            sup_exact = False
+            sup_usd = sum(_fin_unit_usd(cfg, k, idx, _rt) for _rt in (codes or [None]))
         elif k == "appstore":
             if (r["nst"] or "") == "fulfilled":
                 cost = round(_fin_f(r["nusd"]) * cfg["rate"])
+                sup_name, sup_usd = "NS Gifts", _fin_f(r["nusd"])
             else:
                 T["appstoreUndelivered"] += 1
         else:
@@ -4478,6 +4494,8 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
                 "money": money, "coins": coins, "starsAmt": st_amt, "starsRub": st_rub,
                 "cost": cost, "fee": fee, "partner": psum, "revenue": money + st_rub,
                 "costEstimated": estimated, "missing": miss, "service": name,
+                "supplier": ({"name": sup_name, "usd": round(sup_usd, 4), "rate": sup_rate, "exact": sup_exact}
+                             if cost and (sup_name or sup_usd) else None),
                 "profit": money + st_rub - cost - fee - psum,
                 "order": True, "payer": bool(money > 0 or is_stars or coins > 0),
                 "src": ([("fk")] if money > 0 else []) + (["coins"] if coins > 0 else [])
@@ -5490,7 +5508,7 @@ async def api_admin_fin_items_handler(request: web.Request) -> web.Response:
             o.pop("_ts", None)
             o.update(info.get(it["id"], {"buyNo": None, "isNew": False, "origin": "", "refCoins": 0}))
             o.update(coins=it["coins"], costEstimated=it["costEstimated"], missing=it["missing"],
-                     starsAmount=it["starsAmt"], amount=it["money"])
+                     starsAmount=it["starsAmt"], amount=it["money"], supplier=it.get("supplier"))
             o["fin"] = {"rev": it["money"] + it["starsRub"], "cost": it["cost"], "fee": it["fee"],
                         "partner": it["partner"], "profit": it["profit"], "order": it["order"],
                         "shopNoOrder": bool(it.get("shopNoOrder"))}
@@ -26077,6 +26095,13 @@ async def nsgifts_fulfill_after_payment(fk_order_id: str, user_id: int):
                 "UPDATE nsgifts_orders SET ns_custom_id=$1 WHERE fk_order_id=$2",
                 custom_id, fk_order_id
             )
+            # Точная сумма поставщика вместо цены из каталога: она видна в «Деньгах».
+            _paid_usd = _fin_f(create_resp.get("total_to_pay"))
+            if _paid_usd > 0:
+                await conn.execute(
+                    "UPDATE nsgifts_orders SET price_usd=$1::text::numeric WHERE fk_order_id=$2",
+                    str(_paid_usd), fk_order_id
+                )
 
         # 3. Оплачиваем
         pay_resp = await rt.nsgifts_client.pay_order(custom_id)

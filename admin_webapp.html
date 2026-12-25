@@ -5235,6 +5235,12 @@ function msIcon(o){
   return `<span class="ms-icon" style="background:${esc(svcColor(key))}30">${esc(o.emoji||'🛍')}</span>`;
 }
 function msAvatar(name){return '<span class="ms-icon">'+esc(Array.from(name||'?')[0])+'</span>';}
+/* Цена поставщика в заказе: сколько $ ушло, кому и по какому курсу. */
+function supUsd(s){return '$'+Number(s.usd).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function supShort(o){
+  var s=o.supplier,cost=(o.fin||{}).cost;
+  return 'закуп '+rub(cost)+(s?' ('+[s.usd?supUsd(s):'',s.name?esc(s.name):'',s.exact?'':'из настроек'].filter(Boolean).join(' · ')+')':'');
+}
 function msLine(action,icon,title,sub,profit,amount,tags=''){
   const tag=action?'button':'div';
   return `<${tag} class="ms-line" ${action}>${icon}
@@ -5275,7 +5281,7 @@ function msList(st){
     const action='data-item="'+i+'"';
     if(st.view==='payers')return msLine(action,msAvatar(o.user),o.user,esc(o.services.join(', ')),o.profit,
       'на '+rub(o.revenue)+(o.stars?' · '+nf(o.stars)+' ⭐':''),msNew(o));
-    const sub=msTime(o.date)+' · '+esc(st.service?o.plan:o.user);
+    const sub=msTime(o.date)+' · '+esc(st.service?o.plan:o.user)+(o.fin.cost?'<br>'+supShort(o):'');
     return msLine(action,st.service?msAvatar(o.user):msIcon(o),st.service?o.user:o.service+' · '+o.plan,sub,
       o.fin.profit,o.stars?nf(o.starsAmount)+' ⭐':o.amount?'из '+rub(o.amount):'0 ₽',
       msNew(o)+(o.coins?' <span class="ms-tag">монетки</span>':''));
@@ -5295,6 +5301,11 @@ function msOrder(d,o){
   else if(o.promo)h+=msKV('Промокод',esc(o.promo));
   if(o.coins)h+=msKV(!o.amount&&!o.stars?'Оплачено монетками':'Списано монеток',nf(o.coins));
   h+=msChain(t,d.totals,true)+'</div>';
+  const s=o.supplier;
+  if(s)h+='<h3>Поставщик</h3><div class="block">'+(s.name?msKV('Где куплено',esc(s.name)):'')+
+    (s.usd?msKV('Цена поставщика','<b>'+supUsd(s)+'</b>')+msKV('Курс',nf(s.rate)+' ₽ за $'):'')+
+    msKV('В рублях',rub(o.fin.cost))+
+    '<small>'+(s.exact?'Точная цена этого заказа.':'Цена из настройки «Себестоимость», а не из самого заказа.')+'</small></div>';
   if(o.missing)h+=msWarn('Закуп не задан.');
   if(o.costEstimated)h+=msWarn('Закуп примерный, '+nf(d.totals.creditCostRub)+' ₽ за кредит.');
   const bonus=o.refCoins?nf(o.refCoins)+' мон.':o.origin==='ref'&&o.isNew?'сумма не записана':'нет';
@@ -5822,7 +5833,7 @@ function _flRow(x,mode){
     +'<span class="ic" style="background:'+svcColor(x.svc)+'26;color:'+svcColor(x.svc)+'">'+(x.emoji||'📦')+'</span>'
     +'<div style="min-width:0;flex:1"><div class="lbl2">'+esc(x.service)+(x.plan?(' · '+esc(x.plan)):'')+'</div>'
     +'<div class="sub">'+esc(x.user)+(x.num?(' · #'+x.num):'')+' · '+esc(x.date)+(x.method?(' · '+esc(x.method)):'')+'</div>'
-    +'<div class="sub">'+(f.shopNoOrder?'⭐ Stars без найденного заказа · ':'')+'закуп '+rub(f.cost)+' · комиссия '+rub(f.fee)+(f.partner?(' · партнёру '+rub(f.partner)):'')+'</div>'
+    +'<div class="sub">'+(f.shopNoOrder?'⭐ Stars без найденного заказа · ':'')+supShort(x)+' · комиссия '+rub(f.fee)+(f.partner?(' · партнёру '+rub(f.partner)):'')+'</div>'
     +'<div style="margin-top:4px"><span class="tag '+(_LVL_TAG[x.level]||'n')+'">'+esc(x.stage)+'</span></div></div>'
     +'<div style="margin-left:8px;text-align:right;flex-shrink:0">'+right+'</div></div>';
 }

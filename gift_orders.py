@@ -422,6 +422,9 @@ async def giftapi_fulfill_after_payment(order_id):
         version = claimed
         if submission_error:
             raise submission_error
+        if order.get("cost_usd"):  # точная сумма, которую списал поставщик: она видна в «Деньгах»
+            await pool.execute("UPDATE giftapi_orders SET cost_usd=$2 WHERE fk_order_id=$1",
+                               order_id, Decimal(order["cost_usd"]))
         await apply_result(order_id, order)
         if order.get("status") in ("created", "processing") and order.get("id"):
             asyncio.create_task(follow_up(order_id, order["id"]))

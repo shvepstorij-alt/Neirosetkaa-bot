@@ -30,7 +30,7 @@ class FakeNS:
     async def order_info(self, custom_id):
         if custom_id not in self.orders:
             raise aiohttp.ClientResponseError(Mock(), (), status=404)
-        return {"status": self.orders[custom_id], "total_price": float(self.total)}
+        return {"status": self.orders[custom_id], "total_price": float(self.total) if self.orders[custom_id] else None}
 
     async def create_order(self, service_id, *, fields, custom_id):
         self.created.append((service_id, fields, custom_id))
@@ -98,6 +98,24 @@ class SupplierTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.buy(api))["status"], "completed")
         self.assertEqual(len(api.created), 1)
 
+    async def test_steam_price_is_per_dollar(self):
+        steam = dict(category_name="Steam Top-Up", services=[dict(service_id=1, price=0.98, currency="USD", in_stock=999)],
+                     fields=[dict(key="account", required=True), dict(key="amount", required=True, min=0.13, max=500, step=0.01)])
+        with patch.object(ns_topup, "catalog", AsyncMock(return_value=[steam])):
+            self.assertEqual(await ns_topup.steam(), ("ns:1", Decimal("0.98"), Decimal("0.13"), Decimal(500), Decimal("0.01")))
+            fields = {"account": "gaben", "amount": 3.42}
+            q = await ns_topup.quote("ns:1", fields)
+            self.assertEqual(gift_shop.quote_cost(q, fields, steam=True, catalog_currency="USD"), Decimal("3.3516"))
+            with patch.object(gift_shop, "client", AsyncMock()) as gift:
+                self.assertEqual((await gift_shop._steam_source("KZT"))[0], "ns:1")
+                gift.products.assert_not_called()
+                gift.products.return_value = gift.pricelist.return_value = []
+                with self.assertRaises(GiftError):  # доллары NS не заявлены: только GiftAPI
+                    await gift_shop._steam_source("USD")
+            steam["fields"].append(dict(key="region", required=True))
+            with self.assertRaises(GiftError):
+                await ns_topup.steam()
+
     async def test_expired_order_gets_new_number(self):
         first = ns_topup._custom_id(OID, 0)
         api = self.use(FakeNS({first: 5}))
@@ -150,6 +168,7 @@ class FulfilTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(apply.await_args.args[1]["status"], "completed")
         self.assertEqual(len(api.paid), 1)
         fail.assert_not_called()
+        self.assertEqual(apply.await_args.args[1]["cost_usd"], "12.5942")
 
     async def test_low_balance_tells_owner_what_to_do(self):
         _, fail, _ = await self.run_order(FakeNS(pay="insufficient"))

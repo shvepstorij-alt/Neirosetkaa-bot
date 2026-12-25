@@ -355,6 +355,24 @@ def steam_limits(cfg):
     return int(cfg["steamMin"]), int(cfg["steamMax"])
 
 
+async def _steam_source(currency):
+    """(sku, поле логина, есть quantity, минимум, максимум, шаг, валюта номинала, закупка за 1 $, надбавка).
+
+    Рубли, тенге и гривны дешевле у NS Gifts. Доллары и случаи, когда NS недоступен, идут через GiftAPI."""
+    if currency in ("RUB", "KZT", "UAH"):
+        try:
+            sku, unit, low, high, step = await ns_topup.steam()
+            return sku, "account", False, low, high, step, "USD", unit, Decimal(0)
+        except GiftError:
+            logging.warning("NS Gifts Steam unavailable, using GiftAPI")
+    products, prices = await asyncio.gather(client.products(), client.pricelist())
+    index = {p["sku_id"]: p for p in prices}
+    found = steam_sku(products, index)
+    price = index[found[0]]
+    return (*found, 1 + Decimal(str(price.get("markup_percent") or 0)) / 100,
+            Decimal(str(price.get("markup_fixed") or 0)))
+
+
 async def _steam_options(cfg, error=None, *, count=None, currency="RUB"):
     low, high = steam_limits(cfg)
     presets = [n for n in PRESETS["steam"] if low <= n <= high]
@@ -369,12 +387,7 @@ async def _steam_options(cfg, error=None, *, count=None, currency="RUB"):
         items = [{"rub": n} for n in presets]
         result = dict(ok=True, min=low, max=high, presets=items)
     try:
-        products, prices = await asyncio.gather(client.products(), client.pricelist())
-        index = {p["sku_id"]: p for p in prices}
-        sku, _, _, minimum, maximum, step, _ = steam_sku(products, index)
-        price = index[sku]
-        factor = 1 + Decimal(str(price.get("markup_percent") or 0)) / 100
-        fixed = Decimal(str(price.get("markup_fixed") or 0))
+        _, _, _, minimum, maximum, step, _, factor, fixed = await _steam_source(currency)
         rate = float(validate("rate", cfg["rate"]))
         markup = float(validate("markup", cfg["steam"] or cfg["markup"]))
         rates = await steam_rates()
@@ -411,9 +424,7 @@ async def offers(product, recipient="", count=None, *, exact=False, currency="RU
         if not isinstance(currency, str) or currency not in CURRENCIES:
             raise ValueError("Выбери валюту кошелька Steam.")
     if product == "steam":
-        products, prices = await asyncio.gather(client.products(), client.pricelist())
-        index = {p["sku_id"]: p for p in prices}
-        sku, code, has_qty, low, high, step, catalog_currency = steam_sku(products, index)
+        sku, code, has_qty, low, high, step, catalog_currency, *_ = await _steam_source(currency)
         rates = await steam_rates()
         amount, approx = steam_amount(count, currency, rates, cfg["steamAdj"], low, high, step)
         details = dict(account=recipient, amount=amount, currency=currency, approx=approx,
@@ -424,7 +435,7 @@ async def offers(product, recipient="", count=None, *, exact=False, currency="RU
         if code != "account" or has_qty:
             details["fields"] = {code: recipient, "amount": amount, **({"quantity": 1} if has_qty else {})}
         fields = steam_fields(details)
-        quote = await client.quote(sku, fields)
+        quote = await (ns_topup if sku.startswith("ns:") else client).quote(sku, fields)
         usd = quote_cost(quote, fields, steam=True, catalog_currency=catalog_currency)
         return {count: (calc_price_rub(float(usd), rate, markup), sku, details, usd)}
     categories = await ns_topup.catalog()
@@ -790,7 +801,7 @@ async def checkout(uid, body, *, card=None):
         return await _steam_options(cfg, "Курс обновился. Выбери сумму заново.")
     use_coins = body.get("useCoins") is True or method == "coins"
     coins = body.get("expCoins", 0)
-    oid = (ns_topup.PREFIX if product in ("stars", "premium") else "gft_") + secrets.token_hex(12)
+    oid = (ns_topup.PREFIX if str(sku).startswith("ns:") else "gft_") + secrets.token_hex(12)
     details = fields if steam or is_esim or is_vps else {"username": recipient, "fields": fields}
     if card and not is_esim and not is_vps:
         # Keep Telegram presentation metadata separate from the supplier's fields.

@@ -1,4 +1,4 @@
-"""Telegram Stars и Premium через NS Gifts: тот же интерфейс заказа, что у giftapi.client.
+"""Telegram Stars, Premium и пополнение Steam через NS Gifts: тот же интерфейс заказа, что у giftapi.client.
 
 Номер заказа у поставщика выводится из нашего, поэтому повтор после обрыва связи
 находит уже созданный заказ, а повторная оплата того же номера у NS невозможна (409).
@@ -64,12 +64,34 @@ def resolve(categories, product, count, recipient):
     return found[0]
 
 
+async def steam():
+    """(sku, цена за 1 $ номинала, минимум, максимум, шаг). service_id=1 закреплён в документации NS.
+    Товар называется «RU | KZ | UA»: долларовые кошельки в нём не заявлены."""
+    for cat in await catalog():
+        for svc in cat.get("services") or []:
+            if svc["service_id"] != 1:
+                continue
+            fields = {f["key"]: f for f in cat.get("fields") or []}
+            price, amount = Decimal(str(svc["price"])), fields.get("amount") or {}
+            if (not {k for k, f in fields.items() if f.get("required")} <= {"account", "amount"}
+                    or "account" not in fields or None in (amount.get("min"), amount.get("max"))
+                    or svc.get("in_stock", 0) <= 0 or svc.get("currency") != "USD" or price <= 0):
+                raise GiftError()
+            return ("ns:1", price, *(Decimal(str(amount[k])) for k in ("min", "max")),
+                    Decimal(str(amount.get("step") or "0.01")))
+    raise GiftError()
+
+
 async def quote(sku, fields):
     for cat in await catalog():
         for svc in cat.get("services") or []:
             if f"ns:{svc['service_id']}" == sku and svc.get("in_stock", 0) > 0:
-                return {"currency": svc.get("currency"), "quote_id": str(svc["price"]),
-                        "total_amount": str(svc["price"])}
+                total = Decimal(str(svc["price"]))
+                extra = {}
+                if "amount" in fields:  # Steam: цена указана за 1 $ номинала
+                    total = (total * Decimal(str(fields["amount"]))).quantize(Decimal("0.0001"))
+                    extra = {"amount": fields["amount"], "denomination_currency": "USD"}
+                return {"currency": svc.get("currency"), "quote_id": str(total), "total_amount": str(total), **extra}
     raise GiftError()
 
 
@@ -109,7 +131,8 @@ async def create_order(oid, sku, fields, quote_id):
     if info and info["status"] != _UNPAID:
         raise GiftError(409)
     if info:
-        total = info["total_price"]
+        # У неоплаченного заказа NS сумму не отдаёт. Номер прежний, поэтому второй покупки не будет.
+        total = info.get("total_price") or quote_id
     else:
         total = (await api.create_order(int(sku.removeprefix("ns:")), fields=fields,
                                         custom_id=custom_id))["total_to_pay"]
@@ -122,7 +145,8 @@ async def create_order(oid, sku, fields, quote_id):
         raise GiftError(402)
     if status not in ("completed", "in_progress", "refunded"):
         raise GiftError()
-    return _order(oid, custom_id, "processing" if status == "in_progress" else status, paid.get("note"))
+    order = _order(oid, custom_id, "processing" if status == "in_progress" else status, paid.get("note"))
+    return dict(order, cost_usd=str(total))
 
 
 async def get_order(oid, custom_id):
