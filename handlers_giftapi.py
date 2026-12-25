@@ -342,7 +342,7 @@ async def confirm(message, uid, state, data, n, *, refreshed=None, notice="", ty
     if coins > 0:
         label = f"🪙 {coins}" + (f" + СБП {price-coins} ₽" if price > coins else " монеток")
         rows.append([(label if len(label) <= 24 else "🪙 Монетки + СБП", prefix+("mixed" if price > coins else "coins"))])
-    if product != "steam":
+    if product in gift_shop._PROMO_KEYS:
         rows.append([("✕ Убрать промокод", f"gft:unpromo:{product}:{token}") if promo else
                      ("🎟 Промокод", f"gft:promo:{product}:{token}")])
     back = "wallet" if view["selection"] else "amounts"
@@ -487,7 +487,7 @@ async def gift_callback(cb, state):
                 return await confirm(message, uid, state, data, data["quantity"])
             return await _show(message, state, data, *(await steam_menu(data["username"], args[1], token)))
         if action in ("promo", "unpromo", "review") and product != "steam" and data.get("confirmation"):
-            if action == "promo":
+            if action == "promo" and product in gift_shop._PROMO_KEYS:
                 async with _state_lock(state):
                     if await state.get_data() != data:
                         raise ValueError(_STALE)

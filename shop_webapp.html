@@ -3364,7 +3364,7 @@ async function openTelegramGift(product){
   select(n);
 }
 
-/* Промокод на Stars, Premium, eSIM, VPS и SMS-номера. На Steam промокоды не действуют. Скидку и сумму заново считает сервер. */
+/* Промокод на eSIM, VPS и SMS-номера. На Stars, Premium и Steam промокоды не действуют. Скидку и сумму заново считает сервер. */
 function giftPromo(product){const P=window._giftPromo;return P&&P.product===product?P:null;}
 function giftPromoPrice(product,full){
   const P=giftPromo(product);
@@ -3407,7 +3407,6 @@ function showGiftPrice(form,refresh,args,full,notice='',estimate='',resetAmount,
       : '@'+args.username+' · '+args.quantity+units+' · '+amount);
     pay.innerHTML='<button class="plan-buy">Перейти к оплате</button>';
     const buy=pay.firstChild;
-    if(args.product!=='steam')pay.prepend(giftPromoBox(args.product,full,()=>showGiftPrice(form,refresh,args,full,'',estimate,resetAmount,rateNote)));
     buy.onclick=()=>{
       const checkout_id=uuid();
       const coins=Math.min(Math.floor(window._coins||0),price);

@@ -1,4 +1,4 @@
-"""NEWYEAR: действует на номера SMS, кредиты и покупки в чате, но не на Steam."""
+"""NEWYEAR: действует на номера SMS, кредиты и покупки в чате, но не на Steam, Stars и Premium."""
 import json
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -21,10 +21,12 @@ def checked(promo=PROMO, ok=True, msg="OK"):
 
 
 class ExcludeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_no_code_works_on_steam_and_the_rest_does(self):
-        for promo in (PROMO, dict(PROMO, exclude_keys=None), dict(PROMO, service_key="steam")):
-            with checked(promo), self.assertRaisesRegex(gift_shop.PromoError, "Steam промокоды не действуют"):
-                await gift_shop.promo_percent(1, "ANY", "steam")
+    async def test_no_code_works_on_topups_and_the_rest_does(self):
+        for product, key in (("steam", "steam"), ("stars", "tgstars"), ("premium", "telegram")):
+            self.assertNotIn(product, gift_shop._PROMO_KEYS)
+            for promo in (PROMO, dict(PROMO, exclude_keys=None), dict(PROMO, service_key=key)):
+                with checked(promo), self.assertRaisesRegex(gift_shop.PromoError, "промокоды не действуют"):
+                    await gift_shop.promo_percent(1, "ANY", product)
         with checked():
             for product in gift_shop._PROMO_KEYS:
                 self.assertEqual(await gift_shop.promo_percent(1, "NEWYEAR", product), 10)
@@ -79,8 +81,33 @@ class SmsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await sms._budget_cost(dict(price_rub=150, full_price_rub=None)), 0.5)
 
 
-class ChatPromoTests(unittest.IsolatedAsyncioTestCase):
+class ChatNoPromoTests(unittest.IsolatedAsyncioTestCase):
     setUp = _Chat.setUp
+
+    async def test_no_button_and_saved_code_gives_full_price(self):
+        self.data["promo"] = "NEWYEAR"
+        with checked(), patch.object(chat, "kb", wraps=chat.kb) as kb:
+            await chat.confirm(self.message, 123, self.state, self.data.copy(), 50)
+        self.assertNotIn("promo:", str(kb.call_args_list))
+        self.assertEqual(self.data["expPrice"], 90)
+        self.assertNotIn("promo", self.data)
+
+    async def test_old_button_does_not_ask_for_a_code(self):
+        await chat.confirm(self.message, 123, self.state, self.data.copy(), 50)
+        self.state.set_state.reset_mock()
+        cb = AsyncMock(message=self.message, data=f"gft:promo:stars:{self.data['token']}")
+        cb.from_user.id = 123
+        await chat.gift_callback(cb, self.state)
+        self.assertNotIn(chat.GiftInput.promo, [c.args[0] for c in self.state.set_state.await_args_list])
+
+
+class ChatPromoTests(unittest.IsolatedAsyncioTestCase):
+    """Ввод кода в чате. Для Stars он выключен, здесь запрет снят."""
+    def setUp(self):
+        _Chat.setUp(self)
+        for p in (patch.dict(gift_shop._PROMO_KEYS, stars="tgstars"), patch.object(gift_shop, "_NO_PROMO", {})):
+            p.start()
+            self.addCleanup(p.stop)
 
     async def click(self, action, checkout=None):
         cb = AsyncMock(message=self.message, data=action)

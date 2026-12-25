@@ -5,6 +5,7 @@ import json
 import logging
 import time
 from decimal import Decimal
+from html import escape
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -85,7 +86,8 @@ def title(row):
 
 async def notify(uid, text, **kwargs):
     try:
-        await bot.send_message(uid, text, parse_mode=None, **kwargs)
+        # HTML нужен, чтобы premium_emoji подставил свои значки. Сам текст без разметки.
+        await bot.send_message(uid, escape(text, quote=False), parse_mode="HTML", **kwargs)
         return True
     except Exception as e:
         logging.warning("GiftAPI notification %s: %s", uid, type(e).__name__)

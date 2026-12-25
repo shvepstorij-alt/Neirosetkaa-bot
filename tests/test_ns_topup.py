@@ -183,6 +183,12 @@ class FulfilTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PromoTests(unittest.IsolatedAsyncioTestCase):
+    """Общий расчёт скидки в checkout. На самих Stars и Premium коды выключены, здесь запрет снят."""
+    def setUp(self):
+        for p in (patch.dict(gift_shop._PROMO_KEYS, premium="telegram"), patch.object(gift_shop, "_NO_PROMO", {})):
+            p.start()
+            self.addCleanup(p.stop)
+
     async def pay(self, promo_reply, **body):
         pool, conn = mock_pool()
         conn.fetchval.return_value = 1
@@ -216,6 +222,22 @@ class PromoTests(unittest.IsolatedAsyncioTestCase):
         ok = (True, "OK", dict(kind="percent", value=10, service_key=None))
         result, _, _ = await self.pay(ok, expPrice=1290)
         self.assertEqual((result["error"], result["price"]), ("stale", 1290))
+
+    async def test_premium_checkout_refuses_codes(self):
+        ok = (True, "OK", dict(kind="percent", value=10, service_key=None))
+        with patch.object(gift_shop, "_NO_PROMO", {"premium": "Telegram Premium"}):
+            result, conn, link = await self.pay(ok)
+        self.assertEqual(result["error"], "promo")
+        conn.execute.assert_not_called()
+        link.assert_not_awaited()
+
+
+class NotifyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_notice_is_escaped_html_so_own_emoji_apply(self):
+        with patch.object(gift_orders, "bot", Mock(send_message=AsyncMock())) as bot:
+            self.assertTrue(await gift_orders.notify(7, "✅ A <b> & \"B\""))
+        self.assertEqual(bot.send_message.await_args.args, (7, '✅ A &lt;b&gt; &amp; "B"'))
+        self.assertEqual(bot.send_message.await_args.kwargs, {"parse_mode": "HTML"})
 
 
 if __name__ == "__main__":
