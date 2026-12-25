@@ -695,7 +695,7 @@ async def esim_api(uid, action, body):
     raise ValueError("Неизвестный запрос eSIM.")
 
 
-_PROMO_KEYS = {"stars": "tgstars", "premium": "telegram", "steam": "steam", "esim": "esim",
+_PROMO_KEYS = {"stars": "tgstars", "premium": "telegram", "esim": "esim",
                "esim_topup": "esim", "vps": "vps", "vps_renew": "vps", "vps_addon": "vps", "sms": "sms"}
 
 
@@ -711,6 +711,8 @@ async def promo_percent(uid, code, product):
     from db import check_promo_for_user
     if not code:
         raise PromoError("Введи промокод")
+    if product == "steam":  # решение владельца 25.12.2026: наценка 5 % не выдерживает скидок
+        raise PromoError("На пополнение Steam промокоды не действуют")
     if product not in _PROMO_KEYS:
         raise PromoError("Промокод не действует на эту услугу")
     ok, msg, promo = await check_promo_for_user(code, uid)
@@ -721,8 +723,7 @@ async def promo_percent(uid, code, product):
     if promo.get("service_key") and promo["service_key"] != _PROMO_KEYS[product]:
         raise PromoError("Промокод действует для другого сервиса")
     if _PROMO_KEYS[product] in (promo.get("exclude_keys") or "").split(","):
-        raise PromoError(f"Промокод {code} не действует на " +
-                         ("пополнение Steam" if product == "steam" else "эту услугу"))
+        raise PromoError(f"Промокод {code} не действует на эту услугу")
     return int(promo["value"])
 
 

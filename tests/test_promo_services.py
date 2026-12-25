@@ -21,16 +21,18 @@ def checked(promo=PROMO, ok=True, msg="OK"):
 
 
 class ExcludeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_steam_is_excluded_and_the_rest_works(self):
+    async def test_no_code_works_on_steam_and_the_rest_does(self):
+        for promo in (PROMO, dict(PROMO, exclude_keys=None), dict(PROMO, service_key="steam")):
+            with checked(promo), self.assertRaisesRegex(gift_shop.PromoError, "Steam промокоды не действуют"):
+                await gift_shop.promo_percent(1, "ANY", "steam")
         with checked():
-            with self.assertRaisesRegex(gift_shop.PromoError, "NEWYEAR не действует на пополнение Steam"):
-                await gift_shop.promo_percent(1, "NEWYEAR", "steam")
-            for product in set(gift_shop._PROMO_KEYS) - {"steam"}:
+            for product in gift_shop._PROMO_KEYS:
                 self.assertEqual(await gift_shop.promo_percent(1, "NEWYEAR", product), 10)
 
-    async def test_other_codes_keep_working_on_steam(self):
-        with checked(dict(PROMO, exclude_keys=None)):
-            self.assertEqual(await gift_shop.promo_percent(1, "OTHER", "steam"), 10)
+    async def test_excluded_service_is_refused(self):
+        with checked(dict(PROMO, exclude_keys="vps,esim")):
+            with self.assertRaisesRegex(gift_shop.PromoError, "не действует на эту услугу"):
+                await gift_shop.promo_percent(1, "NEWYEAR", "esim")
 
 
 class SmsTests(unittest.IsolatedAsyncioTestCase):
