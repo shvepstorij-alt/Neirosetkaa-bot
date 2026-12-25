@@ -146,6 +146,11 @@ def terms(data, tx):
     if data["consent"]:
         rows += [[button("Оплатить по СБП", "sbp:" + token, style="success")],
                  [button("Оплатить картой РФ", "card:" + token)]]
+        coins = data.get("expCoins", 0)
+        if coins:
+            rest = data["expPrice"] - coins
+            rows += [[button(f"{coins} монет + СБП {money(rest)}" if rest else f"Монетками · {coins}",
+                             "coins:" + token, "p_coin")]]
     else:
         rows += [[button("Проверить данные", "need:" + token)]]
     return screen(f"<b>{cards.KINDS[data['kind']]}</b>\nНа карту ${data['quantity']}. "
@@ -393,20 +398,30 @@ async def checkout_step(state, uid, mid, action, token):
     if action in ("need", "terms", "agree"):
         if action == "agree" and not data["reviewed"]:
             return
-        data.update(reviewed=action != "need", consent=action == "agree" and not data["consent"])
+        data.update(reviewed=action != "need", consent=action == "agree" and not data["consent"],
+                    expCoins=min(data["expPrice"], await cards.coins(uid)))
         await state.update_data(pc=data)
         return need(data, tx) if action == "need" else terms(data, tx)
     if not data["consent"]:
         return terms(data, tx) if data["reviewed"] else need(data, tx)
-    result = await gift_shop.checkout(uid, dict(data, product=cards.PRODUCT, method=action),
-                                      card=dict(chat=uid, msg=mid))
-    if result.get("error") in ("stale", "consent"):
+    coins = data.get("expCoins", 0) if action == "coins" else 0
+    if action == "coins" and not coins:
+        return terms(data, tx)
+    method = ("coins" if coins == data["expPrice"] else "sbp") if coins else action
+    result = await gift_shop.checkout(uid, dict(data, product=cards.PRODUCT, method=method, useCoins=bool(coins),
+                                                expCoins=coins), card=dict(chat=uid, msg=mid))
+    if result.get("error") in ("stale", "consent", "price_changed"):
         return await confirm(state, uid, mid, data["quantity"], data["kind"], "Проверь условия и сумму.\n")
     if not result["ok"]:
         return fallback(result["msg"])
     await state.set_data(dict(oid=result["orderId"]))
     if not result.get("paid") and result.get("url"):
-        return invoice(result["rest"], result["orderId"], result["url"])
+        return invoice(result["rest"], result["orderId"], result["url"],
+                       f"Списали {coins} монет. Не оплатишь за сутки, вернём их.\n" if coins else "")
+    if coins and not result["rest"]:
+        info = await cards.order(await get_pool(), uid, result["orderId"])
+        if info["ok"] and info["state"] != "done":  # готовый код уже показала выдача
+            return status_view(info, result["orderId"])
 
 
 async def personal(uid, page, arg, bot=None):
@@ -463,7 +478,7 @@ async def recommend(state, uid, mid, kind, price):
 
 
 async def dispatch(cb, state, uid, mid, action, arg):
-    if action in ("terms", "need", "agree", "sbp", "card"):
+    if action in ("terms", "need", "agree", "sbp", "card", "coins"):
         return await checkout_step(state, uid, mid, action, arg)
     await state.clear()
     if action == "home":
@@ -532,7 +547,7 @@ async def card_callback(cb, state):
         try:
             view = await dispatch(cb, state, uid, mid, action, arg)
             if view:
-                oid = (await state.get_data()).get("oid") if action in ("sbp", "card") else None
+                oid = (await state.get_data()).get("oid") if action in ("sbp", "card", "coins") else None
                 await render(cb.bot, uid, target, view, state, oid)
         except Exception as exc:
             logging.warning("Payment card callback: %s", type(exc).__name__)

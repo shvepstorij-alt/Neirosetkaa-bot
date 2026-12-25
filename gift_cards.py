@@ -398,11 +398,16 @@ async def price_table(cfg):
 
 ORDER_SQL = (
     "SELECT g.fk_order_id,g.created_at,g.quantity,g.price_rub,g.status,g.payment_review_at,"
-    "g.checkout_url,COALESCE(g.fields_json->>'kind','issue') AS kind,f.status AS payment,c.id AS card_id,"
+    "g.checkout_url,COALESCE(g.fields_json->>'kind','issue') AS kind,f.status AS payment,f.amount_rub AS rest,c.id AS card_id,"
     "g.updated_at<NOW()-INTERVAL '5 minutes' AS delayed "
     "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id AND f.user_id=g.user_id "
     "LEFT JOIN payment_cards c ON c.order_id=g.fk_order_id AND c.uid=g.user_id AND c.status='active' "
     "WHERE g.user_id=$1 AND g.product='payment_card' ")
+
+
+async def coins(uid):
+    from db import get_coins
+    return max(0, int(await get_coins(uid) or 0))
 
 
 def order_state(row):
@@ -414,6 +419,8 @@ def order_state(row):
     if row["payment_review_at"] or status in ("failed", "needs_review", "partially_completed", "supplier_refunded"):
         return "review"
     if status == "pending" and row["payment"] == "pending":
+        if row.get("rest") == 0:  # оплачено монетками, доплаты нет
+            return "delayed" if row["delayed"] else "preparing"
         return "wait_pay"
     if status in ("paid", "processing"):
         return "delayed" if row["delayed"] else "preparing"
@@ -509,7 +516,8 @@ async def api(uid, action, body):
             if action == "pay":
                 from uuid import UUID
                 UUID(str(body["checkout_id"]))
-                if body.get("method") not in ("sbp", "card") or type(body.get("expPrice")) is not int:
+                if (body.get("method") not in ("coins", "sbp", "card") or type(body.get("expPrice")) is not int
+                        or type(body.get("useCoins", False)) is not bool or type(body.get("expCoins", 0)) is not int):
                     return INVALID
     except (ValueError, KeyError, TypeError, OverflowError):
         return INVALID
@@ -529,10 +537,10 @@ async def api(uid, action, body):
                     urls=urls, steps=steps, payGuide=INSTRUCTION.splitlines())
     if action == "quote":
         price, *_ = await offer(n, cfg, kind=kind)
-        return dict(ok=True, kind=kind, amount=n, price=price)
+        return dict(ok=True, kind=kind, amount=n, price=price, coins=await coins(uid))
     result = await shop.checkout(uid, dict(body, product=PRODUCT, quantity=n))
     if not result["ok"]:
-        return result if result["error"] in ("consent", "limit", "stale", "unavailable") else INVALID
+        return result if result["error"] in ("consent", "limit", "stale", "price_changed", "unavailable") else INVALID
     return dict(ok=True, orderId=result["orderId"], url=payment_url(result["url"]) if result["url"] else None,
                 rest=result["rest"])
 

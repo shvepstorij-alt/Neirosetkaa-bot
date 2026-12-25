@@ -61,6 +61,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.multiple(chat, get_pool=AsyncMock(return_value=self.pool),
                                          is_blocked=AsyncMock(return_value=False)))
         self.enterContext(patch.object(cards, "client", self.api))
+        self.enterContext(patch.object(cards, "coins", AsyncMock(return_value=0)))
         self.enterContext(patch.multiple(orders, get_pool=AsyncMock(return_value=self.pool),
                                          client=self.api, notify=AsyncMock(return_value=True)))
         self.body = dict(product=cards.PRODUCT, quantity=10, method="sbp", checkout_id=uuid4().hex, expPrice=1450,
@@ -140,6 +141,31 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await shop._existing_checkout(self.pool, 7, uuid4())
         shop._claimed_payment_link.assert_not_called()
+
+    async def test_chat_coin_buttons_and_checkout(self):
+        shop.get_setting.return_value = "1"
+        state = AsyncMock()
+        base = dict(self.body, uid=7, mid=13, reviewed=True, consent=False)
+        for balance, label, method, used in ((0, None, None, 0), (500, "500 монет + СБП", "sbp", 500),
+                                             (9999, "Монетками · 1450", "coins", 1450)):
+            cards.coins.return_value = balance
+            data = dict(base)
+            state.get_data.return_value = dict(pc=data)
+            token = data["checkout_id"]
+            text, kb = await chat.checkout_step(state, 7, 13, "agree", token)
+            found = [b.text for row in kb.inline_keyboard for b in row if (b.callback_data or "").startswith("pc:coins:")]
+            self.assertEqual(len(found), int(bool(label)))
+            result = dict(ok=True, orderId=OID, rest=1450-used, url="https://pay.fk.money/x" if used < 1450 else None)
+            with patch.object(shop, "checkout", AsyncMock(return_value=result)) as pay, patch.object(
+                    cards, "order", AsyncMock(return_value=dict(ok=True, state="preparing", title="Готовим код",
+                                                                text="", url=None, cardId=None))):
+                view = await chat.checkout_step(state, 7, 13, "coins", token)
+            if not label:
+                pay.assert_not_called()
+                continue
+            self.assertTrue(found[0].startswith(label))
+            self.assertEqual((pay.call_args.args[1]["method"], pay.call_args.args[1]["expCoins"]), (method, used))
+            self.assertIn("Списали 500" if used < 1450 else "Готовим код", view[0])
 
     async def test_key_from_bot_token(self):
         with patch.dict(os.environ, CARD_VOUCHER_KEY="", BOT_TOKEN="1:first"):

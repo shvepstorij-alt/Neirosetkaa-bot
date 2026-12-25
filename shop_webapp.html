@@ -2868,7 +2868,7 @@ function openPaymentCard(tab=''){
       if(!v.live())return;
       if(!d?.ok)return v.error(d);
       if(d.kind!==k||d.amount!==amount||!(d.price>0))return v.error({msg:noStock});
-      replace(w=>need(w,{kind:k,amount,price:d.price}));
+      replace(w=>need(w,{kind:k,amount,price:d.price,coins:d.coins}));
     });
   }
   function need(v,q,notice=''){
@@ -2895,10 +2895,13 @@ function openPaymentCard(tab=''){
       v.button('Дальше',proceed,'cta','disabled aria-describedby="pc-reason"'));
   }
   function checkout(v,q,notice=''){
-    const {kind:k,amount,price,termsVersion,checkout_id}=q;
+    const {kind:k,amount,price,termsVersion,checkout_id}=q, coins=Math.min(price,Math.max(0,Math.floor(q.coins)||0)), rest=price-coins;
+    const num=n=>Math.floor(n).toLocaleString('ru-RU');
     async function pay(method){
-      v.wait('Оплата','Создаём счёт…');
-      const d=await api('pay',{kind:k,amount,expPrice:price,method,consent:true,termsVersion,checkout_id});
+      const useCoins=method==='coins';
+      v.wait('Оплата',useCoins&&!rest?'Списываем монетки…':'Создаём счёт…');
+      const d=await api('pay',{kind:k,amount,expPrice:price,method:useCoins&&rest?'sbp':method,useCoins,expCoins:useCoins?coins:0,
+        consent:true,termsVersion,checkout_id});
       if(!v.live())return;
       if(d?.ok){
         if(d.url)openLink(d.url);
@@ -2908,6 +2911,11 @@ function openPaymentCard(tab=''){
         const next={...q,price:d.price,checkout_id:uuid()};
         stack[stack.length-2]=w=>need(w,next);
         return replace(w=>checkout(w,next,'Цена изменилась. Проверь новую сумму перед оплатой.'));
+      }
+      if(d?.error==='price_changed'){
+        const next={...q,coins:d.balance,checkout_id:uuid()};
+        stack[stack.length-2]=w=>need(w,next);
+        return replace(w=>checkout(w,next,'Баланс монеток изменился. Проверь суммы перед оплатой.'));
       }
       if(d?.error==='consent'){
         stack.pop();
@@ -2920,7 +2928,9 @@ function openPaymentCard(tab=''){
       box(row('card',label(k),k==='issue'?'На карте будет не меньше':'На карту поступит','$'+amount)+
           row('wallet','К оплате','Комиссии включены',rub(price)))+
       muted('Обслуживание $'+info.monthly+' в месяц. После выдачи код не возвращается. Сервис сам решает, принимать ли предоплаченную карту.')+
-      v.cta('Оплатить по СБП',()=>pay('sbp'))+v.button('Картой РФ',()=>pay('card')));
+      v.cta('Оплатить по СБП',()=>pay('sbp'))+v.button('Картой РФ',()=>pay('card'))+
+      (coins?v.button(rest?num(coins)+' монеток + СБП '+rub(rest):'Оплатить монетками · '+num(coins),()=>pay('coins'))+
+        muted('На балансе '+num(q.coins)+' монеток, 1 монетка = 1 ₽.'+(rest?' Если не доплатишь, вернём их через сутки.':'')):''));
   }
   const states={wait_pay:'Ждёт оплаты',preparing:'Готовим код',delayed:'Выдача задерживается',review:'На проверке',
     refunded:'Возврат',done:'Готово',closed:'Счёт закрыт'};

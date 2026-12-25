@@ -550,7 +550,9 @@ async def _existing_checkout(db, uid, checkout_id, recover=False, *, voice=False
         return None
     if row.get("product") == cards.PRODUCT:
         await require_card(uid, db)
-        if not card_request or card_request != (row.get("kind") or "issue", row["quantity"], row["payment_method"]):
+        if not card_request or card_request != (
+                row.get("kind") or "issue", row["quantity"], row["payment_method"],
+                row["price_rub"] - int(row["amount_rub"])):
             return cards.INVALID
     elif card_request:
         return cards.INVALID
@@ -569,7 +571,8 @@ async def _existing_checkout(db, uid, checkout_id, recover=False, *, voice=False
             status = await db.fetchval("SELECT status FROM fk_orders WHERE order_id=$1", oid)
         elif not url:
             if card_request:
-                url = await _claimed_payment_link(db, oid, uid, rest, row["payment_method"], 0, is_card=True)
+                url = await _claimed_payment_link(db, oid, uid, rest, row["payment_method"],
+                                                  row["price_rub"] - rest, is_card=True)
                 await require_card(uid, db)
             elif row.get("product") in vps.PRODUCTS:
                 url = await _vps_payment_link(db, oid, uid, rest, row["payment_method"], row["price_rub"] - rest)
@@ -822,9 +825,11 @@ async def checkout(uid, body, *, card=None):
         kind = body.get("kind")
         if kind not in cards.KINDS or (kind == "topup" and not await cards.has_card(await get_pool(), uid)):
             return cards.INVALID
-        card_request = kind, n, body.get("method")
-        if body.get("method") not in ("sbp", "card") or body.get("useCoins"):
-            raise ValueError("Выбери СБП или карту РФ.")
+        # Монетки входят в запрос: повтор того же счёта с другой суммой монеток недопустим.
+        with_coins = body.get("useCoins") is True or body.get("method") == "coins"
+        card_request = kind, n, body.get("method"), body.get("expCoins") if with_coins else 0
+        if body.get("method") not in ("coins", "sbp", "card"):
+            raise ValueError("Выбери способ оплаты.")
     steam = product == "steam"
     is_esim = product in esim.PRODUCTS
     is_vps = product in vps.PRODUCTS
@@ -990,10 +995,15 @@ async def checkout(uid, body, *, card=None):
         return {"ok": False, "error": "price_changed", "price": full_price, "balance": balance, **estimate,
                 "msg": "Баланс изменился. Проверь сумму монеток и подтверди ещё раз."}
     url = None
-    if is_card:
-        url = await _claimed_payment_link(pool, oid, uid, rest, method, 0, is_card=True)
-        await require_card(uid)
-        cards.payment_url(url)
+    if is_card and rest:
+        url = await _claimed_payment_link(pool, oid, uid, rest, method, coins, is_card=True)
+        try:
+            await require_card(uid)
+            cards.payment_url(url)
+        except Exception:
+            # Счёт клиент не увидит, поэтому монетки возвращаем сразу.
+            await _web_pay_rollback(oid, uid, coins)
+            raise
     elif rest and is_vps:
         url = await _vps_payment_link(pool, oid, uid, rest, method, coins)
     elif rest:
@@ -1005,6 +1015,10 @@ async def checkout(uid, body, *, card=None):
             await _web_pay_rollback(oid, uid, coins)
             raise ValueError("Ссылку создать не удалось. Попробуй ещё раз или выбери другой способ.")
     elif not await deliver_coin_order(oid, uid, price):
+        if is_card:
+            # Монетки уже списаны: показываем заказ, а не «раздел недоступен».
+            return {"ok": True, "orderId": oid, "url": None, "paidByCoins": False,
+                    "price": price, "rest": 0, "coinsUsed": coins}
         raise ValueError("Проверяем оплату. Не плати повторно, проверь «Мои покупки».")
     return {"ok": True, "orderId": oid, "url": url, "paidByCoins": not rest,
             "price": price, "rest": rest, "coinsUsed": coins}

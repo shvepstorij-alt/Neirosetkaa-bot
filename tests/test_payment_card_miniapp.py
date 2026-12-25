@@ -95,7 +95,7 @@ const topics=['Код не принимается','Нет письма','Про
   .map((title,i)=>({key:String(i),title,text:i===8?'Тест <img src=x onerror=alert(1)>':
     'Скопируй код кнопкой. Проверь почту и баланс Rewarble. Если код уже зачислен, продолжи шаги.'}));
 const fields={
-  info:[],quote:['kind','amount'],pay:['kind','amount','expPrice','method','consent','termsVersion','checkout_id'],
+  info:[],quote:['kind','amount'],pay:['kind','amount','expPrice','method','consent','termsVersion','checkout_id','useCoins','expCoins'],
   order:['orderId'],my:[],code:['cardId'],step:['cardId','step'],help:[],
   sub_add:['service','price','renewal'],sub_del:['id'],sub_remind:['id','on']
 };
@@ -108,7 +108,7 @@ async function run(browser,width,theme,style='c'){
   const errors=[],requests=[],logs=[],cards=[],history=[],subscriptions=[];
   const count=a=>requests.filter(x=>x.action===a).length;
   let state='wait_pay', fault='', version='v1', last, price, hasCard=false, denied=false;
-  let delayCode=false;
+  let delayCode=false, coins=0;
   function mock(action,b){
     assert.ok(Object.hasOwn(fields,action),action);
     assert.deepEqual(Object.keys(b).sort(),['initData',...fields[action]].sort());
@@ -138,23 +138,26 @@ async function run(browser,width,theme,style='c'){
       if(action==='quote'){
         if(fault==='unavailable'){fault='';return {ok:false,error:'unavailable',msg:'Нет в наличии'};}
         price=b.amount*110+(b.kind==='issue'?190:140);
-        return {ok:true,kind:b.kind,amount:b.amount,price};
+        return {ok:true,kind:b.kind,amount:b.amount,price,coins};
       }
       assert.equal(b.consent,true);
       assert.equal(b.termsVersion,version);
       assert.equal(b.expPrice,price);
       assert.match(b.checkout_id,/^[a-f0-9-]{36}$/);
-      assert.ok(['sbp','card'].includes(b.method));
+      assert.ok(['sbp','card','coins'].includes(b.method));
+      assert.equal(b.expCoins,b.useCoins?Math.min(price,coins):0);
+      assert.equal(b.method==='coins',b.useCoins&&b.expCoins===price);
       if(fault){
         const error=fault;fault='';
         if(error==='stale')return {ok:false,error,msg:'Цена изменилась',price:++price};
+        if(error==='price_changed')return {ok:false,error,price,balance:coins=400,msg:'Баланс изменился'};
         if(error==='consent')version='v2';
         return {ok:false,error,msg:error==='limit'?'Достигнут лимит счетов':'Нужно согласие'};
       }
       const orderId='test-'+(history.length+1);
       history.unshift({orderId,date:'2026-12-26',kind:b.kind,amount:b.amount,price,state});
       last=history[0];
-      return {ok:true,orderId,url:payment,rest:price};
+      return {ok:true,orderId,url:b.method==='coins'?null:payment,rest:price-b.expCoins};
     }
     if(action==='order'){
       assert.equal(b.orderId,last.orderId);
@@ -274,12 +277,17 @@ async function run(browser,width,theme,style='c'){
     fault='consent';await tap('Оплатить по СБП');await see('Условия обновились');await shot('consent');
     await consent();
     fault='limit';await tap('Картой РФ');await see('Достигнут лимит');await shot('limit');
-    await tap('К выбору суммы');await tap(/^\$10/);await consent();
+    await tap('К выбору суммы');coins=5000;await tap(/^\$10/);await consent();await shot('coins-full');
+    fault='price_changed';await tap(/^Оплатить монетками/);await see('Баланс монеток изменился');await shot('coins-mixed');
+    fault='limit';await tap(/^400 монеток \+ СБП/);await see('Достигнут лимит');
+    assert.equal(requests.at(-1).method,'sbp');assert.equal(requests.at(-1).expCoins,400);
+    coins=0;await tap('К выбору суммы');await tap(/^\$10/);await consent();
+    assert.equal(await pc.getByText('монет').count(),0);
     fault='pay-offline';await tap('Оплатить по СБП');await see('Нет связи');
     const checkout=requests.at(-1).checkout_id;
     await btn('Повторить').evaluate(b=>{b.click();b.click();});
     await see(states.wait_pay[0]);
-    assert.equal(count('pay'),5);
+    assert.equal(count('pay'),7);
     assert.equal(requests.filter(r=>r.action==='pay').at(-1).checkout_id,checkout);
     assert.equal(await currentLink(),payment);
     await shot('wait_pay');
