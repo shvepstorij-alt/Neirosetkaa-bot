@@ -23,6 +23,7 @@ from giftapi import username, quantity, steam_login
 class GiftInput(StatesGroup):
     recipient = State()
     number = State()
+    promo = State()
     setting = State()
 
 
@@ -63,7 +64,8 @@ def _state_lock(state):
 async def _leave_gift_input(handler, event, data):
     if (event.data or "").startswith(("menu_", "show_profile", "profile_history", "back_main", "new_main")):
         state = data.get("state")
-        if state and await state.get_state() in (GiftInput.recipient.state, GiftInput.number.state):
+        if state and await state.get_state() in (GiftInput.recipient.state, GiftInput.number.state,
+                                                    GiftInput.promo.state):
             await state.clear()
     return await handler(event, data)
 
@@ -104,6 +106,8 @@ def _caption(product, prompt, data=None, *, hint=None, extra=()):
             lines.append(f"Количество: <b>{escape(str(n))} ⭐</b>")
         else:
             lines.append(f"Срок: <b>{escape(str(n))} мес.</b>")
+    if data.get("promo") and data.get("percent"):
+        lines.append(f"Промокод: <b>{escape(data['promo'])}</b> · скидка {data['percent']} %")
     price = data.get("expPrice", data.get("pay"))
     if price is not None:
         due = data.get("rest", price)
@@ -266,7 +270,7 @@ async def steam_recipient(message, state, n, *, card=None, custom=False):
     await _show(message, state, data, _caption("steam", prompt, selection), kb(_nav(back)))
 
 
-async def choose(message, state, product, name, *, selection=None, card=None, other=False):
+async def choose(message, state, product, name, *, selection=None, card=None, other=False, promo=None):
     if product == "steam":
         if not await gift_shop.enabled(product):
             raise ValueError("Пополнение Steam временно недоступно.")
@@ -274,6 +278,8 @@ async def choose(message, state, product, name, *, selection=None, card=None, ot
         offers = await gift_shop.offers(product, name)
     token = uuid4().hex
     data = dict(product=product, username=name, token=token, card=card, other=other, **(selection or {}))
+    if promo:
+        data["promo"] = promo
     async with _state_lock(state):
         await state.set_state(None)
         await state.set_data(data)
@@ -307,6 +313,14 @@ async def confirm(message, uid, state, data, n, *, refreshed=None, notice="", ty
     else:
         price, amount, estimate = refreshed["price"], refreshed["amount"], refreshed["estimate"]
         rate_note = refreshed.get("rate_note", "")
+    promo, percent = data.get("promo"), 0
+    if promo:
+        try:
+            percent = await gift_shop.promo_percent(uid, promo, product)
+            price = gift_shop.promo_price(price, percent)
+        except gift_shop.PromoError as exc:
+            promo = None
+            notice += f"{exc}. Цена без скидки.\n"
     coins = min(price, int(await get_coins(uid)))
     token = uuid4().hex
     async with _state_lock(state):
@@ -318,6 +332,8 @@ async def confirm(message, uid, state, data, n, *, refreshed=None, notice="", ty
                         expCoins=coins, checkout_id=token)
         if product == "steam":
             snapshot.update(currency=data["currency"], amount=amount, expEstimate=estimate, rate_note=rate_note)
+        if promo:
+            snapshot.update(promo=promo, percent=percent)
         view = dict(token=token, confirmation=snapshot, **snapshot, card=data.get("card"),
                     other=data.get("other"), selection=data.get("selection"), typed=typed or data.get("typed"))
         await state.set_data(view)
@@ -326,6 +342,9 @@ async def confirm(message, uid, state, data, n, *, refreshed=None, notice="", ty
     if coins > 0:
         label = f"🪙 {coins}" + (f" + СБП {price-coins} ₽" if price > coins else " монеток")
         rows.append([(label if len(label) <= 24 else "🪙 Монетки + СБП", prefix+("mixed" if price > coins else "coins"))])
+    if product != "steam":
+        rows.append([("✕ Убрать промокод", f"gft:unpromo:{product}:{token}") if promo else
+                     ("🎟 Промокод", f"gft:promo:{product}:{token}")])
     back = "wallet" if view["selection"] else "amounts"
     if view["typed"]:
         back = "number"
@@ -371,6 +390,11 @@ async def _number(message, state, data, *, current=False):
         await state.set_state(GiftInput.number)
         await state.set_data(data)
     await _show(message, state, data, _caption(product, prompt, data), kb(_nav(f"gft:{back}:{product}")))
+
+
+def _promo_screen(data, prompt):
+    product = data["product"]
+    return _caption(product, prompt, data), kb(_nav(f"gft:review:{product}:{data['token']}"))
 
 
 async def _error(message, state, data, reason, back):
@@ -436,7 +460,7 @@ async def gift_callback(cb, state):
                 return await steam_recipient(message, state, data["quantity"], card=card, custom=data.get("custom"))
             if action == "wallet" or (action == "amounts" and product != "steam"):
                 return await choose(message, state, product, name, card=card, other=data.get("other"),
-                                    selection=data.get("selection"))
+                                    selection=data.get("selection"), promo=data.get("promo"))
             view = dict(product=product, username=name, token=uuid4().hex, card=card, other=data.get("other"))
             if product == "steam":
                 view["currency"] = data["currency"]
@@ -462,6 +486,20 @@ async def gift_callback(cb, state):
             if data.get("quantity"):
                 return await confirm(message, uid, state, data, data["quantity"])
             return await _show(message, state, data, *(await steam_menu(data["username"], args[1], token)))
+        if action in ("promo", "unpromo", "review") and product != "steam" and data.get("confirmation"):
+            if action == "promo":
+                async with _state_lock(state):
+                    if await state.get_data() != data:
+                        raise ValueError(_STALE)
+                    await state.set_state(GiftInput.promo)
+                return await _show(message, state, data, *_promo_screen(data, "Пришли промокод одним сообщением."))
+            if action == "unpromo":
+                async with _state_lock(state):
+                    if await state.get_data() != data:
+                        raise ValueError(_STALE)
+                    data = {k: v for k, v in data.items() if k not in ("promo", "percent")}
+                    await state.set_data(data)
+            return await confirm(message, uid, state, data, data["quantity"])
         if action == "custom":
             return await _number(message, state, data, current=True)
         if action == "pick":
@@ -483,6 +521,8 @@ async def gift_callback(cb, state):
                               typed=data.get("typed"))
                 if product == "steam":
                     marker["currency"] = data["currency"]
+                if data.get("promo"):
+                    marker["promo"] = data["promo"]
                 await state.set_data(marker)
             result = await gift_shop.checkout(uid, dict(
                 snapshot, method="sbp" if method == "mixed" else method, useCoins=use_coins,
@@ -499,9 +539,10 @@ async def gift_callback(cb, state):
                               f"до {result['max']} ₽.\n{_RETRY}")
                     return await _show(message, state, marker, _caption(product, prompt, marker),
                                        kb(_nav("gft:amounts:steam")))
-                if result.get("error") not in ("price_changed", "stale"):
+                if result.get("error") not in ("price_changed", "stale", "promo"):
                     raise ValueError(result["msg"])
-                notice = "Баланс изменился." if result["error"] == "price_changed" else "Цена обновилась."
+                notice = {"price_changed": "Баланс изменился.", "stale": "Цена обновилась.",
+                          "promo": "Проверь сумму ещё раз."}[result["error"]]
                 return await confirm(message, uid, state, marker, data["quantity"], notice=notice+"\n",
                                      refreshed=result if product == "steam" else None)
             if result["paidByCoins"] or result.get("paid"):
@@ -549,6 +590,7 @@ async def gift_callback(cb, state):
 
 @dp.message(GiftInput.recipient, F.text, ~F.text.startswith("/"))
 @dp.message(GiftInput.number, F.text, ~F.text.startswith("/"))
+@dp.message(GiftInput.promo, F.text, ~F.text.startswith("/"))
 async def gift_input(message, state):
     data = await state.get_data()
     uid = message.from_user.id
@@ -559,6 +601,8 @@ async def gift_input(message, state):
     except Exception as exc:
         logging.debug("Gift input deletion: %s", type(exc).__name__)
     product = data["product"]
+    if await state.get_state() == GiftInput.promo.state:
+        return await _promo_input(message, state, data, uid)
     recipient = await state.get_state() == GiftInput.recipient.state
     try:
         if recipient:
@@ -585,6 +629,24 @@ async def gift_input(message, state):
         if not isinstance(exc, ValueError):
             reason = "Не получилось проверить заказ."
         await _error(message, state, data, reason, back)
+
+
+async def _promo_input(message, state, data, uid):
+    code = gift_shop.promo_code(message.text)
+    try:
+        await gift_shop.promo_percent(uid, code, data["product"])
+        async with _state_lock(state):
+            if await state.get_data() != data:
+                return
+            data = dict(data, promo=code)
+            await state.set_data(data)
+        await confirm(message, uid, state, data, data["quantity"])
+    except gift_shop.PromoError as exc:
+        await _show(message, state, data, *_promo_screen(
+            data, f"⚠️ {exc}. Пришли другой промокод или вернись к оплате."))
+    except Exception as exc:
+        logging.warning("GiftAPI promo %s: %s", data["product"], type(exc).__name__)
+        await _error(message, state, data, "Не получилось проверить промокод.", f"gft:amounts:{data['product']}")
 
 
 def _order_data(row, details):

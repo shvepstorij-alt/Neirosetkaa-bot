@@ -1008,8 +1008,10 @@ async def pay_coins_credits(cb: CallbackQuery, state: FSMContext):
     _price = p["price"]
     if _promo_code:
         _ok_p, _, _promo = await check_promo_for_user(_promo_code, uid)
-        if _ok_p and _promo and _promo.get("kind") == "percent":
+        if _ok_p and _promo and _promo.get("kind") == "percent" and not _promo.get("service_key"):
             _price = max(1, int(p["price"] * (100 - _promo["value"]) / 100))
+        else:
+            _promo_code = None
     user_coins = await get_coins(uid)
     coins_used = min(int(user_coins), _price)
     rest = max(0, _price - coins_used)
@@ -1081,9 +1083,10 @@ async def pay_coins_credits(cb: CallbackQuery, state: FSMContext):
                         raise _NoCoins()
                     await _c_cs2.execute(
                         "INSERT INTO fk_orders (order_id, user_id, credits, amount_rub, pack, "
-                        "coins_spent) VALUES ($1,$2,$3,$4,$5,$6) "
+                        "coins_spent, promo_code) VALUES ($1,$2,$3,$4,$5,$6,$7) "
                         "ON CONFLICT (order_id) DO NOTHING",
-                        order_id, uid, p["credits"], rest, key, coins_used)
+                        order_id, uid, p["credits"], rest, key, coins_used,
+                        _promo_code.strip().upper() if _promo_code else None)
         except _NoCoins:
             await cb.answer("Недостаточно монеток.", show_alert=True)
             return
@@ -2012,8 +2015,10 @@ async def pay_fk(cb: CallbackQuery, state: FSMContext):
     amount = p["price"]
     if promo_code:
         ok_p, _, promo = await check_promo_for_user(promo_code, uid)
-        if ok_p and promo["kind"] == "percent":
+        if ok_p and promo["kind"] == "percent" and not promo.get("service_key"):
             amount = max(1, int(p["price"] * (100 - promo["value"]) / 100))
+        else:
+            promo_code = None
 
     import time as _time
     order_id = f"{uid}_{int(_time.time())}{_rand_sfx()}"

@@ -145,7 +145,7 @@ async def create_order(oid, sku, fields, quote_id):
         raise GiftError(402)
     if status not in ("completed", "in_progress", "refunded"):
         raise GiftError()
-    order = _order(oid, custom_id, "processing" if status == "in_progress" else status, paid.get("note"))
+    order = _order(oid, custom_id, "processing" if status == "in_progress" else status, None if status == "completed" else paid.get("note"))
     return dict(order, cost_usd=str(total))
 
 

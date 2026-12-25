@@ -204,6 +204,7 @@ ALTER TABLE sms_orders ADD COLUMN IF NOT EXISTS admin_msg_id BIGINT;
 ALTER TABLE sms_orders ADD COLUMN IF NOT EXISTS log TEXT NOT NULL DEFAULT '';
 ALTER TABLE sms_orders ADD COLUMN IF NOT EXISTS tried TEXT NOT NULL DEFAULT '';
 ALTER TABLE sms_orders ADD COLUMN IF NOT EXISTS last_error TEXT NOT NULL DEFAULT '';
+ALTER TABLE sms_orders ADD COLUMN IF NOT EXISTS full_price_rub INTEGER;
 """
 _ready = False
 
@@ -314,9 +315,10 @@ def _flag(iso: str) -> str:
 # ── покупка у поставщика ───────────────────────────────────────────────
 async def _budget_cost(o: dict) -> float:
     """Сколько можно заплатить поставщику за номер, чтобы не уйти в минус:
-    цена клиента минус наценка, в долларах. Замена номера идёт в этих рамках."""
+    цена без промокода минус наценка, в долларах. Замена номера идёт в этих рамках.
+    Скидка уменьшает нашу наценку, а не выбор номеров для клиента."""
     try:
-        return max(0.0, (int(o["price_rub"]) - await _markup()) / await _rate())
+        return max(0.0, (int(o.get("full_price_rub") or o["price_rub"]) - await _markup()) / await _rate())
     except Exception:
         return float(o.get("cost_usd") or 0)
 
@@ -969,13 +971,20 @@ async def api_sms_pay_handler(request):
     off = await find_offer(product, country, operator)
     if not off:
         return _json({"ok": False, "error": "not_found", "msg": "Номеров этой страны сейчас нет."})
-    price = price_rub(off["cost"], await _rate(), await _markup())
+    price = full_price = price_rub(off["cost"], await _rate(), await _markup())
+    import gift_shop
+    promo = gift_shop.promo_code(body.get("promo"))
+    if promo:
+        try:
+            price = gift_shop.promo_price(price, await gift_shop.promo_percent(int(uid), promo, "sms"))
+        except gift_shop.PromoError as e:
+            return _json({"ok": False, "error": "promo", "msg": str(e)})
     try:
         exp = int(body.get("expPrice")) if body.get("expPrice") is not None else None
     except Exception:
         exp = None
     if exp is not None and exp != price:
-        return _json({"ok": False, "error": "stale", "price": price})
+        return _json({"ok": False, "error": "stale", "price": full_price})
     coins_used = 0
     if use_coins:
         try:
@@ -996,20 +1005,24 @@ async def api_sms_pay_handler(request):
                                             reason=f"оплата заказа {order_id}", conn=conn):
                     return _json({"ok": False, "error": "coins", "msg": "Недостаточно монеток"})
             await conn.execute(
-                "INSERT INTO sms_orders (order_id,user_id,product,country,operator,cost_usd,price_rub,status) "
-                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+                "INSERT INTO sms_orders (order_id,user_id,product,country,operator,cost_usd,price_rub,status,full_price_rub) "
+                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
                 order_id, int(uid), product, country, off["operator"], off["cost"], price,
-                "paid" if full_coins else "pending")
+                "paid" if full_coins else "pending", full_price)
             if full_coins:
                 await conn.execute(
-                    "INSERT INTO fk_orders (order_id,user_id,credits,amount_rub,pack,coins_spent,status,paid_at) "
-                    "VALUES ($1,$2,0,0,$3,$4,'paid',NOW())",
-                    order_id, int(uid), f"sms:{product}:{country}", coins_used)
+                    "INSERT INTO fk_orders (order_id,user_id,credits,amount_rub,pack,coins_spent,promo_code,status,paid_at) "
+                    "VALUES ($1,$2,0,0,$3,$4,$5,'paid',NOW())",
+                    order_id, int(uid), f"sms:{product}:{country}", coins_used, promo or None)
+                # Вебхука не будет, поэтому промокод отмечаем сами в той же транзакции.
+                if promo:
+                    from db import mark_promo_used
+                    await mark_promo_used(promo, int(uid), conn)
             else:
                 await conn.execute(
-                    "INSERT INTO fk_orders (order_id,user_id,credits,amount_rub,pack,coins_spent) "
-                    "VALUES ($1,$2,0,$3,$4,$5)",
-                    order_id, int(uid), rest, f"sms:{product}:{country}", coins_used)
+                    "INSERT INTO fk_orders (order_id,user_id,credits,amount_rub,pack,coins_spent,promo_code) "
+                    "VALUES ($1,$2,0,$3,$4,$5,$6)",
+                    order_id, int(uid), rest, f"sms:{product}:{country}", coins_used, promo or None)
     url = None
     if not full_coins:
         if method == "card":

@@ -696,7 +696,7 @@ async def esim_api(uid, action, body):
 
 
 _PROMO_KEYS = {"stars": "tgstars", "premium": "telegram", "steam": "steam", "esim": "esim",
-               "esim_topup": "esim", "vps": "vps", "vps_renew": "vps", "vps_addon": "vps"}
+               "esim_topup": "esim", "vps": "vps", "vps_renew": "vps", "vps_addon": "vps", "sms": "sms"}
 
 
 class PromoError(ValueError):
@@ -720,6 +720,9 @@ async def promo_percent(uid, code, product):
         raise PromoError("Этот промокод не даёт скидку на покупки")
     if promo.get("service_key") and promo["service_key"] != _PROMO_KEYS[product]:
         raise PromoError("Промокод действует для другого сервиса")
+    if _PROMO_KEYS[product] in (promo.get("exclude_keys") or "").split(","):
+        raise PromoError(f"Промокод {code} не действует на " +
+                         ("пополнение Steam" if product == "steam" else "эту услугу"))
     return int(promo["value"])
 
 

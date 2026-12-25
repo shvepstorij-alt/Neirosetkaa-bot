@@ -44,7 +44,7 @@ class FakeNS:
         if isinstance(self.pay, Exception):
             raise self.pay
         self.orders[custom_id] = {"completed": 2, "refunded": 7, "in_progress": 10}.get(self.pay, 0)
-        return {"status": self.pay}
+        return {"status": self.pay, "note": "top-up confirmed"}
 
 
 class SupplierTests(unittest.IsolatedAsyncioTestCase):
@@ -74,6 +74,7 @@ class SupplierTests(unittest.IsolatedAsyncioTestCase):
         order = await self.buy(api)
         self.assertEqual((order["status"], order["external_id"]), ("completed", OID))
         self.assertEqual(UUID(order["id"]).version, 4)
+        self.assertIsNone(order["items"][0]["error_message"])
         self.assertEqual(api.created[0][:2], (2246, {"account_number": "alice"}))
         with self.assertRaises(GiftError) as e:
             await self.buy(api)

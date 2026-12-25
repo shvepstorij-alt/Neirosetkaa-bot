@@ -383,6 +383,8 @@ async def init_db():
             await conn.execute("ALTER TABLE promocodes ADD COLUMN service_key TEXT")
         except Exception:
             pass
+        # Услуги, на которые код НЕ действует, через запятую (NULL = без исключений)
+        await conn.execute("ALTER TABLE promocodes ADD COLUMN IF NOT EXISTS exclude_keys TEXT")
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS stars_payments (
                 charge_id   TEXT PRIMARY KEY,

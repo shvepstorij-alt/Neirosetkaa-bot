@@ -276,7 +276,7 @@
 .steam-form #gift-total{line-height:1.5;white-space:pre-line}
 #gift-self{flex:none;white-space:nowrap}
 #gift-count{width:42%;text-align:center}
-.gift-promo{margin:10px 0}.gift-promo button.promo-clr{background:none;border:0;padding:8px}
+.gift-promo{margin:10px 0}.sms-pay{min-width:0}.sms-line .sms-pay{flex:1 0 100%}.sms-line:has(.sms-pay){flex-wrap:wrap}.gift-promo button.promo-clr{background:none;border:0;padding:8px}
 #gift-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
 #gift-options button{padding:12px 2px;font-size:15px}
 #gift-options .pm-wait{grid-column:1/-1;padding:18px 10px}
@@ -3364,7 +3364,7 @@ async function openTelegramGift(product){
   select(n);
 }
 
-/* Промокод на Stars, Premium, Steam, eSIM и VPS. Скидку и сумму заново считает сервер. */
+/* Промокод на Stars, Premium, Steam, eSIM, VPS и SMS-номера. Скидку и сумму заново считает сервер. */
 function giftPromo(product){const P=window._giftPromo;return P&&P.product===product?P:null;}
 function giftPromoPrice(product,full){
   const P=giftPromo(product);
@@ -3667,7 +3667,11 @@ function smsLines(btn,country){
   btn.parentNode.replaceChild(w,btn);
 }
 function smsMethod(btn,country,price,op){ op=op||'';
-  if(!btn)return; var w=document.createElement('div'); w.className='pay-methods';
+  if(!btn)return;
+  var full=price, promo=giftPromo('sms'), box=document.createElement('div'); box.className='sms-pay';
+  price=giftPromoPrice('sms',full);
+  box.append(giftPromoBox('sms',full,function(){smsMethod(box,country,full,op);}));
+  var w=document.createElement('div'); w.className='pay-methods'; box.append(w);
   var coins=Math.floor(window._coins||0); var h='';
   if(coins>=1&&price>0){
     h+= coins>=price
@@ -3676,11 +3680,13 @@ function smsMethod(btn,country,price,op){ op=op||'';
   }
   h+='<div class="pm sbp" onclick="smsPay(this,\''+country+'\',\'sbp\','+price+',0,\''+op+'\')">⚡ СБП</div>'
     +'<div class="pm card" onclick="smsPay(this,\''+country+'\',\'card\','+price+',0,\''+op+'\')">💳 Картой</div>';
-  w.innerHTML=h; btn.parentNode.replaceChild(w,btn);
+  w.innerHTML=h; w.dataset.promo=promo?promo.code:''; btn.parentNode.replaceChild(box,btn);
 }
 function smsPay(el,country,method,price,useCoins,op){
-  var row=el.parentNode; row.innerHTML='<div class="pm-wait">'+(useCoins?'Списываю монетки…':'Создаю ссылку на оплату…')+'</div>';
-  _api('/api/sms/pay',{product:window._smsProd,country:country,operator:op||'',method:method,useCoins:!!useCoins,expPrice:price}).then(function(d){
+  var row=el.parentNode, promo=row.dataset.promo||'', pb=row.parentNode.querySelector('.gift-promo'); if(pb)pb.remove();
+  row.innerHTML='<div class="pm-wait">'+(useCoins?'Списываю монетки…':'Создаю ссылку на оплату…')+'</div>';
+  _api('/api/sms/pay',{product:window._smsProd,country:country,operator:op||'',method:method,useCoins:!!useCoins,expPrice:price,promo:promo}).then(function(d){
+    if(d&&(d.ok||d.error==='promo'))window._giftPromo=null;
     if(d&&d.ok&&d.paidByCoins){
       window._coins=Math.max(0,(window._coins||0)-(d.coinsUsed||0));
       row.innerHTML='<div class="pm-wait" style="color:var(--green)">🪙 Оплачено!<br>Номер придёт в чат бота через несколько секунд, а затем и код из SMS.</div>'; return; }
@@ -3690,7 +3696,7 @@ function smsPay(el,country,method,price,useCoins,op){
     else if(d&&d.error==='card_failed') m='Картой не удалось — попробуй СБП'+(d.coinsBack?('. 🪙 '+d.coinsBack+'₽ вернулись на баланс.'):'');
     else if(d&&d.error==='unavailable') m='Сервис временно недоступен';
     else m=_h((d&&d.msg)||'Не получилось. Попробуй ещё раз');
-    row.innerHTML='<div class="pm-err">'+m+'</div>'+(d&&d.error==='stale'?'<div class="plan-buy" style="margin-top:8px" onclick="smsOffers(window._smsProd)">Обновить цены</div>':'');
+    row.innerHTML='<div class="pm-err">'+m+'</div>'+(d&&(d.error==='stale'||d.error==='promo')?'<div class="plan-buy" style="margin-top:8px" onclick="smsOffers(window._smsProd)">'+(d.error==='promo'?'Купить без скидки':'Обновить цены')+'</div>':'');
   });
 }
 
