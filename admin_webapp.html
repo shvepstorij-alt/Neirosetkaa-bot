@@ -998,7 +998,7 @@ window._navN=0;window._apiStale=false;
    выплату» дважды — две выплаты. Теперь такой же запрос, пока первый не
    вернулся, не отправляется. Чтения (загрузка экранов) не трогаем.
    Ревью 06.10.2026. */
-var _MUT_RE=/\/api\/admin\/(promo-create|promo-deactivate|plan-add|plan-delete|service-add|service-delete|balance|coins-grant|catalog\/edit|block|referral-set|feed-order-action|order-action|order-delete|shop-order-action|add-codes|release-codes|code-delete|claude-code-action|broadcast|sbc\/(?:save|op|copy|csv|test)|prices-save|recs-save|shopcats-save|shopdisplay-save|catsmeta-save|logo-save|logo-del|banners-save|banner-media|packs-save|model-price|setting-save|svc-save|claude-provider|nsg-product|nsg-bulk|giveaway-action|fin-settings|stock-add|stock-delete|sms)$/;
+var _MUT_RE=/\/api\/admin\/(promo-create|promo-deactivate|plan-add|plan-delete|service-add|service-delete|balance|coins-grant|catalog\/edit|block|referral-set|feed-order-action|gift-order-action|order-action|order-delete|shop-order-action|add-codes|release-codes|code-delete|claude-code-action|broadcast|sbc\/(?:save|op|copy|csv|test)|prices-save|recs-save|shopcats-save|shopdisplay-save|catsmeta-save|logo-save|logo-del|banners-save|banner-media|packs-save|model-price|setting-save|svc-save|claude-provider|nsg-product|nsg-bulk|giveaway-action|fin-settings|stock-add|stock-delete|sms)$/;
 var _MUT_PARTNER=['add','remove','payout','promo_set','fee_set','rate_set','bcstart'];
 var _inflight={};
 function _isMut(path,body){
@@ -1140,15 +1140,28 @@ function _payWhen(iso){
 
 /* Найти по ID */
 SCREENS["Найти по ID"]=function(){
-  return hdr("Найти пользователя")+'<div class="wrap"><label class="fl">Telegram ID или @ник</label><input class="f" id="find_q" placeholder="431818619 или @nick"/><button class="btn" onclick="doFind()">Найти</button><div id="findres"></div></div>';
+  setTimeout(function(){if(window._findQ)doFind();},0);
+  return hdr("Найти клиента или заказ")+'<div class="wrap"><label class="fl" for="find_q">Ник, имя, ID или номер заказа</label>'
+    +'<input class="f" id="find_q" autocapitalize="off" autocomplete="off" enterkeyhint="search" placeholder="@nick, 431818619 или № заказа" value="'+esc(window._findQ||'')+'" onkeydown="if(event.key===\'Enter\')doFind()"/>'
+    +'<div class="sub" style="margin:8px 2px 12px">Подойдёт и номер оплаты FreeKassa, и номер у поставщика.</div>'
+    +'<button class="btn" onclick="doFind()">Найти</button><div id="findres"></div></div>';
 };
 function doFind(){
-  var q=fv('find_q'); toast('Ищу…');
-  api('/api/admin/user-find',{q:q}).then(function(d){
-    var el=document.getElementById('findres'); if(!el)return;
-    if(!d.ok){el.innerHTML='<div class="note">'+(d.msg||'Не найдено')+'</div>';return;}
-    /* Найденного — сразу в полную карточку клиента (она в стеке «назад»). */
-    window._curUser=d.user; el.innerHTML=''; userOpen(d.user.id);
+  var q=fv('find_q').trim(),el=document.getElementById('findres'); window._findQ=q;
+  if(!q){toast('Введи ник, ID или номер');return;}
+  var n=_seq('find'); el.innerHTML=skel(3,62);
+  api('/api/admin/client-search',{q:q}).then(function(d){
+    if(!_seqOk('find',n))return;
+    el=document.getElementById('findres'); if(!el)return;
+    if(!d||!d.ok){el.innerHTML=errBox('doFind()');return;}
+    var us=d.users||[],os=d.orders||[],h='';
+    if(!us.length&&!os.length){el.innerHTML='<div class="note">Ничего не нашлось. Проверь номер или попробуй ник клиента.</div>';return;}
+    if(us.length)h+='<div class="glabel">Клиенты ('+us.length+(us.length>=20?', первые':'')+')</div>'+us.map(function(u){
+      return '<div class="row fx" onclick="userOpen('+u.id+')"><span class="ic">'+studioIcon('user')+'</span><div style="min-width:0;flex:1"><div class="lbl2">'+esc(u.user)+'</div>'
+        +'<div class="sub">'+esc(u.name)+' · ID '+u.id+'</div></div><span class="tag '+(u.paid?'g':'n')+'">'+(u.paid?('покупок '+nf(u.paid)):'не покупал')+'</span></div>';}).join('');
+    if(os.length){h+='<div class="glabel">Заказы ('+os.length+(os.length>=20?', последние':'')+')</div>';
+      window._feedOrders=window._feedOrders||{};os.forEach(function(o){window._feedOrders[o.id]=o;h+=_ofRow(o);});}
+    el.innerHTML=h;fxRun(el);
   });
 }
 function userCardHtml(u){
@@ -3422,11 +3435,16 @@ async function giftSettings(){
     ['premium','Наценка Premium, %',0,100],['threshold','Порог уведомления о балансе, $',0,999999999],
     ['steam','Наценка Steam, %',0,100],['steamAdj','Поправка к курсу Steam, %',-20,20],
     ['steamMin','Минимум пополнения Steam, ₽',1,999999999],['steamMax','Максимум пополнения Steam, ₽',1,999999999],
+    ['card','Наценка карты, %',0,100],
+    ['cardIssue','Выпуск, $',0,50],['cardTopup','Пополнение, $',0,50],
+    ['cardPercent','Комиссия, %',0,100],['cardMonthly','Обслуживание в месяц, $',0,50],
+    ['cardReserve','Запас, $',0,50],['cardDaily','Закупок в день на клиента',1,100000],
+    ['cardTotal','Закупок в день всего',1,100000],
     ['esim','Наценка eSIM, %',0,100],['esimMinMargin','Минимальная наценка eSIM, ₽',0,999999999]];
   const switches={stars:'Telegram Stars',premium:'Автовыдача Premium',steam:'Пополнение Steam',
-    esim:'Продажа eSIM',esimVoice:'eSIM со звонками и SMS',esimNotify:'Уведомления об остатке и сроке eSIM'};
+    card:'Выпуск карты',esim:'Продажа eSIM',esimVoice:'eSIM со звонками и SMS',esimNotify:'Уведомления об остатке и сроке eSIM'};
   box.innerHTML='<div class="panel list"><div class="line">'+adminPiece('wallet','mint')+esc(d.info)+'</div>'+
-    '<div class="note">'+esc(d.cbr)+'</div>'+
+    '<div class="note">'+esc(d.cbr)+'</div><div class="note">'+esc(d.cardInfo)+'</div>'+
     Object.keys(switches).map(k=>'<label class="line">'+adminPiece(k==='stars'?'star':'gift',k==='stars'?'peach':'lilac')+
       '<span class="grow">'+switches[k]+'</span>'+
       '<input style="width:24px;height:24px;accent-color:var(--cta)" type="checkbox" id="g-'+k+'On" '+(cfg[k+'On']==='1'?'checked':'')+'></label>').join('')+
@@ -3434,6 +3452,8 @@ async function giftSettings(){
     '<form>'+fields.map(([key,title,min,max])=>'<label class="fl" for="g-'+key+'">'+title+'</label>'+
       '<input class="f" type="number" inputmode="decimal" step="any" min="'+min+'" max="'+max+'" id="g-'+key+'" value="'+esc(cfg[key])+'" '+
       (key==='stars'||key==='premium'||key==='steam'?'placeholder="Общая наценка"':'required')+'>').join('')+
+    '<label class="fl" for="g-cardVerified">Проверенные сервисы карты, ключи через запятую</label>'+
+    '<input class="f" id="g-cardVerified" value="'+esc(cfg.cardVerified)+'">'+
     '<label class="fl" for="g-esimPopular">Популярные направления eSIM, коды через запятую</label>'+
     '<input class="f" id="g-esimPopular" required placeholder="TR,AE,EU,GLOBAL" value="'+esc(cfg.esimPopular)+'">'+
     '<div class="note">Наценки от 0 до 100 %. Оставь поле товара пустым для общей наценки. Поправка Steam от −20 до +20 % влияет на номинал в долларах и примерное зачисление. Для цены используется котировка GiftAPI и общий курс.</div>'+
@@ -5616,7 +5636,7 @@ function _ofDaysInner(){
   return extra+_OF_DAYS.map(function(x){return '<button class="'+((!window._ofDate&&window._ofDays===x[0])?'on':'')+'" onclick="window._ofDays='+x[0]+';window._ofDate=\'\';var dd=document.getElementById(\'of_date\');if(dd)dd.value=\'\';window._ofPage=0;document.getElementById(\'of_days\').innerHTML=_ofDaysInner();_ofLoad()">'+x[1]+'</button>';}).join('');
 }
 function _ofLoad(){
-  var b={filter:window._ofF||'all',q:window._ofQ||'',days:window._ofDays||7,date:window._ofDate||'',page:window._ofPage||0};
+  var b={filter:window._ofF||'all',svc:window._ofCards?'payment_card':'',q:window._ofQ||'',days:window._ofDays||7,date:window._ofDate||'',page:window._ofPage||0};
   var q=_seq('of');
   api('/api/admin/orders-feed',b).then(function(d){
     if(!_seqOk('of',q))return;
@@ -5634,6 +5654,7 @@ function _ofLoad(){
     }
     var c=d.counts||{};
     const filtersHint='<div class="sub" style="margin:12px 2px">«Нужно действие» здесь включает и ручные заказы, которые ждут тебя — на Сводке они отдельной строкой «Ручные».</div>';
+    h+='<div class="chiprow"><span class="fchip'+(window._ofCards?' on':'')+'" onclick="window._ofCards=!window._ofCards;window._ofPage=0;_ofLoad()">💳 Только карты</span></div>';
     h+='<div class="chiprow">'+_OF_F.map(function(x){
       var n=(x[0]==='all')?c.all:c[x[0]];
       return '<span class="fchip'+((window._ofF||'all')===x[0]?' on':'')+'" onclick="window._ofF=\''+x[0]+'\';window._ofPage=0;_ofLoad()">'+x[1]+'<b>'+(n||0)+'</b></span>';
@@ -5695,7 +5716,8 @@ function orderCard(id){
      берём с сервера по номеру. Раньше было «Открой заказ из списка заново». */
   if(!o.id){var _nv=window._navN;setTimeout(function(){_ocFetch(id,_nv)},0);
     return hdr("Заказ")+'<div class="wrap" id="ocwrap">'+skel(1,220)+skel(2,48)+'</div>';}
-  setTimeout(function(){if(!o.virtual)feedThread(id)},0);
+  var isGift=String(id).indexOf('gft_')===0;
+  setTimeout(function(){if(!o.virtual)feedThread(id);if(isGift)giftLoad(id);},0);
   var accL={chatgpt:'📧 Email',claude:'🏢 Organization',perplexity:'🆔 Аккаунт'}[o.svc]||'Аккаунт';
   var h=hdr("Заказ",(o.service||'')+(o.plan?(' · '+o.plan):''))+'<div class="wrap"><div class="block fx lvl-'+o.level+'">'
     +'<div style="font-weight:600;overflow-wrap:anywhere">'+(o.userId?('<a class="lnk" onclick="userOpen('+String(o.userId).replace(/[^0-9]/g,'')+')">'+esc(o.user||'')+' ›</a>'):esc(o.user||''))+'</div>'
@@ -5720,6 +5742,7 @@ function orderCard(id){
     if(o.userId)h+='<button class="btn sec" onclick="userOpen('+String(o.userId).replace(/[^0-9]/g,'')+')">👤 Карточка клиента</button>';
     return h+'</div>';
   }
+  if(isGift)h+='<div id="giftbox">'+skel(1,120)+'</div>';
   h+='<div id="feedthread"></div>';
   var paid=(o.status==='paid');
   /* Деньги остались у тебя, а заказ не выдан/отменён (возврат монеток при
@@ -5729,14 +5752,14 @@ function orderCard(id){
     h+='<button class="btn" onclick="_resolveOrder(\''+esc(id)+'\')">✅ Разобрался — деньги вернул / выдал</button>'
       +'<div class="note">Только отметка для панели: клиенту ничего не уйдёт, коды и статус заказа не меняются.</div>';
   }
-  if(paid&&!o.activated&&o.stageKey!=='cancelled'){
+  if(paid&&!isGift&&!o.activated&&o.stageKey!=='cancelled'){
     h+='<button class="btn" onclick="feedAct(\''+esc(id)+'\',\'manual\')">✅ '+(o.isAuto?'Активировали вручную':'Выполнено')+'</button>';
     if(o.isAuto)h+='<button class="btn sec" onclick="feedAct(\''+esc(id)+'\',\'resend\')" style="margin-top:8px">🔔 Повторно выдать активацию</button>';
   }
   if(o.userId)h+='<button class="btn sec" style="margin-top:8px" onclick="userOpen('+String(o.userId).replace(/[^0-9]/g,'')+')">👤 Карточка клиента</button>';
   h+='<button class="btn sec" style="margin-top:8px" onclick="'+(o.username?('tgLink(\''+String(o.username).replace(/[^A-Za-z0-9_]/g,'')+'\')'):('tgLinkId(\''+String(o.userId||'').replace(/[^0-9]/g,'')+'\')'))+'">✍️ Написать клиенту</button>';
   h+='<button class="btn sec" onclick="copyText(\''+(o.userId||'')+'\')" style="margin-top:8px">🆔 Копировать ID клиента ('+(o.userId||'')+')</button>';
-  if(paid)h+='<button class="btn danger" onclick="feedAct(\''+esc(id)+'\',\'cancel\')" style="margin-top:8px">🗑 Отменить заказ</button>';
+  if(paid&&!isGift)h+='<button class="btn danger" onclick="feedAct(\''+esc(id)+'\',\'cancel\')" style="margin-top:8px">🗑 Отменить заказ</button>';
   return h+'</div>';
 }
 
@@ -5746,6 +5769,41 @@ function orderCard(id){
    цифре, с которой пришёл. 08.10.2026 */
 function _rg(x){(window._RG=window._RG||[]).push(x);return window._RG.length-1;}
 function _idjs(s){return String(s==null?'':s).replace(/[^A-Za-z0-9_:\-\.]/g,'');}
+/* Заказ у поставщика: номер, статус, шаг карты и действия. Сам код не показываем. */
+function giftLoad(id){
+  api('/api/admin/order-get',{id:id}).then(function(d){
+    var el=document.getElementById('giftbox'); if(!el||el.dataset.id&&el.dataset.id!==id)return;
+    var g=d&&d.order&&d.order.gift;
+    if(!g){el.innerHTML=d&&d.ok?'':errBox('giftLoad(\''+_idjs(id)+'\')');return;}
+    function kv(k,v){return v?'<div class="kv"><span class="k">'+k+'</span><span style="overflow-wrap:anywhere;text-align:right">'+v+'</span></div>':'';}
+    var c=g.card,h='<div class="block fx"><h4>'+(c?'💳 '+esc(c.kind)+' · $'+nf(c.amount):'📦 Поставщик')+'</h4>'
+      +kv('Статус',esc(g.status))+(c?kv('Шаг клиента',esc(c.step)):'')
+      +kv('Создан',g.created?_payWhen(g.created):'')+kv('Выдан',g.completed?_payWhen(g.completed):'')
+      +(c?kv('Согласие с условиями',c.consent?_payWhen(c.consent):'')+kv('Код активирован',c.activated?_payWhen(c.activated):''):'')
+      +kv('Закупка',g.costUsd?('$'+esc(g.costUsd)):'')
+      +(g.uuid?'<div class="kv" style="cursor:pointer" onclick="copyText(\''+_idjs(g.uuid)+'\')"><span class="k">№ в '+esc(g.supplier)+'</span><span style="font-size:11px;word-break:break-all">'+esc(g.uuid)+' 📋</span></div>':'')
+      +(g.error?'<div class="note neg">'+esc(g.error)+'</div>':'')+(c?'<div class="sub" style="margin-top:6px">Код видит только клиент.</div>':'')+'</div>';
+    (g.actions||[]).forEach(function(a,i){h+='<button class="btn'+(a.id==='refund'||a.id==='close'?' danger':(i?' sec':''))+'" style="margin-bottom:8px" onclick="giftAct(\''+_idjs(id)+'\',\''+a.id+'\')">'+esc(a.label)+'</button>';});
+    el.innerHTML=h;fxRun(el);
+  });
+}
+var _GIFT_ASK={
+  retry:['Повторить выдачу?','Бот сначала сверит заказ с поставщиком и купит заново, только если покупки точно не было.','Да, повторить'],
+  resend:['Отправить ещё раз?','Клиент получит сообщение с заказом в чате бота.','Да, отправить'],
+  recode:['Обновить код?','Бот возьмёт у поставщика уже купленный код. Новой покупки не будет.','Да, обновить'],
+  refund:['Вернуть монетами?','Клиент получит полную цену заказа монетками магазина. Отменить нельзя.','Да, вернуть'],
+  close:['Закрыть вручную?','Заказ станет выполненным без выдачи ботом. Делай так, только если выдал всё сам.','Да, закрыть']};
+function giftAct(id,action){
+  var run=function(){
+    if(window._giftBusy)return; window._giftBusy=true; toast('…');
+    api('/api/admin/gift-order-action',{id:id,action:action}).then(function(d){
+      window._giftBusy=false; toast((d&&d.msg)||'Нет ответа. Открой заказ заново и проверь статус.');
+      delete (window._feedOrders||{})[id]; ATT=null;
+      if(document.getElementById('giftbox')){app.innerHTML=orderCard(id);syncBack();}
+    },function(){window._giftBusy=false;toast('Нет ответа. Открой заказ заново и проверь статус.');});
+  };
+  var a=_GIFT_ASK[action]; if(a)_gwConfirm2(a[0],a[1],a[2],run);else run();
+}
 /* Открыть заказ откуда угодно: из кэша или запросом по id. */
 function orderOpen(id){id=String(id||'');if(!id)return;leaf(function(){return orderCard(id)});}
 function _ocFetch(id,nav){
@@ -5911,6 +5969,17 @@ function _ucLoad(uid,nav){
       +'<div class="kv"><span class="k">Последняя активность</span><span>'+esc(u.lastActive||'—')+'</span></div>'
       +(M.first?'<div class="kv"><span class="k">Первая / последняя покупка</span><span>'+esc(M.first)+'<br>'+esc(M.last)+'</span></div>':'')
       +'</div>';
+    /* Карта для оплаты */
+    var K=d.cards;
+    if(K){
+      h+='<div class="block fx"><h4>💳 Карта для оплаты</h4>'
+        +'<div class="kv"><span class="k">Выпусков / пополнений</span><span>'+nf(K.issued)+' / '+nf(K.topups)+'</span></div>'
+        +'<div class="kv"><span class="k">Оплачено</span><span>'+rub(K.rub)+' · на карту $'+nf(K.usd)+'</span></div>'
+        +K.orders.map(function(x){return '<div class="kv" style="cursor:pointer" onclick="orderOpen(\''+_idjs(x.id)+'\')"><span class="k">'+esc(x.kind)+' · $'+nf(x.amount)+'<br><span style="font-size:11px">'+(x.num?('#'+x.num+' · '):'')+_payWhen(x.created)+(x.fk?(' · FK '+esc(x.fk)):'')+'</span></span>'
+          +'<span style="text-align:right">'+rub(x.rub)+' ›<br><span class="sub">'+esc(x.status)+(x.step?(' · '+esc(x.step)):'')+'</span></span></div>';}).join('')
+        +K.subs.map(function(s){return '<div class="kv"><span class="k">🔔 '+esc(s.service)+' · $'+esc(s.price)+'</span><span>'+esc(s.date)+(s.remind?'':' · без напоминания')+'</span></div>';}).join('')
+        +'</div>';
+    }
     /* Подписки и коды */
     var subs=d.subs||[],pend=(d.pending||[]).filter(function(p){return p.live;});
     if(subs.length||pend.length||u.gptEmail||u.gptOrg){

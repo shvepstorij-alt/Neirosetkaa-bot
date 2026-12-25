@@ -796,6 +796,7 @@ FIELDS = {"rate": "Общий курс с NS.Gifts, ₽", "markup": "Общая 
           "stars": "Наценка Stars, %", "premium": "Наценка Premium, %", "threshold": "Порог баланса, $",
           "steam": "Наценка Steam, %", "steamAdj": "Поправка к курсу Steam, %",
           "steamMin": "Минимум Steam, ₽", "steamMax": "Максимум Steam, ₽",
+          "card": "Наценка за выпуск карты, %",
           "esim": "Наценка eSIM, %", "esimMinMargin": "Минимальная наценка eSIM, ₽",
           "esimPopular": "Популярные eSIM"}
 
@@ -807,9 +808,9 @@ async def owner_menu(message):
     except Exception:
         info = "Баланс недоступен. Проверь подключение."
     rows = [[(f"{text} · {cfg[k] or 'общая'}", "adm_gft:set:"+k)] for k, text in FIELDS.items()]
-    for key in (*PRESETS, "esim", "esimNotify"):
+    for key in (*PRESETS, "card", "esim", "esimNotify"):
         on = cfg[key+"On"] == "1"
-        name = {"esim": "eSIM", "esimNotify": "Уведомления eSIM"}.get(key, key.title())
+        name = {"card": "Выпуск карты", "esim": "eSIM", "esimNotify": "Уведомления eSIM"}.get(key, key.title())
         rows.append([(name + (" · 🟢 вкл" if on else " · ⚪ выкл"),
                       f"adm_gft:switch:{key}:{int(not on)}")])
     rows.extend([[("Проблемные заказы", "adm_gft:problems")],
@@ -817,7 +818,7 @@ async def owner_menu(message):
                  [("🔍 Steam: диагностика", "adm_gft:steam")],
                  [("🔍 eSIM: диагностика", "adm_gft:esim")],
                  [("← Админка", "adm_back")]])
-    await message.answer(f"⭐ GiftAPI\n{info}\n{await gift_shop.cbr_info()}\n\nНажми на параметр, чтобы изменить его.", reply_markup=kb(*rows))
+    await message.answer(f"⭐ GiftAPI\n{info}\n{await gift_shop.cards.diagnostics()}\n{await gift_shop.cbr_info()}\n\nНажми на параметр, чтобы изменить его.", reply_markup=kb(*rows))
 
 
 @dp.callback_query(F.data.startswith("adm_gft:"))

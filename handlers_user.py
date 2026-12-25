@@ -280,9 +280,12 @@ async def cmd_start(message: Message, state: FSMContext):
             coins_line=_coins_line,
         )
 
+    if parts[1:] == ["payment_card"]:
+        from handlers_cards import start
+        return await start(message, uid)
     await message.answer("Быстрые действия доступны на клавиатуре под чатом.",
                          reply_markup=kb_reply(is_admin), parse_mode="HTML")
-    await show_section(message, "start", text, kb_main())
+    await show_section(message, "start", text, kb_main(message.from_user.id))
 
     # Deep-link из мини-аппки (лента рекомендаций): /start shop_<key> — открыть сервис
     if len(parts) > 1 and parts[1].startswith("shop_"):
@@ -517,7 +520,7 @@ async def back_main(cb: CallbackQuery, state: FSMContext):
     await state.clear()
     credits = await get_credits(cb.from_user.id)
     text = f"<b>Главное меню</b>\n\n{tg_name(cb.from_user.first_name)}, твой баланс: <b>{credits} кр</b>"
-    await show_section(cb.message, "start", text, kb_main(), edit=True)
+    await show_section(cb.message, "start", text, kb_main(cb.from_user.id), edit=True)
     await cb.answer()
 
 @dp.callback_query(F.data == "menu_gen")
@@ -581,7 +584,7 @@ async def new_main_from_photo(cb: CallbackQuery, state: FSMContext):
     """Главное меню новым сообщением (для фото/видео где нельзя edit_text)."""
     await state.clear()
     credits = await get_credits(cb.from_user.id)
-    await show_section(cb.message, "start", f"<b>Главное меню</b>\n\n<b>Баланс: {credits} кр</b>", kb_main())
+    await show_section(cb.message, "start", f"<b>Главное меню</b>\n\n<b>Баланс: {credits} кр</b>", kb_main(cb.from_user.id))
     await cb.answer()
 
 # ══════════════════════════════════════════════════════════
@@ -636,7 +639,7 @@ async def reply_main_menu(message: Message, state: FSMContext):
     await state.clear()
     credits = await get_credits(message.from_user.id)
     text = f"<b>Главное меню</b>\n\n{tg_name(message.from_user.first_name)}, твой баланс: <b>{credits} кр</b>"
-    await show_section(message, "start", text, kb_main())
+    await show_section(message, "start", text, kb_main(message.from_user.id))
 
 
 @dp.message(F.text.contains("Создать фото"), StateFilter("*"))

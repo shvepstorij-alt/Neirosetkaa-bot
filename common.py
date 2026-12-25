@@ -724,6 +724,7 @@ async def fk_check_order_status(order_id: str, *, for_cancel=False) -> dict | No
                         return {
                             "status": "paid",
                             "amount": amount,
+                            "currency": order.get("currency", "RUB"),
                             "fk_order_id": fk_internal_id,
                             "merchant_order_id": merchant_id_fk,
                         }
@@ -3200,7 +3201,7 @@ _WEBAPP_ASSET_TYPES = {"webp": "image/webp", "png": "image/png", "woff": "font/w
 
 async def webapp_asset_handler(request: web.Request) -> web.StreamResponse:
     name = request.match_info.get("name", "")
-    if not _WEBAPP_ASSET_RE.match(name):
+    if not _WEBAPP_ASSET_RE.fullmatch(name):
         return web.Response(status=404)
     path = os.path.join(_WEBAPP_ASSETS_DIR, name)
     if not os.path.isfile(path):
@@ -4149,6 +4150,8 @@ def _fin_pack(pack, credits=0, nsg_name=""):
             return "vps", "VPS", "🖥", 0, gift_orders.label(p, nsg_name)
         if p.startswith(("gft:esim:", "gft:esim_topup:")):
             return "esim", "eSIM", "🌍", 0, gift_orders.label(p, nsg_name)
+        if p.startswith("gft:payment_card:"):
+            return "payment_card", "Выпуск карты", "💳", 0, gift_orders.label(p, nsg_name)
         if p.startswith("gft:steam:"):
             return "steam", "Steam", "🎮", 0, gift_orders.label(p, nsg_name)
         stars = p.startswith("gft:stars:")
@@ -5221,6 +5224,7 @@ _ADM_FEED_SELECT = (
     "       COALESCE(f.coins_spent,0) AS coins, f.paid_at, f.created_at, f.fk_intid, "
     "       COALESCE(u.username,'') AS username, COALESCE(u.full_name,'') AS full_name, "
     "       n.status AS nst, n.price_rub AS nprice, COALESCE(n.service_name,g.fields_json->>'username',g.fields_json::text) AS nname, g.status AS gst, " + GIFT_NET_COST_SQL + " AS gusd, "
+    "       (SELECT c.step FROM payment_cards c WHERE c.order_id=g.fk_order_id AND c.uid=f.user_id) AS card_step, "
     "       n.delivered_at AS ndel "
     "FROM fk_orders f LEFT JOIN users u ON u.user_id=f.user_id "
     "LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "
@@ -5236,6 +5240,10 @@ def _adm_feed_item(r, s, off, stamt: dict) -> dict:
     k, name, emoji, idx, pname = _fin_pack(r["pack"], r["credits"] or 0, r["nname"] or "")
     coins = int(r["coins"] or 0)
     is_stars = (r["pm"] == "stars")
+    if k == "payment_card":
+        import admin_clients
+        name = "Пополнение карты" if "Пополнение" in pname else "Выпуск карты"
+        pname = " · ".join(filter(None, ("$" + r["pack"].rsplit(":", 1)[-1], admin_clients.STEP.get(r.get("card_step")))))
     amt = 0 if is_stars else int(r["amount_rub"] or 0)
     if k == "appstore" and coins > 0 and r["nprice"] is not None:
         amt = min(amt, max(0, int(r["nprice"] or 0) - coins))
@@ -5546,6 +5554,9 @@ async def api_admin_order_get_handler(request: web.Request) -> web.Response:
                     issued = await gift_shop.esim.admin_list(conn, oid)
                     if issued:
                         m[oid]["esims"] = issued
+                if oid in m and oid.startswith("gft_"):
+                    import admin_clients
+                    m[oid]["gift"] = await admin_clients.gift_info(conn, oid)
         o = m.get(oid)
         if not o:
             return web.json_response({"ok": False, "msg": "Заказ не найден"})
@@ -5646,6 +5657,7 @@ _ADM_EV_LABELS = {
     "manual_activated": "✅ Активировано вручную (клиент нажал)",
     "claude_manual_activated": "✅ Claude: вручную (клиент нажал)",
     "batch_expired": "⌛ Сгорели кредиты", "ref_bonus": "👥 Реферальный бонус",
+    "admin_gift": "🛠 Действие по заказу",
 }
 
 
@@ -5776,6 +5788,14 @@ async def api_admin_user_card_handler(request: web.Request) -> web.Response:
                 logging.error(f"user-card orders {uid}: {_e2}", exc_info=True)
                 warn.append("Заказы клиента не прочитались.")
 
+            pay_cards = None
+            try:
+                import admin_clients
+                pay_cards = await admin_clients.client_cards(conn, uid)
+            except Exception as _e_pc:
+                logging.error("user-card cards: %s", type(_e_pc).__name__)
+                warn.append("Карты для оплаты не прочитались.")
+
             subs, pend = [], []
             for svc_k, (tbl, ptbl, acol) in _ADM_CODE_SVC.items():
                 try:
@@ -5854,7 +5874,7 @@ async def api_admin_user_card_handler(request: web.Request) -> web.Response:
                 logging.error(f"user-card events {uid}: {_e7}")
                 warn.append("История событий не прочиталась.")
         return web.json_response({"ok": True, "user": prof, "money": money, "orders": orders,
-                                  "subs": subs, "pending": pend, "gens": gens, "refs": refs,
+                                  "cards": pay_cards, "subs": subs, "pending": pend, "gens": gens, "refs": refs,
                                   "promos": promos, "events": events, "warnings": warn})
     except Exception as _e:
         logging.error(f"api_admin_user_card: {_e}", exc_info=True)
@@ -5911,6 +5931,9 @@ async def api_admin_orders_feed_handler(request: web.Request) -> web.Response:
                 where.append(f"(f.fk_intid = ${n-3} OR CAST(f.num AS TEXT) = ${n-2} "
                              f"OR f.order_id ILIKE ${n-1} OR u.username ILIKE ${n} "
                              f"OR CAST(f.user_id AS TEXT) = ${n-2})")
+            only_cards = body.get("svc") == "payment_card"
+            if only_cards:
+                where.append("f.pack LIKE 'gft:payment_card:%'")
             rows = await conn.fetch(
                 _ADM_FEED_SELECT +
                 f"WHERE {' AND '.join(where)} "
@@ -5918,7 +5941,7 @@ async def api_admin_orders_feed_handler(request: web.Request) -> web.Response:
             states = await _adm_order_states(conn, rows, cfg["kv"], off)
             _stamt = await _adm_stars_amounts(conn, rows, off)
             money = None
-            if not q:
+            if not q and not only_cards:
                 money = (await _fin_collect(conn, a, b, off, cfg, detail=False))["totals"]
             # Пакеты кредитов за Stars заказа в fk_orders не имеют — без этого
             # их не было бы в списке, хотя в «Деньгах» они есть.
@@ -5951,6 +5974,8 @@ async def api_admin_orders_feed_handler(request: web.Request) -> web.Response:
             _qq = q.lstrip("#@").lower()
             star_rows = [x for x in star_rows
                          if _qq and (_qq == str(x["user_id"]) or _qq == (x["username"] or "").lower())]
+        if only_cards:
+            star_rows = []
         counts = {"all": len(rows) + len(star_rows), "act": 0, "wait": 0, "done": len(star_rows), "off": 0}
         items = []
         if flt in ("all", "done"):
@@ -9997,7 +10022,8 @@ async def api_admin_settings_handler(request: web.Request) -> web.Response:
                 info = await gift_shop.diagnostics(body.get("action"), body.get("dest", "TR"))
             except Exception:
                 info = "GiftAPI недоступен. Проверь подключение."
-            return web.json_response({"ok": True, "giftapi": cfg, "info": info, "cbr": await gift_shop.cbr_info()})
+            return web.json_response({"ok": True, "giftapi": cfg, "info": info, "cbr": await gift_shop.cbr_info(),
+                                      "cardInfo": await gift_shop.cards.diagnostics()})
         welcome = await get_setting("welcome_extra", "")
         from install_guides import settings_payload
         install_payload = await settings_payload(get_setting)
@@ -16489,6 +16515,11 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             _fkchk = checked if checked is not None else await fk_check_order_status(order_id)
             _recv = float((_fkchk or {}).get("amount") or 0)
             _exp = float(amount_rub or 0)
+            if order_id.startswith("gft_") and (_fkchk or {}).get("currency", "RUB") != "RUB":
+                if await (await get_pool()).fetchval(
+                        "SELECT 1 FROM giftapi_orders WHERE fk_order_id=$1 AND product='payment_card'", order_id):
+                    await _gift_payment_review(order_id, _exp, _recv, "FreeKassa (валюта)")
+                    return False
             if order_id.startswith("gft_") and (_recv != _exp or (_fkchk or {}).get("status") != "paid"):
                 if (_fkchk or {}).get("status") == "paid" and _recv != _exp:
                     await _gift_payment_review(order_id, _exp, _recv, "FreeKassa")
@@ -16528,6 +16559,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                     marked = await _c_pay.fetchval(
                         "UPDATE giftapi_orders g SET status='paid',updated_at=NOW() FROM fk_orders f "
                         "WHERE g.fk_order_id=$1 AND f.order_id=$1 AND g.user_id=$2 AND g.status='pending' "
+                        "AND (g.product<>'payment_card' OR g.payment_review_at IS NULL) "
                         "AND f.amount_rub=$3 RETURNING g.id", order_id, user_id,
                         0 if source == "coins" else int(amount_rub))
                     if not marked:
@@ -17346,6 +17378,12 @@ async def fk_webhook_handler(request: web.Request) -> web.Response:
             expected_amount = float(amount_rub)
             is_shop_order = order_id.startswith("shop_")
 
+            # CUR_ID обозначает способ платежа. Валюта самого счёта задаётся в RUB.
+            if (order_id.startswith("gft_") and data.get("CURRENCY", data.get("currency", "RUB")) != "RUB"
+                    and await (await get_pool()).fetchval(
+                        "SELECT 1 FROM giftapi_orders WHERE fk_order_id=$1 AND product='payment_card'", order_id)):
+                await _gift_payment_review(order_id, expected_amount, received_amount, "FreeKassa (валюта)")
+                return web.Response(text="CURRENCY MISMATCH", status=400)
             if order_id.startswith("gft_") and received_amount != expected_amount:
                 await gift_orders.notify(ADMIN_ID, f"GiftAPI · {order_id} · сумма не совпадает. "
                                          f"Получено {received_amount} ₽, счёт на {expected_amount} ₽. Проверь платёж.")
@@ -17637,6 +17675,8 @@ async def setup_webhook_server():
     app.router.add_post("/api/admin/referral-set", api_admin_referral_set_handler)
     import referrals
     referrals.register(app)
+    import admin_clients
+    admin_clients.register(app)
     app.router.add_post("/api/admin/svc-list", api_admin_svc_list_handler)
     app.router.add_post("/api/admin/svc-save", api_admin_svc_save_handler)
     app.router.add_post("/api/admin/miniapp-detail", api_admin_miniapp_detail_handler)
@@ -25172,6 +25212,7 @@ _CAB_ORDER_SQL = (
     "       f.fk_intid, f.payment_method, g.status AS gst, "
     "       CASE WHEN g.product='steam' THEN json_build_object('approx',g.fields_json->'approx', "
     "            'currency',g.fields_json->'currency')::text "
+    "            WHEN g.product='payment_card' THEN json_build_object('kind',g.fields_json->>'kind')::text "
     "            WHEN g.product IN ('esim','esim_topup') THEN g.fields_json::text "
     "            ELSE g.fields_json->>'username' END AS recipient "
     "FROM fk_orders f LEFT JOIN nsgifts_orders n ON n.fk_order_id=f.order_id "

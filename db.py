@@ -1015,15 +1015,53 @@ async def init_db():
             DO $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='giftapi_orders'::regclass
-                               AND conname='giftapi_product_v5') THEN
+                               AND conname='giftapi_product_v6') THEN
                     ALTER TABLE giftapi_orders DROP CONSTRAINT IF EXISTS giftapi_orders_product_check,
                         DROP CONSTRAINT IF EXISTS giftapi_product_v2,
                         DROP CONSTRAINT IF EXISTS giftapi_product_v3,
                         DROP CONSTRAINT IF EXISTS giftapi_product_v4,
-                        ADD CONSTRAINT giftapi_product_v5 CHECK (
-                            product IN ('stars','premium','steam','esim','esim_topup','vps','vps_renew','vps_addon'));
+                        DROP CONSTRAINT IF EXISTS giftapi_product_v5,
+                        ADD CONSTRAINT giftapi_product_v6 CHECK (
+                            product IN ('stars','premium','steam','esim','esim_topup','vps','vps_renew','vps_addon','payment_card'));
                 END IF;
             END $$;
+            CREATE TABLE IF NOT EXISTS payment_cards (
+                id BIGSERIAL PRIMARY KEY, uid BIGINT NOT NULL,
+                order_id TEXT UNIQUE NOT NULL REFERENCES giftapi_orders(fk_order_id),
+                amount_usd INTEGER NOT NULL CHECK (amount_usd BETWEEN 10 AND 200),
+                voucher_face NUMERIC NOT NULL, voucher_encrypted BYTEA NOT NULL,
+                step TEXT NOT NULL DEFAULT 'code', status TEXT NOT NULL,
+                issued_at TIMESTAMPTZ, renewal_at TIMESTAMPTZ, reminded_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            ALTER TABLE payment_cards
+                ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS code_messages BIGINT[] NOT NULL DEFAULT '{}',
+                ALTER COLUMN voucher_encrypted DROP NOT NULL;
+            UPDATE payment_cards SET activated_at=updated_at
+                WHERE activated_at IS NULL AND step IN ('s2','s3','s4','use','p1','p2');
+            ALTER TABLE giftapi_orders
+                ADD COLUMN IF NOT EXISTS card_consent_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS card_terms_version TEXT,
+                ADD COLUMN IF NOT EXISTS card_purchase_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS card_rejected BOOLEAN NOT NULL DEFAULT FALSE;
+            CREATE INDEX IF NOT EXISTS card_purchases ON giftapi_orders(card_purchase_at,user_id)
+                WHERE product='payment_card';
+            CREATE TABLE IF NOT EXISTS card_subscriptions (
+                id BIGSERIAL PRIMARY KEY, uid BIGINT NOT NULL, service_key TEXT NOT NULL,
+                price_usd NUMERIC(6,2) NOT NULL, renewal_at DATE NOT NULL,
+                remind BOOLEAN NOT NULL DEFAULT TRUE, reminded_at TIMESTAMPTZ
+            );
+            CREATE INDEX IF NOT EXISTS card_sub_owner ON card_subscriptions(uid,id);
+            CREATE TABLE IF NOT EXISTS card_access (
+                uid BIGINT PRIMARY KEY, last_code_at TIMESTAMPTZ
+            );
+            CREATE TABLE IF NOT EXISTS card_settings_log (
+                id BIGSERIAL PRIMARY KEY, actor BIGINT NOT NULL, changes JSONB NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS payment_cards_owner ON payment_cards(uid, id DESC);
+            CREATE INDEX IF NOT EXISTS payment_cards_due ON payment_cards(renewal_at) WHERE reminded_at IS NULL;
             CREATE TABLE IF NOT EXISTS astravps_servers (
                 server_id BIGINT PRIMARY KEY, uid BIGINT NOT NULL,
                 order_id TEXT UNIQUE NOT NULL REFERENCES giftapi_orders(fk_order_id),
@@ -1163,6 +1201,8 @@ async def init_db():
             ("astravps:markup", "10"),
             ("astravps:popular", ""),
             ("astravps:threshold", "1000"),
+            ("giftapi:enabled:card", "0"),
+            ("giftapi_markup:card", "15"),
             ("giftapi:enabled:esim", "0"),
             ("giftapi:enabled:esim_voice", "1"),
             ("giftapi_markup:esim", "10"),
@@ -2980,12 +3020,12 @@ async def fk_save_order(order_id: str, user_id: int, credits: int, amount: int,
         """, order_id, user_id, credits, amount, pack, payment_method, promo_code)
 
 
-async def fk_get_order(order_id: str) -> dict | None:
+async def fk_get_order(order_id: str, *, uid=None) -> dict | None:
     """Получаем заказ из БД."""
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT * FROM fk_orders WHERE order_id=$1", order_id
+            "SELECT * FROM fk_orders WHERE order_id=$1 AND ($2::bigint IS NULL OR user_id=$2)", order_id, uid
         )
         return dict(row) if row else None
 

@@ -59,6 +59,7 @@ import handlers_giveaway
 import handlers_linkpay
 import handlers_nsgifts
 import handlers_giftapi
+import handlers_cards
 import handlers_esim
 import handlers_vps
 import sbc_api  # noqa: F401  кнопки уведомлений о запланированных рассылках

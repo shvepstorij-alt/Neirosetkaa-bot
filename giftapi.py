@@ -215,8 +215,8 @@ class GiftAPI:
         return self.snapshot()
 
     def snapshot(self):
-        """Только Steam, Stars и Premium: этого хватает витрине сразу после перезапуска."""
-        products = [p for p in self.cache["/catalog/products"][1] if SNAPSHOT_RE.search(
+        """Только Steam, Stars, Premium и ваучер карты: этого хватает витрине сразу после перезапуска."""
+        products = [p for p in self.cache["/catalog/products"][1] if p["name"] == "Rewarble Voucher USD" or SNAPSHOT_RE.search(
             p["name"] + " " + ((p.get("category") or {}).get("name") or ""))]
         skus = {s["id"] for p in products for s in p.get("skus", [])}
         prices = [p for p in self.cache["/catalog/pricelist"][1] if p.get("sku_id") in skus]

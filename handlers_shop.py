@@ -167,7 +167,7 @@ async def shop_renew(cb: CallbackQuery):
             pass
 
 
-async def _build_shop_menu():
+async def _build_shop_menu(uid=None):
     """Строит (text, kb) магазина. Используется и inline-кнопкой, и нижней reply-кнопкой."""
     text = (
         "<b>Магазин подписок</b>\n\n"
@@ -227,6 +227,9 @@ async def _build_shop_menu():
             row = []
     if row:
         rows.append(row)
+    if await gift_shop.card_visible(uid):
+        from keyboards import payment_card_button
+        rows.insert(0, [payment_card_button()])
     if await gift_shop.enabled("vps"):
         rows.insert(0, [InlineKeyboardButton(text="🖥 Аренда серверов VPS", callback_data="vp:home")])
     if await gift_shop.enabled("esim"):
@@ -251,7 +254,7 @@ async def _build_shop_menu():
 
 @dp.callback_query(F.data == "menu_shop")
 async def menu_shop(cb: CallbackQuery):
-    text, kb = await _build_shop_menu()
+    text, kb = await _build_shop_menu(cb.from_user.id)
     await show_section(cb.message, "shop", text, kb, edit=True)
     await cb.answer()
 
@@ -260,7 +263,7 @@ async def menu_shop(cb: CallbackQuery):
 async def reply_shop(message: Message, state: FSMContext):
     """Нижняя reply-кнопка «🛍️ Магазин» — открывает каталог новым сообщением."""
     await state.clear()
-    text, kb = await _build_shop_menu()
+    text, kb = await _build_shop_menu(message.from_user.id)
     await show_section(message, "shop", text, kb)
 
 
@@ -2167,7 +2170,8 @@ async def check_pay_handler(cb: CallbackQuery):
 
     try:
         # 1. Достаём заказ из БД
-        db_order = await fk_get_order(order_id)
+        db_order = (await fk_get_order(order_id, uid=uid) if order_id.startswith("gft_")
+                    else await fk_get_order(order_id))
         if not db_order:
             await show_text(cb.message,
                 "❌ Заказ не найден в системе.\n\n"
@@ -2185,6 +2189,9 @@ async def check_pay_handler(cb: CallbackQuery):
             return
 
         if order_id.startswith("gft_"):
+            if (db_order.get("pack") or "").startswith("gft:payment_card:"):
+                from handlers_cards import check_payment
+                return await check_payment(cb, db_order, order_id)
             from handlers_giftapi import payment_status
             return await payment_status(cb, db_order, order_id)
 

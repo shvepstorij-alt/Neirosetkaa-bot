@@ -215,6 +215,11 @@ def _premiumize_buttons(markup) -> None:
 
 class PremiumEmojiMiddleware(BaseRequestMiddleware):
     async def __call__(self, make_request, bot, method):
+        # В исключении Telegram может оказаться весь CopyTextButton с кодом.
+        if getattr(method, "protect_content", None) is True and any(
+                getattr(b, "copy_text", None) for row in
+                (getattr(getattr(method, "reply_markup", None), "inline_keyboard", None) or []) for b in row):
+            return await make_request(bot, method)
         orig_text = getattr(method, "text", None)
         orig_caption = getattr(method, "caption", None)
         buttons = []

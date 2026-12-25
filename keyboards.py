@@ -86,10 +86,12 @@ def set_learn_button(on: bool) -> None:
 # Кнопки GiftAPI в главном меню: видны, только когда услуга включена
 # в админке GiftAPI (флаги обновляет gift_shop.sync_menu). Открывают магазин
 # сразу на экране заказа (?svc=tgstars / ?svc=telegram / ?svc=steam).
-_GIFT_BTNS = {"stars": False, "premium": False, "steam": False, "esim": False, "vps": False}
+_GIFT_BTNS = {"stars": False, "premium": False, "steam": False, "esim": False, "vps": False, "card": False}
 
 
-def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool = False, vps: bool = False) -> None:
+def set_gift_buttons(stars: bool, premium: bool, steam: bool = False, esim: bool = False, vps: bool = False,
+                     card: bool = False) -> None:
+    _GIFT_BTNS["card"] = bool(card)
     _GIFT_BTNS["vps"] = bool(vps)
     _GIFT_BTNS["esim"] = bool(esim)
     _GIFT_BTNS["steam"] = bool(steam)
@@ -149,7 +151,12 @@ def welcome_services():
 
 
 
-def kb_main():
+def payment_card_button():
+    return InlineKeyboardButton(text="Выпуск карты", icon_custom_emoji_id=_own_eid("p_card"),
+                                callback_data="pc:home")
+
+
+def kb_main(uid=None):
     # 04.12.2026: шесть разделов генерации убраны в папку «Генерации»
     # (menu_gen), добавлена «VPN-подборка» (menu_vpn, модуль vpn_menu.py).
     # 05.12.2026: «Обучение» (menu_learn, модуль learning_menu.py).
@@ -158,6 +165,7 @@ def kb_main():
           if _GW_BTN.get("url") else []),
         *([[InlineKeyboardButton(text="Каталог", web_app=WebAppInfo(url=webapp_url("/webapp/shop")), style="success", icon_custom_emoji_id=UI_EMOJI_IDS.get("menu_catalog", "5197260068562676798"))]] if WEBAPP_BASE_URL else []),
         *_gift_row(),
+        *([[payment_card_button()]] if _GIFT_BTNS["card"] or (uid and is_admin(uid)) else []),
         # eSIM: кнопка открывает Mini App; без Mini App — путь в чате через «Магазин» → «eSIM для поездок».
         *([[_icon_btn("Связь и путешествия", "📶", "gift_esim",
                                  web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="esim")))]]

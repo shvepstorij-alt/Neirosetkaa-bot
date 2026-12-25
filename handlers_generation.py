@@ -659,7 +659,7 @@ async def after_gen_again(cb: CallbackQuery, state: FSMContext):
             reply_markup=kb_cancel(), parse_mode="HTML"
         )
     else:
-        await show_section(cb.message, "start", "<b>Главное меню</b>", kb_main())
+        await show_section(cb.message, "start", "<b>Главное меню</b>", kb_main(cb.from_user.id))
     await cb.answer()
 
 

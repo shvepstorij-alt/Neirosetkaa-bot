@@ -1,6 +1,7 @@
 aiogram==3.34.0
 anthropic==0.40.0
 python-dotenv==1.2.4
+cryptography==51.0.1
 asyncpg
 segno>=1.6,<2
 aiohttp==3.14.5

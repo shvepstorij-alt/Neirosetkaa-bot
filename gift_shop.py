@@ -14,12 +14,14 @@ from db import get_pool, get_setting, set_setting, deduct_coins
 from giftapi import (PRESETS, GiftError, InvalidSteamAmount, client, quantity,
                      username, steam_denomination, steam_login, steam_sku)
 from ns_gifts import calc_price_rub
+import gift_cards as cards
 import gift_esim as esim
 import gift_vps as vps
 import ns_topup
 from esim_countries import NAMES, POPULAR
 
 SETTINGS = {
+    **{k: ("giftapi:" + k, v) for k, v in cards.DEFAULTS.items()},
     "rate": ("nsgifts_usd_rate", "100"),
     "markup": ("giftapi_markup", "12"),
     "stars": ("giftapi_markup:stars", ""),
@@ -28,6 +30,8 @@ SETTINGS = {
     "steam": ("giftapi_markup:steam", ""),
     "starsOn": ("giftapi:enabled:stars", "0"),
     "premiumOn": ("giftapi:enabled:premium", "0"),
+    "card": ("giftapi_markup:card", "15"),
+    "cardOn": ("giftapi:enabled:card", "0"),
     "steamOn": ("giftapi:enabled:steam", "0"),
     "vps": ("astravps:markup", "10"),
     "vpsOn": ("astravps:enabled", "0"),
@@ -45,7 +49,36 @@ SETTINGS = {
 }
 
 
+async def card_visible(uid, cfg=None):
+    if uid:
+        from config import is_admin
+        if is_admin(uid):
+            return True
+    return await enabled(cards.PRODUCT, cfg)
+
+
+async def card_access(uid):
+    """Выключение раздела останавливает продажи, но не отбирает уже оплаченное."""
+    return await card_visible(uid) or bool(await (await get_pool()).fetchval(
+        "SELECT 1 FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id AND f.user_id=g.user_id "
+        "WHERE g.user_id=$1 AND g.product='payment_card' AND f.status='paid' LIMIT 1", uid))
+
+
+async def require_card(uid, db=None):
+    from config import is_admin
+    if not cards.key_ready():
+        raise ValueError(cards.UNAVAILABLE)
+    if not is_admin(uid):
+        flag = (await db.fetchval("SELECT value FROM settings WHERE key='giftapi:enabled:card' FOR SHARE")
+                if db is not None else await get_setting("giftapi:enabled:card", "0"))
+        if flag != "1":
+            raise ValueError(cards.UNAVAILABLE)
+
+
 async def enabled(product, cfg=None):
+    if product == cards.PRODUCT:
+        return cards.key_ready() and (cfg["cardOn"] if cfg is not None else
+                                      await get_setting("giftapi:enabled:card", "0")) == "1"
     if product in vps.PRODUCTS:
         return vps.client.ready and (cfg.get("vpsOn") if cfg is not None else
                                      await get_setting("astravps:enabled", "0")) == "1"
@@ -60,7 +93,7 @@ async def sync_menu():
     """Показывает или прячет кнопки GiftAPI в главном меню по флагам из админки."""
     from keyboards import set_gift_buttons
     set_gift_buttons(await enabled("stars"), await enabled("premium"), await enabled("steam"),
-                     await enabled("esim"), await enabled("vps"))
+                     await enabled("esim"), await enabled("vps"), await enabled(cards.PRODUCT))
 
 
 async def settings():
@@ -75,6 +108,22 @@ def validate(key, value):
         if type(value) is not bool:
             raise ValueError("Выбери режим выдачи.")
         return str(int(value))
+    if key == "cardVerified":
+        from config import SHOP_CATALOG
+        keys = [k.strip() for k in str(value).split(",")] if value else []
+        if len(set(keys)) != len(keys) or any(k not in SHOP_CATALOG for k in keys):
+            raise ValueError("Укажи ключи сервисов каталога через запятую.")
+        return ",".join(keys)
+    if key in ("cardDaily", "cardTotal"):
+        if not re.fullmatch("[1-9][0-9]{0,5}", str(value)) or int(value) > 100000:
+            raise ValueError("Лимит закупок от 1 до 100000.")
+        return str(value)
+    if key in cards.FEES:
+        raw = str(value).strip().replace(",", ".")
+        high = 100 if key == "cardPercent" else 50
+        if not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,2})?", raw) or Decimal(raw) > high:
+            raise ValueError(f"Введи число от 0 до {high}, до двух знаков после запятой.")
+        return raw
     if key == "esimPopular":
         codes = [s.strip().upper() for s in str(value).split(",")]
         if any(c not in NAMES for c in codes) or len(set(codes)) != len(codes):
@@ -116,11 +165,18 @@ async def save_settings(body):
     changes = [(pair[0], validate(k, body[k])) for k, pair in SETTINGS.items() if k in body]
     if not changes:
         raise ValueError("Выбери настройку.")
+    if body.get("cardOn"):
+        cards.cipher()
     if body.get("vpsOn") and not vps.client.ready:
         raise ValueError("Сначала задай ASTRAVPS_API_KEY.")
     if not client.ready and any(k.startswith("giftapi:enabled:") and v == "1" for k, v in changes):
         raise ValueError("Сначала задай GIFTAPI_TOKEN и GIFTAPI_SECRET.")
     async with (await get_pool()).acquire() as conn, conn.transaction():
+        audit = {k: validate(k, body[k]) for k in SETTINGS if k.startswith("card") and k in body}
+        if audit:
+            from config import ADMIN_ID
+            await conn.execute("INSERT INTO card_settings_log(actor,changes) VALUES($1,$2)",
+                               ADMIN_ID, json.dumps(audit))
         if "steamMin" in body or "steamMax" in body:
             limits = await conn.fetch("SELECT key,value FROM settings WHERE key IN "
                                       "('steam_min_rub','steam_max_rub') ORDER BY key FOR UPDATE")
@@ -482,16 +538,22 @@ async def _unfinished_topup(db, uid, sim_id, *, voice, recover=False):
             return dict(checkout, existing=True)
 
 
-async def _existing_checkout(db, uid, checkout_id, recover=False, *, voice=False):
+async def _existing_checkout(db, uid, checkout_id, recover=False, *, voice=False, card_request=None):
     row = await db.fetchrow(
         "SELECT g.fk_order_id, g.checkout_url, g.price_rub, g.product, g.quantity, g.sku_id, "
         "g.fields_json->>'kind' AS kind, f.amount_rub, f.status, f.payment_method "
         "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
-        "WHERE g.user_id=$1 AND g.checkout_id=$2 AND (g.product<>'esim_topup' OR EXISTS ("
+        "WHERE g.user_id=$1 AND f.user_id=g.user_id AND g.checkout_id=$2 AND (g.product<>'esim_topup' OR EXISTS ("
         "SELECT 1 FROM giftapi_esims e WHERE e.uid=g.user_id AND e.id::text=g.fields_json->>'esim_id' "
         "AND e.status<>'revoked'))", uid, checkout_id)
     if not row:
         return None
+    if row.get("product") == cards.PRODUCT:
+        await require_card(uid, db)
+        if not card_request or card_request != (row.get("kind") or "issue", row["quantity"], row["payment_method"]):
+            return cards.INVALID
+    elif card_request:
+        return cards.INVALID
     oid, rest = row["fk_order_id"], int(row["amount_rub"])
     if row["status"] not in ("pending", "paid"):
         return {"ok": False, "orderId": oid, "error": "closed", "msg": "Счёт закрыт. Обнови заказ."}
@@ -506,12 +568,17 @@ async def _existing_checkout(db, uid, checkout_id, recover=False, *, voice=False
             await recover_coin_order(oid, uid, row["price_rub"])
             status = await db.fetchval("SELECT status FROM fk_orders WHERE order_id=$1", oid)
         elif not url:
-            if row.get("product") in vps.PRODUCTS:
+            if card_request:
+                url = await _claimed_payment_link(db, oid, uid, rest, row["payment_method"], 0, is_card=True)
+                await require_card(uid, db)
+            elif row.get("product") in vps.PRODUCTS:
                 url = await _vps_payment_link(db, oid, uid, rest, row["payment_method"], row["price_rub"] - rest)
             else:
                 url = await _payment_link(oid, uid, rest, row["payment_method"])
                 if pending_voice:
                     await _require_voice_sale(db, voice)
+    if card_request:
+        url = cards.payment_url(url) if status == "pending" and url else None
     paid = status == "paid"
     return {"ok": True, "orderId": oid, "url": url, "paidByCoins": not rest and paid,
             "paid": paid, "price": row["price_rub"], "rest": rest,
@@ -539,6 +606,10 @@ async def _payment_link(oid, uid, rest, method):
 
 
 async def _vps_payment_link(pool, oid, uid, rest, method, coins):
+    return await _claimed_payment_link(pool, oid, uid, rest, method, coins)
+
+
+async def _claimed_payment_link(pool, oid, uid, rest, method, coins, *, is_card=False):
     from common import _web_pay_rollback
     # Claim outside the checkout transaction. A restart releases the claim by
     # timeout. Only the current claimant can publish the link or cancel it.
@@ -550,6 +621,8 @@ async def _vps_payment_link(pool, oid, uid, rest, method, coins):
     if claim:
         try:
             url = await _create_payment_url(oid, uid, rest, method)
+            if is_card:
+                cards.payment_url(url)
         except Exception:
             await _web_pay_rollback(oid, uid, coins, link_claim=claim)
             raise ValueError("Ссылку создать не удалось. Обнови заказ.") from None
@@ -699,7 +772,7 @@ _PROMO_KEYS = {"esim": "esim", "esim_topup": "esim", "vps": "vps", "vps_renew": 
 
 
 # Решение владельца 25.12.2026: на эти пополнения не действует ни один промокод.
-_NO_PROMO = {"steam": "пополнение Steam", "stars": "Telegram Stars", "premium": "Telegram Premium"}
+_NO_PROMO = {cards.PRODUCT: "выпуск карты", "steam": "пополнение Steam", "stars": "Telegram Stars", "premium": "Telegram Premium"}
 
 
 class PromoError(ValueError):
@@ -738,12 +811,26 @@ def promo_price(price, percent):
 async def checkout(uid, body, *, card=None):
     from common import deliver_coin_order, _web_pay_rollback
     product = body.get("product")
+    is_card = product == cards.PRODUCT
+    card_request = None
+    if is_card:
+        await require_card(uid)
+        cfg = await settings()
+        if body.get("consent") is not True or body.get("termsVersion") != cards.texts(cfg)["termsVersion"]:
+            return cards.CONSENT
+        n = cards.amount(body.get("quantity"))
+        kind = body.get("kind")
+        if kind not in cards.KINDS or (kind == "topup" and not await cards.has_card(await get_pool(), uid)):
+            return cards.INVALID
+        card_request = kind, n, body.get("method")
+        if body.get("method") not in ("sbp", "card") or body.get("useCoins"):
+            raise ValueError("Выбери СБП или карту РФ.")
     steam = product == "steam"
     is_esim = product in esim.PRODUCTS
     is_vps = product in vps.PRODUCTS
     if is_vps and not await enabled(product):
         raise ValueError("Услуга VPS выключена.")
-    if not is_esim and not is_vps:
+    if not is_card and not is_esim and not is_vps:
         recipient = (steam_login if steam else username)(body.get("username"))
         n = body.get("quantity") if steam else quantity(product, body.get("quantity"))
     method = body.get("method")
@@ -755,7 +842,7 @@ async def checkout(uid, body, *, card=None):
         raise ValueError("Подтверждение устарело. Открой заказ заново.") from None
     pool = await get_pool()
     voice = body.get("voice") is True
-    existing = await _existing_checkout(pool, uid, checkout_id, voice=voice, recover=True)
+    existing = await _existing_checkout(pool, uid, checkout_id, voice=voice, recover=True, card_request=card_request)
     if existing:
         return existing
     if product == "esim_topup":
@@ -763,10 +850,14 @@ async def checkout(uid, body, *, card=None):
         if pending:
             return pending
     # Replays above must still work after the owner changes the ruble limits.
-    cfg = await settings() if steam else None
+    if steam:
+        cfg = await settings()
     options = {"currency": body.get("currency"), "cfg": cfg} if steam else {}
     try:
-        if is_vps:
+        if is_card:
+            price, sku, fields, usd = await cards.offer(n, cfg, kind=kind)
+            fields["channel"] = "chat" if card else "app"
+        elif is_vps:
             fields, price = await vps.offer(pool, uid, body, await settings())
             fields["card"] = card or {"chat": uid, "msg": None}
             n = 1 if product == "vps_addon" else vps.MONTHS[fields["period"]]
@@ -806,10 +897,18 @@ async def checkout(uid, body, *, card=None):
                         f"Цена обновилась до {price} ₽. Проверь сумму и подтверди ещё раз.")}
     if steam and body.get("amount") != fields["amount"]:
         return await _steam_options(cfg, "Курс обновился. Выбери сумму заново.")
+    if is_card:
+        b = await cards.client.balance()
+        available = Decimal(str(b["available_balance"]))
+        if b.get("currency") != "USD" or not available.is_finite():
+            return cards.OFF
+        if available < usd:
+            await save_settings({"cardOn": False})
+            return cards.OFF
     use_coins = body.get("useCoins") is True or method == "coins"
     coins = body.get("expCoins", 0)
     oid = (ns_topup.PREFIX if str(sku).startswith("ns:") else "gft_") + secrets.token_hex(12)
-    details = fields if steam or is_esim or is_vps else {"username": recipient, "fields": fields}
+    details = fields if is_card or steam or is_esim or is_vps else {"username": recipient, "fields": fields}
     if card and not is_esim and not is_vps:
         # Keep Telegram presentation metadata separate from the supplier's fields.
         details = dict(details, card=card)
@@ -842,6 +941,18 @@ async def checkout(uid, body, *, card=None):
                 pending = await _unfinished_topup(conn, uid, sim_id, voice=voice)
                 if pending:
                     return pending
+            if is_card:
+                await require_card(uid, conn)
+                await conn.execute("SELECT pg_advisory_xact_lock($1::bigint)", uid)
+                if kind == "topup" and not await cards.has_card(conn, uid):
+                    return cards.INVALID
+                if await conn.fetchval(
+                        "SELECT COUNT(*) FILTER(WHERE f.status='pending')>=3 OR "
+                        "COUNT(*) FILTER(WHERE g.created_at>NOW()-INTERVAL '1 minute')>=3 "
+                        "FROM giftapi_orders g JOIN fk_orders f ON f.order_id=g.fk_order_id "
+                        "WHERE g.user_id=$1 AND g.product='payment_card' AND g.checkout_id<>$2",
+                        uid, checkout_id) is True:
+                    return cards.LIMIT
             if voice_order:
                 await _require_voice_sale(conn, voice)
             # A concurrent insert waits for the winner to commit before returning no row.
@@ -853,7 +964,10 @@ async def checkout(uid, body, *, card=None):
             if not reserved:
                 if is_vps:
                     raise _ResumeVpsCheckout(checkout_id)
-                return await _existing_checkout(conn, uid, checkout_id, voice=voice)
+                return await _existing_checkout(conn, uid, checkout_id, voice=voice, card_request=card_request)
+            if is_card:
+                await conn.execute("UPDATE giftapi_orders SET card_consent_at=NOW(),card_terms_version=$3 "
+                                   "WHERE fk_order_id=$1 AND user_id=$2", oid, uid, body["termsVersion"])
             balance = 0
             if use_coins:
                 balance = int(await conn.fetchval(
@@ -876,7 +990,11 @@ async def checkout(uid, body, *, card=None):
         return {"ok": False, "error": "price_changed", "price": full_price, "balance": balance, **estimate,
                 "msg": "Баланс изменился. Проверь сумму монеток и подтверди ещё раз."}
     url = None
-    if rest and is_vps:
+    if is_card:
+        url = await _claimed_payment_link(pool, oid, uid, rest, method, 0, is_card=True)
+        await require_card(uid)
+        cards.payment_url(url)
+    elif rest and is_vps:
         url = await _vps_payment_link(pool, oid, uid, rest, method, coins)
     elif rest:
         try:
@@ -897,10 +1015,25 @@ def register_vps_routes(app):
     app.router.add_post("/api/tg/vps/backups/off", tg_api)
     app.router.add_post("/api/tg/vps/ipv6/delete", tg_api)
     app.router.add_post("/api/tg/vps/{action}", tg_api)
+    app.router.add_post("/api/tg/card/{action}", tg_api)
 
 
 async def tg_api(request):
     from common import _verify_tg_init_data, _web_access_denied
+    if request.path.startswith("/api/tg/card/"):
+        def response(data, status=200):
+            return web.json_response(data, status=status, headers={"Cache-Control": "no-store"})
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                return response(cards.INVALID)
+            uid = _verify_tg_init_data(body.get("initData") or "")
+            if not uid or (await _web_access_denied(uid))[0]:
+                return response(cards.error("invalid", "Открой магазин заново в Telegram."), 403)
+            return response(await cards.api(int(uid), request.path.split("/")[-1], body))
+        except Exception as exc:
+            logging.warning("Card API: %s", type(exc).__name__)
+            return response(cards.OFF)
     try:
         body = await request.json()
         if not isinstance(body, dict):
@@ -921,8 +1054,19 @@ async def tg_api(request):
             percent = await promo_percent(int(uid), promo_code(body.get("code")), body.get("product"))
             return web.json_response({"ok": True, "percent": percent})
         if request.path.endswith("/pay"):
+            if body.get("product") == cards.PRODUCT:
+                return web.json_response(cards.INVALID, headers={"Cache-Control": "no-store"})
             return web.json_response(await checkout(int(uid), body))
         product = str(body.get("product"))
+        if product == cards.PRODUCT:
+            if body.get("catalog") is True:
+                return web.json_response({"ok": True, "visible": await card_visible(int(uid))},
+                                         headers={"Cache-Control": "no-store"})
+            await require_card(int(uid))
+            n = cards.amount(body.get("quantity", 10))
+            price, *_ = await cards.offer(n, await settings())
+            return web.json_response({"ok": True, "prices": {str(n): price}},
+                                     headers={"Cache-Control": "no-store"})
         if product == "steam":
             cfg = await settings()
             try:

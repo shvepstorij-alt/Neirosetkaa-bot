@@ -884,6 +884,7 @@ const paths={
  plus:'M5 12h14m-7-7v14',minus:'M5 12h14',close:'M6 6l12 12M6 18 18 6',
  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
  chart:'M4 20V10m5 10V4m5 16v-6m5 6V7',
+ card:'M3 5h18v14H3z M3 10h18 M6 15h4',
  wallet:'M4 6 17 3v4M4 7h15v13H4q-2 0-2-2V8q0-1 2-2m17 5h-6a2.5 2.5 0 1 0 0 5h6Z',
  box:'m3 7 9-5 9 5v10l-9 5-9-5z m0 0 9 5 9-5m-9 5v10M7.5 4.5l9 5',
  board:'M3 4h4v16H3zM10 4h4v9h-4zM17 4h4v13h-4z',
@@ -913,6 +914,7 @@ function studioTheme(scheme) {
   const dark=scheme==='dark';
   document.documentElement.dataset.theme=dark?'dark':'light';
   document.querySelectorAll('.theme').forEach(b=>b.innerHTML=studioIcon(dark?'sun':'moon',20));
+  if(document.documentElement.classList.contains('pc-open'))return;
   try { window.Telegram?.WebApp?.setHeaderColor?.(dark?'#19112e':'#f0edff'); } catch(e){}
 }
 function studioInit() {
@@ -1038,6 +1040,97 @@ function bannerFigure(b){
   :root{--nk-press:none}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   #nk-splash.out{display:none}
+}
+</style>
+<style id="payment-card-style">
+html.pc-open,html.pc-open body{background:var(--pc-page)!important}
+html.pc-open :is(#ny-scene,#ny-snow,#ny-garland,#detail-head){display:none}
+html.pc-open body>button[aria-label="Свернуть клавиатуру"]{width:46px!important;height:46px!important}
+html.pc-open body:not(:has(.pc input:focus))>button[aria-label="Свернуть клавиатуру"]{display:none!important}
+html.pc-open #card .wrap{padding:var(--top) 0 calc(24px + var(--bottom))}
+html.pc-open #card.active #card-body{animation:none}
+.pc{color:var(--ink);background:var(--bg);line-height:1.4;color-scheme:light;--nk-brand:var(--ink);--nk-rim:inset 0 0 0 2px var(--pr)}
+.pc.b{color-scheme:dark}
+.pc *{min-width:0}
+.pc button,.pc input,.pc select{font:inherit;color:inherit;min-height:46px;border:0;touch-action:manipulation}
+.pc button{cursor:pointer;font-weight:650;background:none;min-width:44px}
+.pc button:disabled{cursor:default;opacity:.55}
+.pc :focus-visible{outline:3px solid var(--ink)!important;outline-offset:2px}
+.pc .sum button:focus-visible,.pc .box :focus-visible{outline-offset:-5px}
+.pc .bar{display:flex;gap:12px;align-items:center;padding:12px 16px;background:var(--bg)}
+.pc .bar button{display:grid;place-items:center;background:var(--card);border-radius:var(--r2);border:var(--bd)}
+.pc .bar b{font:var(--hf);font-size:20px;flex:1}
+.pc .pc-hero{height:clamp(205px,57vw,282px);position:relative;background:var(--hb)}
+.pc .pc-hero img{display:block;width:100%;height:100%;object-fit:cover;object-position:right center}
+.pc .pc-hero h2{position:absolute;left:16px;top:24px;font:var(--hf);font-size:clamp(26px,7.6vw,38px);line-height:1.1;color:var(--hi);text-shadow:0 1px 4px #0003}
+.pc .in,.pc .stack{display:grid;gap:12px}
+.pc .in{padding:16px}
+.pc h3{margin:4px 0 0;font:var(--hf);font-size:18px}
+.pc .seg,.pc .pair,.pc .sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pc .seg{gap:4px;padding:4px;background:var(--low);border-radius:var(--r);border:var(--bd)}
+.pc .seg button{padding:8px 4px;border-radius:var(--r2)}
+.pc .seg button:disabled{opacity:.7}
+.pc .seg .on{background:var(--ac);color:var(--on)}
+.pc .sum button,.pc .box,.pc input,.pc select{background:var(--card);border-radius:var(--r);border:var(--bd);box-shadow:var(--sh);padding:14px;text-align:left}
+.pc .sum b{display:block;font:var(--nf);font-size:25px}
+.pc .sum span{font-weight:700;color:var(--pr)}
+.pc .row{display:flex;gap:12px;align-items:center;padding:10px 0;text-align:left;width:100%;font-weight:400}
+.pc .row:first-child{padding-top:3px}
+.pc .row:last-child{padding-bottom:3px}
+.pc .row+.row{border-top:1px solid var(--ln)}
+.pc .row>span{flex:1}
+.pc small,.pc .mut{color:var(--mut);display:block;font-size:14px;line-height:1.42}
+.pc .row small{margin-top:2px}
+.pc .row strong{max-width:42%}
+.pc .warn{background:var(--wb);color:var(--wi);border-radius:var(--r);padding:14px;border:var(--bd)}
+.pc .cta,.pc .gh{display:block;text-align:center;padding:13px 10px;border-radius:var(--r);border:var(--bd);background:var(--low)}
+.pc .svc{display:flex;gap:12px;align-items:center;text-align:left;padding:8px 14px 8px 8px;background:var(--card)}
+.pc .svc>span:nth-child(2){flex:1}
+.pc .svc-ic{flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;overflow:hidden;background:var(--low)}
+.pc .svc-ic :is(img,svg){width:26px;height:26px;object-fit:contain}
+.pc .cta{background:var(--ac);color:var(--on);font-weight:700;font-size:16px;padding:16px;box-shadow:var(--cs)}
+.pc .ck{display:flex;gap:12px;align-items:center;text-align:left}
+.pc .ck i{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid var(--ink);display:grid;place-items:center;font-style:normal}
+.pc .ck[aria-checked=true] i{background:var(--ac);color:var(--on)}
+.pc .cc{aspect-ratio:1.75;border-radius:var(--cr);background:var(--cb);color:var(--ci);padding:18px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:var(--sh);border:var(--bd)}
+.pc .cc b{font:var(--nf);font-size:19px}
+.pc .pc-chip{width:42px;height:31px;border-radius:7px;background:#e9bd4d;border:2px solid #9c7520}
+.pc .cc div:last-child{display:flex;justify-content:space-between;align-items:end}
+.pc .stp{display:flex;gap:6px}
+.pc .stp i{flex:1;height:9px;background:var(--ln);border-radius:var(--r2)}
+.pc .stp .d{background:var(--ac)}
+.pc .voucher{font:600 19px Consolas,monospace;text-align:center;padding:16px;border:2px dashed var(--ink);border-radius:var(--r);background:var(--card);user-select:all;-webkit-user-select:all}
+.pc label{display:grid;gap:6px;font-weight:600}
+.pc input,.pc select{width:100%;font-size:16px;font-weight:400;accent-color:var(--ac)}
+.pc details summary{cursor:pointer;min-height:46px;padding:12px 6px;font-weight:650}
+.pc details+details{border-top:1px solid var(--ln)}
+.pc .plain{white-space:pre-line;line-height:1.55}
+.pc details p{padding:0 6px 12px}
+.pc .num{font:var(--nf);color:var(--pr);min-width:24px}
+.pc .wait{padding:30px 0;text-align:center}
+/* А. мастерская */
+.pc.a{--bg:#efe6d2;--ink:#17302d;--mut:#4d625c;--card:#fffaf0;--low:#e0d5bb;--ln:#d8cdb4;--ac:#e8553f;--on:#fff;--pr:#b5331f;--hb:#3a7f78;--hi:#fff;--wb:#2f6f69;--wi:#fff;--r:14px;--r2:10px;--cr:18px;--bd:0 solid;--sh:0 3px 0 #cdbf9f;--cs:0 4px 0 #a93322;--hf:700 18px Inter,"Segoe UI",Arial,sans-serif;--nf:700 20px Inter,"Segoe UI",Arial,sans-serif;--cb:linear-gradient(135deg,#f4745c,#dd4a35);--ci:#fff}
+.pc.a .seg .on,.pc.a .cta{background:#be3825}
+.pc.a .box{position:relative}
+.pc.a .cc{transform:rotate(-1.6deg);margin:14px 4px 4px;position:relative}
+.pc.a .cc:before,.pc.a .cc:after{content:"";position:absolute;top:-15px;width:12px;height:30px;border-radius:3px;background:#b98246;box-shadow:inset 0 0 0 1px #875a2a}
+.pc.a .cc:before{left:22%}
+.pc.a .cc:after{right:22%}
+/* Б. пиксель */
+.pc.b{--bg:#101820;--ink:#f3f6f4;--mut:#a9b9bf;--card:#1c2933;--low:#0a1015;--ln:#33454f;--ac:#ffd034;--on:#14191c;--pr:#5de0a0;--hb:#0d2a35;--hi:#ffd034;--wb:#7a2320;--wi:#fff;--r:0;--r2:0;--cr:0;--bd:3px solid #050709;--sh:inset 3px 3px 0 #3a4e5a,inset -3px -3px 0 #0b1319;--cs:inset 4px 4px 0 #ffeaa0,inset -4px -4px 0 #b98700;--hf:800 16px/1.4 Consolas,monospace;--nf:800 18px/1.4 Consolas,monospace;--cb:#2d7ff0;--ci:#fff}
+.pc.b .pc-hero h2{font-size:17px;line-height:1.55}
+.pc.b .bar b,.pc.b .in h3{font-size:16px}
+.pc.b .sum b{font-size:19px;margin-bottom:5px}
+.pc.b .cc{background:linear-gradient(#0a0f13,#0a0f13) 0 26%/100% 17% no-repeat,#2d7ff0;box-shadow:inset 5px 5px 0 #7fb3ff,inset -5px -5px 0 #1a4fa3}
+.pc.b .cc b{font-size:17px}
+.pc.b .pc-chip{border-radius:0;margin-top:54px}
+.pc.b .ck i{border-radius:0}
+/* В. билет */
+.pc.c{--bg:#ffcb2e;--ink:#17130a;--mut:#5a4a1c;--card:#fff;--low:#f0b400;--ln:#e6dcc0;--ac:#17130a;--on:#ffcb2e;--pr:#c22a18;--hb:#c93024;--hi:#fff;--wb:#c93024;--wi:#fff;--r:20px;--r2:16px;--cr:22px;--bd:0 solid;--sh:none;--cs:none;--hf:800 19px Inter,"Segoe UI",Arial,sans-serif;--nf:800 24px Inter,"Segoe UI",Arial,sans-serif;--cb:#17130a;--ci:#ffcb2e}
+.pc.c .sum b{font-size:29px}
+.pc.c .box,.pc.c .sum button{-webkit-mask:radial-gradient(circle 8px at 0 50%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 8px at 100% 50%,#0000 97%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 8px at 0 50%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle 8px at 100% 50%,#0000 97%,#000) right/51% 100% no-repeat;padding-inline:20px}
+@media(prefers-reduced-motion:reduce){
+ html.pc-open .pc *{transition:none!important;animation:none!important;transform:none!important}
 }
 </style>
 </head>
@@ -1331,6 +1424,7 @@ function renderVpnTile(){
   el.innerHTML=cards.join('');
 }
 function _vpnShow(html){
+  closePaymentCard?.();
   ['home','cabinet','card','gen'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('active');});
   var tb=document.getElementById('tabbar'); if(tb) tb.classList.add('hidden');
   document.getElementById('vpn-body').innerHTML=html;
@@ -1530,6 +1624,7 @@ function renderGrid(){
 
 /* ─── Карточка сервиса ─── */
 function switchTab(which){
+  closePaymentCard?.();
   const detail=document.getElementById('card-body');
   if(['esim','vps'].includes(detail?.dataset.service))detail.replaceChildren();
   try{ _track('tab:'+which); }catch(e){}
@@ -1551,6 +1646,7 @@ function switchTab(which){
 }
 function showHome(){ switchTab('catalog'); }
 function _showCard(title){
+  closePaymentCard?.();
   const key=window._openKey, item=CATALOG[key];
   document.getElementById('card-body').dataset.service=key;
   const heading=item&&_isSms(key,item.name)?'SMS-номера':_isAppStore(key,item?.name)?'App Store':'Подписка';
@@ -2032,6 +2128,7 @@ function _ordTime(iso){
 }
 function closeOrder(){ switchTab('cabinet'); }
 function openOrder(id){
+  closePaymentCard?.();
   try{ if(tg&&tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }catch(e){}
   var tb=document.getElementById('tabbar'); if(tb) tb.classList.add('hidden');
   ['home','gen','cabinet','card','vpn'].forEach(function(x){var e=document.getElementById(x);if(e)e.classList.remove('active');});
@@ -2102,6 +2199,8 @@ function openCard(key, _silent){
   window._openKey = key;   /* чтобы перерисовать карточку, когда придут цены партнёра */
   if(!_silent){ try{ _track('card:'+key); }catch(e){} }
   var c=CATALOG[key]; var nm=(c&&c.name)||key;
+  if(c?.gift==='payment_card'){openPaymentCard();return;}
+  closePaymentCard?.();
   if(c?.gift==='vps'){openVps();return;}
   if(c?.gift==='esim'){openEsim();return;}
   if(c?.gift==='steam'){openSteam();return;}
@@ -2567,6 +2666,477 @@ async function openSteam(){
   if(!count.value)count.value=presets[0]?.rub??data.min;
   refresh();
 }
+
+/* Виртуальная карта. В истории только функции отрисовки, без HTML и кода. */
+const PAYMENT_CARD_THEME='c';
+let closePaymentCard=null;
+function openPaymentCard(tab=''){
+  window._openKey='payment_card';
+  _showCard('Выпуск карты');
+  document.getElementById('order').classList.remove('active');
+  const host=document.getElementById('card-body'), root=document.createElement('section');
+  const assets={a:'4cc2c1a08528',b:'1aba458f29d2',c:'37cca9fc3f76'};
+  root.className='pc '+PAYMENT_CARD_THEME;
+  host.replaceChildren(root);
+  const html=document.documentElement, bg=getComputedStyle(root).getPropertyValue('--bg').trim();
+  const original=tg?.backgroundColor||tg?.themeParams?.bg_color||'bg_color';
+  const originalHeader=tg?.headerColor, originalScheme=html.dataset.theme;
+  html.style.setProperty('--pc-page',bg);
+  html.classList.add('pc-open');
+  function colors(header,background){
+    try{tg?.setHeaderColor?.(header);}catch(e){}
+    try{tg?.setBackgroundColor?.(background);}catch(e){}
+  }
+  colors(bg,bg);
+  const stack=[], bb=tg?.BackButton;
+  let timer, info, kind='issue';
+  const exit=()=>switchTab(savedOnly?'saved':'catalog');
+  const back=()=>stack.length>1?(stack.pop(),draw()):exit();
+  try{bb?.onClick(back);bb?.show();}catch(e){}
+  function clear(){
+    clearTimeout(timer);
+    root.querySelector('.voucher')?.replaceChildren();
+    root.replaceChildren();
+  }
+  closePaymentCard=()=>{
+    closePaymentCard=null;
+    clear();
+    root.remove();
+    delete host.dataset.service;
+    html.classList.remove('pc-open');
+    html.style.removeProperty('--pc-page');
+    try{bb?.offClick(back);bb?.hide();}catch(e){}
+    window.removeEventListener('pagehide',clear);
+    window.removeEventListener('pageshow',restore);
+    const header=originalScheme===html.dataset.theme&&originalHeader;
+    colors(header||(html.dataset.theme==='dark'?'#19112e':'#f0edff'),original);
+  };
+  function restore(e){if(e.persisted)reset(my);}
+  window.addEventListener('pagehide',clear);
+  window.addEventListener('pageshow',restore);
+  function go(screen){stack.push(screen);draw();}
+  function replace(screen){stack[stack.length-1]=screen;draw();}
+  function reset(screen=home){stack.length=0;stack.push(home);if(screen!==home)stack.push(screen);draw();}
+  function draw(){
+    clear();
+    const view=document.createElement('div');
+    root.append(view);
+    window.scrollTo(0,0);
+    const actions=[];
+    const live=()=>view.isConnected&&document.getElementById('card').classList.contains('active');
+    const button=(label,fn,cls='gh',attrs='')=>
+      `<button type="button" class="${cls}" data-pc="${actions.push(fn)-1}" ${attrs}>${label}</button>`;
+    const cta=(label,fn)=>button(label,fn,'cta');
+    function render(title,body){
+      if(!live())return;
+      view.innerHTML='<div class="bar">'+button(studioIcon('back'),back,'','aria-label="Назад"')+
+        '<b>'+_h(title)+'</b>'+button(studioIcon('grid'),exit,'','aria-label="Главное меню"')+
+        '</div>'+body;
+    }
+    const show=(title,body)=>render(title,'<div class="in">'+body+'</div>');
+    function wait(title='Выпуск карты',msg='Загружаю…'){
+      show(title,'<p class="wait" role="status">'+msg+'</p>');
+    }
+    const helpBtn=(context={})=>button('Помощь',()=>go(v=>help(v,context)));
+    const myBtn=()=>button('Моя карта',()=>reset(my));
+    function error(d,retry=draw,title='Не удалось продолжить'){
+      const msg=d?.msg||'Нет связи. Проверь интернет и попробуй ещё раз.';
+      show(title,warn(msg)+cta('Повторить',retry)+myBtn()+helpBtn());
+    }
+    let busy=false;
+    view.onclick=async e=>{
+      const b=e.target.closest('button[data-pc]');
+      if(!b||!live()||b.disabled)return;
+      const fn=actions[b.dataset.pc];
+      if(fn===back||fn===exit)return fn();
+      if(busy)return;
+      busy=true;
+      try{await fn(b);}finally{busy=false;}
+    };
+    stack[stack.length-1]({view,button,cta,live,show,render,wait,helpBtn,myBtn,error});
+  }
+  async function api(action,data={}){
+    let timeout;
+    try{
+      return await Promise.race([_api('/api/tg/card/'+action,{...data}),
+        new Promise(resolve=>{timeout=setTimeout(()=>resolve({ok:false}),30000);})]);
+    }finally{clearTimeout(timeout);}
+  }
+  function https(value){
+    try{
+      const u=new URL(value);
+      if(u.protocol==='https:'&&!u.username&&!u.password)return u;
+    }catch(e){}
+  }
+  function openLink(value){
+    const u=https(value);
+    if(u)(u.hostname==='t.me'?_openTg:_openUrl)(u.href);
+  }
+  const rub=n=>Number(n).toLocaleString('ru-RU')+' ₽';
+  const label=k=>k==='issue'?'Новая карта':'Пополнение';
+  const box=s=>'<div class="box">'+s+'</div>';
+  const warn=s=>'<div class="warn" role="alert">'+_h(s)+'</div>';
+  const muted=s=>'<p class="mut">'+_h(s)+'</p>';
+  const plain=s=>'<p class="plain">'+_h(s)+'</p>';
+  const card='<div class="cc"><div class="pc-chip"></div><div><b>•••• ••••</b><span>Mastercard · USD</span></div></div>';
+  const icons={mail:'M2 5h20v14H2z M2 5l10 8L22 5',calendar:'M3 5h18v16H3z M3 10h18M8 3v4m8-4v4',
+    globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+    home:'M2 11l10-9 10 9M5 9v12h14V9M10 21v-7h4v7',id:'M2 5h20v14H2zM6 10h3M6 14h3M13 10h5m-5 4h4',
+    lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3M12 14v3'};
+  function icon(key){
+    if(Object.prototype.hasOwnProperty.call(icons,key))return `<svg aria-hidden="true" class="glyph" width="24" height="24" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>`;
+    return studioIcon(['user','card','phone','check','wallet','plus','bell','clock'].includes(key)?key:'check',24);
+  }
+  const row=(key,title,note='',end='')=>'<div class="row">'+icon(key)+'<span><b>'+_h(title)+'</b>'+
+    (note?'<small>'+_h(note)+'</small>':'')+'</span>'+(end?'<strong>'+_h(end)+'</strong>':'')+'</div>';
+  const rows=list=>box(list.map(x=>row(x.icon,x.title,x.note)).join(''));
+  const termsBtn=v=>v.button('Цены и условия',()=>go(terms));
+  const noStock='Сейчас нет в наличии. Попробуй позже.';
+  async function load(v,then){
+    v.wait();
+    const d=await api('info');
+    if(!v.live())return;
+    if(!d?.ok){
+      v.show('Выпуск карты',warn(d?.msg||'Нет связи. Проверь интернет и попробуй ещё раз.')+
+        v.cta('Повторить',draw)+v.helpBtn());
+      return;
+    }
+    info=d;
+    then(v);
+  }
+  function home(v){
+    if(!info)return load(v,home);
+    if(!info.hasCard)kind='issue';
+    const offers=info.prices[kind];
+    const segment=(k,text)=>v.button(text,()=>{kind=k;draw();},kind===k?'on':'',
+      'aria-pressed="'+(kind===k)+'"'+(k==='topup'&&!info.hasCard?' disabled':''));
+    v.render('Выпуск карты',`<div class="pc-hero"><img alt="" src="/webapp/assets/${assets[PAYMENT_CARD_THEME]}.webp"><h2>Своя<br>карта<br>для<br>оплаты</h2></div>
+      <div class="in"><div class="seg">${segment('issue','Новая карта')}${segment('topup','Пополнить')}</div>`+
+      (kind==='issue'?'<p>Виртуальная Mastercard для оплаты зарубежных сервисов и подписок.</p>':
+        box('Пополни карту на той же почте. Выпуск новой карты обойдётся дороже.'))+
+      '<h3>'+(kind==='issue'?'Сколько нужно на карте':'На сколько пополнить')+'</h3>'+
+      (offers.length?'<div class="sum">'+offers.map(x=>v.button('<b>$'+_h(x.amount)+'</b><span>'+rub(x.price)+'</span>',
+        ()=>choose(x.amount),'')).join('')+'</div>':warn(noStock)+v.button('Обновить',()=>load(v,home)))+
+      '<div class="pair">'+v.button('Своя сумма',()=>go(custom))+v.button('Рассчитать',()=>go(calculator))+'</div>'+
+      v.myBtn()+termsBtn(v)+v.helpBtn()+'</div>');
+  }
+  function terms(v){
+    const table=k=>'<h3>'+label(k)+'</h3>'+box(info.prices[k].map(x=>row(k==='issue'?'card':'plus','$'+x.amount,'',rub(x.price))).join('')||noStock);
+    v.show('Цены и условия',muted('На карту → цена с комиссиями')+table('issue')+table('topup')+
+      '<h3>Важно знать</h3>'+rows(info.texts.terms)+muted('Проверено '+info.texts.checked)+v.helpBtn());
+  }
+  const priceField='<label>Цена подписки, $<input type="text" inputmode="decimal" maxlength="6" placeholder="10,00"></label>';
+  function priceOf(field){
+    const s=field.value.trim().replace(',','.');
+    return /^\d{1,3}(\.\d{1,2})?$/.test(s)&&+s>0&&+s<=200?+s:0;
+  }
+  function custom(v){
+    v.show('Своя сумма','<label>'+label(kind)+', $<input inputmode="numeric" maxlength="3" placeholder="От 10 до 200"></label>'+
+      '<p role="alert"></p>'+v.cta('Узнать цену',()=>{
+        const s=v.view.querySelector('input').value.trim();
+        if(/^\d{2,3}$/.test(s)&&+s>=10&&+s<=200)return choose(+s);
+        v.view.querySelector('[role=alert]').textContent='Введи целое число от 10 до 200.';
+      }));
+  }
+  function suggestion(price,k){
+    const fee=k==='topup'?Math.round(Number(info.monthly)*100):0;
+    const reserve=Math.round(Number(info.reserve??0.5)*100);
+    const amount=Math.max(10,Math.ceil((Math.round(price*100)+reserve+fee)/100));
+    return {amount,note:'Подписка $'+price+' + запас $'+reserve/100+(fee?' + обслуживание за месяц $'+info.monthly:'')+
+      '. Округляем вверх, минимум $10. Проверь итог с налогом.'};
+  }
+  function calculator(v){
+    v.show('Расчёт суммы',priceField+'<div class="seg">'+[10,20,30,50].map(n=>v.button('$'+n,()=>{
+      field.value=n;update();
+    },'')).join('')+'</div><div class="stack" aria-live="polite"></div>'+v.cta('Узнать цену',()=>choose(suggestion(priceOf(field),kind).amount)));
+    const field=v.view.querySelector('input'), submit=v.view.querySelector('.cta');
+    function update(){
+      const price=priceOf(field), {amount,note}=suggestion(price,kind);
+      submit.disabled=!price||amount>200;
+      v.view.querySelector('.stack').innerHTML=!price?muted('Выбери или введи цену от $0,01 до $200.'):
+        amount>200?warn('С запасом получится больше $200. Выбери сумму вручную.'):box(row('wallet',label(kind)+' · $'+amount,note));
+    }
+    field.oninput=update;update();
+  }
+
+  function choose(amount){
+    const k=kind;
+    if(k==='topup'&&!info.hasCard)return;
+    go(async v=>{
+      v.wait('Проверка цены');
+      const d=await api('quote',{kind:k,amount});
+      if(!v.live())return;
+      if(!d?.ok)return v.error(d);
+      if(d.kind!==k||d.amount!==amount||!(d.price>0))return v.error({msg:noStock});
+      replace(w=>need(w,{kind:k,amount,price:d.price}));
+    });
+  }
+  function need(v,q,notice=''){
+    const issue=q.kind==='issue', t=info.texts;
+    const check='У меня есть эти данные, моё гражданство подходит. Принимаю условия.';
+    const toggle=b=>{
+      const on=b.getAttribute('aria-checked')!=='true';
+      b.setAttribute('aria-checked',String(on));
+      b.querySelector('i').textContent=on?'✓':'';
+      v.view.querySelector('.cta').disabled=!on;
+      v.view.querySelector('#pc-reason').hidden=on;
+    };
+    const proceed=()=>{
+      if(v.view.querySelector('[role=checkbox]').getAttribute('aria-checked')!=='true')return;
+      const order={...q,termsVersion:t.termsVersion,checkout_id:uuid()};
+      go(w=>checkout(w,order));
+    };
+    v.show('Что понадобится',(notice?warn(notice):'')+box(row('card',label(q.kind)+' · $'+q.amount,'С комиссиями',rub(q.price)))+
+      (issue?'':plain('Войди с той же почтой и пополни свою карту. Не создавай новую, это дороже.'))+
+      rows(t.need)+warn(t.citizenship)+v.button('Оплата по ссылке',()=>go(w=>services(w,0,true)))+
+      '<h3>Условия</h3>'+rows(t.terms)+muted('Проверено '+t.checked)+
+      v.button('<i aria-hidden="true"></i><span>'+check+'</span>',toggle,'ck','role="checkbox" aria-checked="false"')+
+      '<p id="pc-reason">Чтобы продолжить, поставь галочку.</p>'+
+      v.button('Дальше',proceed,'cta','disabled aria-describedby="pc-reason"'));
+  }
+  function checkout(v,q,notice=''){
+    const {kind:k,amount,price,termsVersion,checkout_id}=q;
+    async function pay(method){
+      v.wait('Оплата','Создаём счёт…');
+      const d=await api('pay',{kind:k,amount,expPrice:price,method,consent:true,termsVersion,checkout_id});
+      if(!v.live())return;
+      if(d?.ok){
+        if(d.url)openLink(d.url);
+        return reset(w=>order(w,d.orderId,d.url));
+      }
+      if(d?.error==='stale'&&d.price>0){
+        const next={...q,price:d.price,checkout_id:uuid()};
+        stack[stack.length-2]=w=>need(w,next);
+        return replace(w=>checkout(w,next,'Цена изменилась. Проверь новую сумму перед оплатой.'));
+      }
+      if(d?.error==='consent'){
+        stack.pop();
+        return replace(w=>load(w,x=>need(x,q,'Условия обновились. Прочитай их и подтверди согласие заново.')));
+      }
+      if(!d?.error)return v.error({msg:'Нет связи. Проверь историю заказов или повтори запрос того же счёта.'},()=>pay(method),'Проверить счёт');
+      v.show('Счёт не создан',warn(d.msg||noStock)+v.myBtn()+v.button('К выбору суммы',()=>reset())+v.helpBtn());
+    }
+    v.show('Проверка заказа',(notice?warn(notice):'')+card+
+      box(row('card',label(k),k==='issue'?'На карте будет не меньше':'На карту поступит','$'+amount)+
+          row('wallet','К оплате','Комиссии включены',rub(price)))+
+      muted('Обслуживание $'+info.monthly+' в месяц. После выдачи код не возвращается. Сервис сам решает, принимать ли предоплаченную карту.')+
+      v.cta('Оплатить по СБП',()=>pay('sbp'))+v.button('Картой РФ',()=>pay('card')));
+  }
+  const states={wait_pay:'Ждёт оплаты',preparing:'Готовим код',delayed:'Выдача задерживается',review:'На проверке',
+    refunded:'Возврат',done:'Готово',closed:'Счёт закрыт'};
+  async function order(v,orderId,paymentUrl){
+    v.wait('Статус заказа');
+    let previous='';
+    async function refresh(){
+      if(!v.live())return;
+      const d=await api('order',{orderId});
+      if(!v.live())return;
+      if(!d?.ok)return v.error(d,draw,'Статус заказа');
+      const waiting=['wait_pay','preparing','delayed','review'].includes(d.state);
+      const url=d.url||paymentUrl;
+      const signature=JSON.stringify(d);
+      if(previous!==signature){
+        previous=signature;
+        v.show('Заказ №'+orderId,box(row(waiting?'clock':'card',d.title,d.text))+
+          (d.state==='wait_pay'&&https(url)?v.cta('Открыть счёт',()=>openLink(url)):'')+
+          (d.state==='done'&&d.cardId?v.cta('Продолжить',()=>go(w=>resume(w,d.cardId,orderId))):'')+
+          (waiting?v.button('Обновить статус',draw):'')+
+          (d.state==='closed'?v.cta('К выбору суммы',()=>reset()):'')+v.myBtn()+v.helpBtn({orderId,step:d.title}));
+      }
+      if(waiting)timer=setTimeout(refresh,d.state==='wait_pay'||d.state==='preparing'?4000:15000);
+    }
+    await refresh();
+  }
+  async function resume(v,id,orderId){
+    v.wait('Моя карта');
+    const d=await api('my');
+    if(!v.live())return;
+    if(!d?.ok)return v.error(d);
+    const c=d.cards.find(item=>item.id===id);
+    if(!c)return v.error({msg:'Карта пока не появилась. Обнови данные.'});
+    if(c.step==='use')return services(v);
+    if(c.step==='code')return advance(v,c,info.steps[c.kind][0].key,orderId);
+    guide(v,c,orderId);
+  }
+  async function advance(v,c,step,orderId){
+    v.wait('Моя карта','Сохраняем шаг…');
+    const d=await api('step',{cardId:c.id,step});
+    if(!v.live())return;
+    if(!d?.ok)return v.error(d);
+    if(d.step==='use'){
+      info.hasCard=true;
+      return reset(services);
+    }
+    replace(w=>resume(w,c.id,orderId));
+  }
+  async function copyCode(el,out){
+    try{
+      await navigator.clipboard.writeText(el.textContent);
+      out.textContent='Код скопирован';
+    }catch(e){
+      if(!el.isConnected)return;
+      const sel=window.getSelection();
+      try{
+        sel.selectAllChildren(el);
+        if(document.execCommand('copy')){sel.removeAllRanges();out.textContent='Код скопирован';return;}
+      }catch(e){}
+      out.textContent='Выдели код и скопируй вручную.';
+    }
+  }
+  function guide(v,c,orderId){
+    const steps=info.steps[c.kind], index=steps.findIndex(x=>x.key===c.step), step=steps[index];
+    if(!step)return v.error({msg:'Обнови данные карты.'});
+    const first=index===0, url=info.urls[step.url];
+    const title=c.kind==='issue'?'Выпускаем карту':'Пополняем карту';
+    const progress='<div class="stp">'+steps.map((_,i)=>'<i class="'+(i<=index?'d':'')+'"></i>').join('')+'</div>';
+    const context={orderId,step:step.title};
+    function display(withCode){
+      v.show(title,progress+'<h3>Шаг '+(index+1)+'. '+_h(step.title)+'</h3>'+
+        (withCode?'<div class="voucher" translate="no"></div>'+v.button('Скопировать код',b=>copyCode(v.view.querySelector('.voucher'),b)):'')+
+        box(plain(step.text))+(https(url)?v.cta('Открыть Rewarble',()=>openLink(url)):'')+
+        (first?muted('После подтверждения активации код будет скрыт.'):'')+
+        v.button(first?'Код активирован':'Готово, дальше',()=>advance(v,c,steps[index+1]?.key||'use',orderId))+
+        v.button('Не получается',()=>go(w=>help(w,context)))+v.myBtn());
+    }
+    async function reveal(){
+      v.wait(title,'Получаем код…');
+      const d=await api('code',{cardId:c.id});
+      if(!v.live())return;
+      if(!d?.ok)return v.error(d,draw,title);
+      display(true);
+      v.view.querySelector('.voucher').textContent=d.code;
+    }
+    if(first&&c.codeAvailable&&!c.activated)return reveal();
+    display(false);
+  }
+
+  function logo(s){
+    const c=Object.prototype.hasOwnProperty.call(CATALOG,s.key)?CATALOG[s.key]:null;
+    return c?.logo?'<span class="svc-ic" aria-hidden="true" style="background:'+_tileBg2(s.key,c.logo)+'">'+_iconHtml(c.logo,'')+'</span>':
+      '<span class="svc-ic" aria-hidden="true">'+icon('globe')+'</span>';
+  }
+  function services(v,page=0,linkPay=false){
+    const list=linkPay?info.services.filter(s=>Object.prototype.hasOwnProperty.call(CATALOG,s.key)&&!CATALOG[s.key].gift):info.services;
+    const size=5, start=page*size;
+    function pick(s){
+      if(!linkPay)return go(w=>payGuide(w,s));
+      openCard(s.key);
+    }
+    const turn=n=>replace(w=>services(w,n,linkPay));
+    v.show(linkPay?'Оплата по ссылке':'Что оплачиваем',
+      (linkPay?plain('Выбери сервис в каталоге. Перед заказом проверь, доступна ли оплата по ссылке для его тарифа.'):
+        muted('Сервис сам решает, принимать ли предоплаченную карту.'))+
+      list.slice(start,start+size).map(s=>v.button(logo(s)+'<span>'+_h(s.name)+'</span>'+studioIcon('right',18),()=>pick(s),'gh svc')).join('')+
+      (list.length>size?'<div class="pair">'+v.button('← Назад',()=>turn(page-1),'gh',page?'':'disabled')+
+        v.button('Дальше →',()=>turn(page+1),'gh',start+size<list.length?'':'disabled')+'</div>':'')+
+      (linkPay?v.cta('Открыть каталог',()=>{showHome();resetFilter();}):
+        v.cta('Другой сервис',()=>go(w=>payGuide(w)))+v.myBtn()));
+  }
+  function payGuide(v,s){
+    v.show(s?.name||'Другой сервис',plain('Сервис сам решает, принимать ли предоплаченную карту.')+
+      (s?.verified?box(row('check','Оплата проверена')):'')+(s?.hint?warn(s.hint):'')+
+      box(info.payGuide.map((t,i)=>'<div class="row"><b class="num">'+(i+1)+'</b><span>'+_h(t)+'</span></div>').join(''))+
+      (https(s?.url)?v.cta('Открыть сайт',()=>openLink(s.url)):'')+
+      v.button('Добавить подписку',()=>go(w=>addSub(w,s?.key||'other')))+v.myBtn()+v.helpBtn());
+  }
+  const dateText=value=>String(value).slice(0,10).split('-').reverse().join('.');
+  function localDate(offset=0){
+    const now=new Date();
+    now.setDate(now.getDate()+offset);
+    return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  }
+  async function my(v){
+    v.wait('Моя карта');
+    const [d,fresh]=await Promise.all([api('my'),api('info')]);
+    if(!v.live())return;
+    if(fresh?.ok)info=fresh;
+    if(!d?.ok)return v.error(d);
+    if(!info)return v.error(fresh);
+    function entry(c){
+      const step=info.steps[c.kind].find(s=>s.key===c.step);
+      const resumeCard=()=>go(w=>resume(w,c.id));
+      return box(row('card',label(c.kind)+' · $'+c.amount,dateText(c.created)+' · '+(step?.title||(c.step==='use'?'Готово':'Активация кода')))+
+        (c.step==='use'?'':'<div class="stack">'+v.cta('Продолжить',resumeCard)+
+          (c.codeAvailable&&!c.activated?v.button('Показать код',resumeCard):'')+'</div>'));
+    }
+    const history=d.history.map(h=>v.button(icon('clock')+'<span><b>'+_h(label(h.kind)+' · $'+h.amount)+'</b><small>'+
+      _h(dateText(h.date)+' · '+(states[h.state]||'Статус заказа'))+'</small></span><strong>'+rub(h.price)+'</strong>'+studioIcon('right',16),
+      ()=>go(w=>order(w,h.orderId)),'row')).join('');
+    const topup=()=>{kind='topup';go(home);};
+    const renewals=new Set();
+    v.show('Моя карта',(d.cards.length?card:box('Здесь появятся твои карты и шаги активации.'))+
+      muted('Мы не знаем баланс карты. Остаток, номер и CVV смотри на сайте Rewarble.')+
+      (info.hasCard?v.cta('Пополнить',topup)+v.button('Что оплачиваем',()=>go(services)):
+        v.cta('Выпустить карту',()=>{kind='issue';reset();}))+
+      (https(info.urls.store)&&d.cards.length?v.button('Открыть Rewarble',()=>openLink(info.urls.store)):'')+
+      d.cards.map(entry).join('')+termsBtn(v)+v.helpBtn()+
+      '<h3>Мои подписки</h3>'+muted('Напомним за 3 дня до оплаты.')+
+      (d.subscriptions.map(s=>subscription(v,s,renewals)).join('')||box('Пока нет подписок.'))+
+      (info.hasCard?v.button('Добавить подписку',()=>go(addSub)):'')+
+      '<h3>История</h3>'+box(history||'Пока нет заказов.'));
+    // Одинаковые суммы у нескольких подписок требуют одной котировки.
+    for(const amount of renewals){
+      const quote=await api('quote',{kind:'topup',amount});
+      if(!v.live())return;
+      v.view.querySelectorAll('[data-renew="'+amount+'"]').forEach(el=>{
+        el.textContent=quote?.ok?'Пополнение обойдётся в '+rub(quote.price):'Уточни цену при пополнении.';
+      });
+    }
+  }
+  async function save(v,action,body){
+    v.wait('Мои подписки','Сохраняем…');
+    const d=await api(action,body);
+    if(!v.live())return;
+    if(!d?.ok)return v.error(d);
+    reset(my);
+  }
+  function addSub(v,key){
+    const list=[...info.services,{key:'other',name:'Другой сервис'}];
+    v.show('Добавить подписку','<label>Сервис<select>'+list.map(s=>'<option'+(s.key===key?' selected':'')+'>'+_h(s.name)+'</option>').join('')+
+      '</select></label>'+priceField+'<label>Дата следующей оплаты<input type="date"></label>'+
+      muted('Напомним за 3 дня. Отключить напоминание можно в «Моей карте».')+
+      '<p role="alert"></p>'+v.cta('Сохранить',()=>{
+        const price=priceOf(v.view.querySelector('input')), renewal=date.value;
+        if(!price||!renewal||!date.validity.valid){
+          v.view.querySelector('[role=alert]').textContent='Укажи цену от $0,01 до $200 и дату не раньше сегодняшней.';
+          return;
+        }
+        const service=list[v.view.querySelector('select').selectedIndex].key;
+        return save(v,'sub_add',{service,price,renewal});
+      })+v.button('Отмена',back));
+    const date=v.view.querySelector('[type=date]');
+    date.min=localDate();
+  }
+  function subscription(v,s,renewals){
+    const {amount,note}=suggestion(s.price,'topup');
+    const due=s.remind&&s.renewal>=localDate()&&s.renewal<=localDate(3)&&amount<=200&&info.hasCard;
+    if(due)renewals.add(amount);
+    const reminder=s.remind?'Напоминание включено':'Без напоминания';
+    const id=s.id;
+    const remove=()=>go(w=>w.show('Удалить подписку?',box(_h(s.name))+plain('Удалим напоминание. Сама подписка на сайте сервиса останется.')+
+      w.cta('Удалить',()=>save(w,'sub_del',{id}))+w.button('Отмена',back)));
+    return box(row('bell',s.name+' · $'+s.price,dateText(s.renewal)+' · '+reminder)+
+      '<div class="stack">'+(due?'<b data-renew="'+amount+'">Уточняем цену пополнения…</b>':'')+muted(note)+
+      (info.hasCard&&amount<=200?v.cta('Пополнить на $'+amount,()=>{kind='topup';choose(amount);}):muted('Выбери сумму вручную.'))+
+      v.button(s.remind?'Не напоминать':'Напоминать',()=>save(v,'sub_remind',{id,on:!s.remind}))+v.button('Удалить подписку',remove)+'</div>');
+  }
+  async function help(v,context={}){
+    v.wait('Помощь');
+    const d=await api('help');
+    if(!v.live())return;
+    if(!d?.ok)return v.error(d);
+    const u=https(d.supportUrl);
+    if(u?.hostname==='t.me'&&context.orderId){
+      u.searchParams.set('text','Помоги с картой. Заказ №'+context.orderId+', шаг — '+context.step+'.');
+    }
+    v.show('Помощь',box(d.topics.map(t=>'<details><summary>'+_h(t.title)+'</summary>'+plain(t.text)+'</details>').join('')||
+      'Пока нет ответов. Обратись в поддержку.')+
+      muted('Не отправляй код, номер карты, срок действия или CVV.')+
+      (u?v.cta('Написать в поддержку',()=>openLink(u.href)):''));
+  }
+  if(tab==='my')reset(my);else reset();
+}
+
 
 /* eSIM — общий экран магазина, локальные обработчики без данных заказа в HTML-атрибутах. */
 const submittingTopups=new Set();
@@ -3736,6 +4306,14 @@ function _init(){
   Object.values(CATALOG).forEach(c=>{if(c.gift)c.logo=giftIcon(c.gift);});
   BOT_USERNAME=window.__BOT__||BOT_USERNAME;
   readSaved();renderShopHead(); renderBanners(); try{ renderVpnTile(); }catch(e){} renderChips(); renderGrid();
+  // Видимость проверяет сервер по initData. Общий HTML не содержит личного каталога.
+  _api('/api/tg/prices',{product:'payment_card',catalog:true}).then(d=>{
+    if(!d?.ok||!d.visible)return;
+    CATALOG={payment_card:{name:'Выпуск карты',gift:'payment_card',plans:[],
+      desc:'Виртуальная карта для оплаты зарубежных сервисов и подписок',logo:studioIcon('card',32)},...CATALOG};
+    CATS.forEach(c=>{if(c.keys?.includes('telegram'))c.keys.push('payment_card');});
+    renderChips();renderGrid();
+  }).catch(()=>{});
   setTimeout(_authBannerIfNeeded,600);
   /* Цены клиента партнёра. В страницу вшита розница (сервер при отдаче HTML
      не знает, кто открыл), поэтому свои цены дозапрашиваем и перерисовываем.
@@ -3772,7 +4350,9 @@ function _init(){
     var _m=location.search.match(/[?&]svc=([^&]+)/); if(_m) _svc=decodeURIComponent(_m[1]);
     if(!_svc){ var _sp=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||''; if(_sp.indexOf('svc_')===0) _svc=_sp.slice(4); }
     const esParams=new URLSearchParams(location.search);
-    if(_svc==='vps'&&CATALOG.vps?.gift==='vps'){
+    if(esParams.get('open')==='payment_card'||_svc==='payment_card'){
+      setTimeout(()=>openPaymentCard(esParams.get('tab')),60);
+    }else if(_svc==='vps'&&CATALOG.vps?.gift==='vps'){
       setTimeout(()=>openVps(esParams.get('tab'),Number(esParams.get('server_id'))),60);
     }else if(_svc==='esim'&&esParams.get('tab')==='my'){
       const oid=esParams.get('order');

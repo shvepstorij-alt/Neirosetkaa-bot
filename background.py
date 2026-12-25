@@ -166,6 +166,7 @@ async def _giftapi_sync(pool):
 
 
 async def giftapi_stuck_orders_loop():
+    import gift_cards
     import gift_shop
     while True:
         try:
@@ -176,6 +177,10 @@ async def giftapi_stuck_orders_loop():
             await _giftapi_sync(await get_pool())
         except Exception as e:
             logging.warning("GiftAPI queue: %s", type(e).__name__)
+        try:
+            await gift_cards.remind(await get_pool())
+        except Exception as e:
+            logging.warning("Card reminders: %s", type(e).__name__)
         await asyncio.sleep(60)
 
 

@@ -14,6 +14,7 @@ from config import ADMIN_ID, bot
 from db import add_coins, get_pool
 from giftapi import GiftError, client, signature
 import gift_shop
+import gift_cards as cards
 import gift_esim as esim
 import gift_vps as vps
 import ns_topup
@@ -39,6 +40,9 @@ async def _list_orders(oid):
 
 def label(pack, name=""):
     _, product, n = pack.split(":")
+    if product == cards.PRODUCT:
+        kind = (json.loads(name).get("kind") or "issue") if name and name.startswith("{") else "issue"
+        return f"💳 {cards.KINDS[kind]} · ${n}"
     if product == "vps_addon":
         addon = json.loads(name).get("addon") if name and name.startswith("{") else None
         return "🖥 VPS · " + vps.ADDONS.get(addon, "Дополнительные услуги")
@@ -79,7 +83,7 @@ def stage(status):
 
 def title(row):
     recipient = row["fields_json"]
-    if row["product"] not in ("steam", *esim.PRODUCTS, *vps.PRODUCTS):
+    if row["product"] not in ("steam", cards.PRODUCT, *esim.PRODUCTS, *vps.PRODUCTS):
         recipient = json.loads(recipient)["username"]
     return label(f"gft:{row['product']}:{row['quantity']}", recipient)
 
@@ -109,6 +113,10 @@ async def admin_card(row):
         amount = f" · {refund['amount']} $" if refund.get("amount") else ""
         reason = f"Возврат поставщика{amount}. Клиенту ещё не вернули средства."
     item = title(row)
+    if row["product"] == cards.PRODUCT:
+        step = await (await get_pool()).fetchval(
+            "SELECT step FROM payment_cards WHERE uid=$1 AND order_id=$2", row["user_id"], oid)
+        item += f"\nСтатус {row['status']} · шаг {step or 'ожидание'}"
     if row["product"] == "steam":
         details = json.loads(row["fields_json"], parse_float=Decimal)
         item += f"\nНоминал: {details['amount']} USD · валюта кошелька: {details['currency']}"
@@ -127,6 +135,13 @@ async def admin_card(row):
 
 async def client_card(row, head, status, footer=""):
     """Сообщение клиенту с полной информацией о заказе. → True, если доставлено."""
+    if row["product"] == cards.PRODUCT:
+        try:
+            from handlers_cards import order_card
+            return await order_card(bot, row, head, status)
+        except Exception as exc:
+            logging.warning("GiftAPI card: %s", type(exc).__name__)
+            return False
     if row["product"] in vps.PRODUCTS:
         try:
             from handlers_vps import order_card
@@ -173,6 +188,8 @@ async def client_card(row, head, status, footer=""):
 async def paid_card(row):
     # Уведомление не должно мешать выдаче: любые сбои здесь только логируем.
     try:
+        if row["product"] == cards.PRODUCT:
+            return await client_card(row, "✅ Оплата получена", "Готовим код")
         if row["product"] in vps.PRODUCTS:
             if row["product"] == "vps_addon":
                 return await client_card(row, "✅ Оплата получена", "Выполняем операцию VPS")
@@ -204,6 +221,8 @@ async def complete(row):
     head = "🎉 Звёзды отправлены" if row["product"] == "stars" else "🎉 Telegram Premium подключён"
     footer = ("Звёзды уже на балансе получателя в Telegram." if row["product"] == "stars"
               else "Подписка активна на аккаунте получателя. Проверьте значок Premium в Telegram.")
+    if row["product"] == cards.PRODUCT:
+        head, footer = "✅ Оплата прошла", ""
     if row["product"] == "steam":
         head, footer = "🎉 Кошелёк Steam пополнен", "Проверь баланс кошелька в Steam."
     if row["product"] in esim.PRODUCTS:
@@ -225,9 +244,11 @@ async def complete(row):
         await notify(ADMIN_ID, f"{_supplier(oid)} · {oid} доставлен, клиент не получил уведомление.")
 
 
-async def fail(oid, reason, *, version):
+async def fail(oid, reason, *, version, rejected=False, review=False):
+    status = "status='needs_review'" if review else "status='failed'"
+    rejection = "card_rejected=TRUE" if rejected else "card_rejected=FALSE"
     row = await (await get_pool()).fetchrow(
-        "UPDATE giftapi_orders SET status='failed', error_msg=$2, updated_at=NOW(), "
+        f"UPDATE giftapi_orders SET {status},{rejection},error_msg=$2, updated_at=NOW(), "
         "admin_notified_at=NULL, attempts=0, next_retry_at=NOW()+INTERVAL '1 minute' "
         "WHERE fk_order_id=$1 AND status='processing' "
         "AND updated_at=$3 AND giftapi_uuid IS NULL RETURNING *",
@@ -282,7 +303,20 @@ async def apply_result(oid, order):
             await notify(ADMIN_ID, f"🔄 {_supplier(oid)} · {oid}\n{title(revived)}\nЗаказ найден у поставщика "
                          "и ещё выполняется. Кнопки возврата и закрытия больше не актуальны.")
         return
-    error = next((i.get("error_message") for i in items if i.get("error_message")), None)
+    # Не передаём выдачу ваучера даже в параметры SQL или текст ошибки.
+    card_sku = await pool.fetchval(
+        "SELECT sku_id FROM giftapi_orders WHERE external_id=$1 AND product='payment_card'", oid)
+    if isinstance(card_sku, str):
+        code = cards.delivery(items, card_sku) if status == "completed" else None
+        items = {"issued": bool(code)}
+        error = None
+        try:
+            amount = Decimal(str(refund.get("amount")))
+            refund = {"amount": str(amount)} if amount.is_finite() and amount > 0 else {}
+        except ArithmeticError:
+            refund = {}
+    else:
+        error = next((i.get("error_message") for i in items if i.get("error_message")), None)
     if status in ("failed", "partially_completed"):
         error = error or ("Частичная выдача, проверь позиции" if status == "partially_completed"
                           else "Поставщик отклонил заказ")
@@ -306,6 +340,17 @@ async def apply_result(oid, order):
                 "AND e.status<>'revoked'", oid, uuid)
         if not row:
             return
+        if row["product"] == cards.PRODUCT:
+            if status == "supplier_refunded":
+                await conn.execute("UPDATE payment_cards SET status='revoked',updated_at=NOW() WHERE order_id=$1", oid)
+            elif status == "completed":
+                await cards.issue(conn, row, order, code)
+                if not code:
+                    status = "needs_review"
+                    row = await conn.fetchrow(
+                        "UPDATE giftapi_orders SET status='needs_review',completed_at=NULL,error_msg=$2 "
+                        "WHERE fk_order_id=$1 RETURNING *", oid,
+                        "Не удалось распознать код ваучера. Проверь выдачу у поставщика.")
         if status == "completed":
             if row["product"] in esim.PRODUCTS:
                 issued = await _deliver_esim(conn, row, items)
@@ -348,6 +393,10 @@ async def reconcile(oid, uuid=None):
         raise GiftError()
     await apply_result(oid, order)
     return True
+
+
+class CardLimit(Exception):
+    pass
 
 
 async def giftapi_fulfill_after_payment(order_id):
@@ -393,16 +442,36 @@ async def giftapi_fulfill_after_payment(order_id):
             fields = gift_shop.steam_fields(details) if steam else details["fields"]
         supplier = ns_topup if ns_topup.owns(order_id) else client
         q = await supplier.quote(sku, fields)
-        cost = quote_cost(q, fields, steam=steam, catalog_currency=details.get("denomination_currency"))
-        if cost > row["price_usd"] * Decimal("1.05"):
+        if row.get("product") == cards.PRODUCT:
+            cards.cipher()
+            cost = cards.cost(q, fields)
+        else:
+            cost = quote_cost(q, fields, steam=steam, catalog_currency=details.get("denomination_currency"))
+        is_card = row.get("product") == cards.PRODUCT
+        if is_card:
+            cfg = await gift_shop.settings()
+            if cost * Decimal(cfg["rate"]) > row["price_rub"]:
+                return await fail(order_id, "Себестоимость выше цены счёта.", version=version, review=True)
+        elif cost > row["price_usd"] * Decimal("1.05"):
             return await fail(order_id, f"Закупка выросла с {row['price_usd']} до {cost} $ (>5 %).", version=version)
         # Fence stale executors (including an owner retry) and hold the row through POST.
         # A concurrent negative supplier lookup cannot fail this newer version.
         async with pool.acquire() as conn, conn.transaction():
+            if is_card:
+                # Общая блокировка на время проверки и резервирования дневной квоты.
+                await conn.execute("SELECT pg_advisory_xact_lock(74219,1)")
+                limited = await conn.fetchval(
+                    "SELECT COUNT(*) >= $2 OR COUNT(*) FILTER(WHERE user_id=$1) >= $3 "
+                    "FROM giftapi_orders WHERE product='payment_card' AND card_purchase_at>=CURRENT_DATE",
+                    row["user_id"], int(cfg["cardTotal"]), int(cfg["cardDaily"]))
+                if limited is True:
+                    raise CardLimit
             claimed = await conn.fetchval(
                 "UPDATE giftapi_orders SET cost_usd=$2,updated_at=clock_timestamp(), "
+                "card_purchase_at=CASE WHEN product='payment_card' THEN NOW() END, "
                 "next_retry_at=NOW()+INTERVAL '5 minutes' WHERE fk_order_id=$1 "
                 "AND status='processing' AND giftapi_uuid IS NULL "
+                "AND (product<>'payment_card' OR cost_usd IS NULL) "
                 "AND EXISTS (SELECT 1 FROM fk_orders WHERE order_id=$1 AND status='paid') "
                 "AND (product<>'esim_topup' OR EXISTS (SELECT 1 FROM giftapi_esims e "
                 "WHERE e.uid=giftapi_orders.user_id AND e.id::text=giftapi_orders.fields_json->>'esim_id' "
@@ -411,17 +480,25 @@ async def giftapi_fulfill_after_payment(order_id):
             if not claimed:
                 return
             submitted = True
-            try:
-                if topup:
-                    order = await client.esim_topup(sim["iccid"], sku, order_id)
-                else:
-                    order = await supplier.create_order(order_id, sku, fields, q["quote_id"])
-            except Exception as exc:
-                # Commit cost and version even when the response is lost.
-                submission_error = exc
-            else:
-                submission_error = None
+            submission_error = None
+            if not is_card:
+                try:
+                    if topup:
+                        order = await client.esim_topup(sim["iccid"], sku, order_id)
+                    else:
+                        order = await supplier.create_order(order_id, sku, fields, q["quote_id"])
+                except Exception as exc:
+                    submission_error = exc
         version = claimed
+        if is_card:
+            # Сначала фиксируем захват, даже если процесс оборвётся во время POST.
+            try:
+                order = await supplier.create_order(order_id, sku, fields, q["quote_id"])
+            except GiftError as exc:
+                if 400 <= exc.status < 500 and exc.status not in (408, 409):
+                    return await fail(order_id, "Поставщик отклонил запрос до создания заказа.",
+                                      version=version, rejected=True)
+                raise
         if submission_error:
             raise submission_error
         if order.get("cost_usd"):  # точная сумма, которую списал поставщик: она видна в «Деньгах»
@@ -430,6 +507,8 @@ async def giftapi_fulfill_after_payment(order_id):
         await apply_result(order_id, order)
         if order.get("status") in ("created", "processing") and order.get("id"):
             asyncio.create_task(follow_up(order_id, order["id"]))
+    except CardLimit:
+        return await fail(order_id, "Достигнут дневной лимит закупок.", version=version, review=True)
     except Exception as e:
         code = getattr(e, "status", 0)
         if submitted and code == 409:
@@ -439,7 +518,7 @@ async def giftapi_fulfill_after_payment(order_id):
             except Exception:
                 pass
         # A timeout/5xx can follow a successful charge. Only GET is safe now.
-        if submitted and (not code or code >= 500 or code < 400 or code == 409):
+        if submitted and (row.get("product") == cards.PRODUCT or not code or code >= 500 or code < 400 or code == 409):
             await notify(ADMIN_ID, f"{_supplier(order_id)} · {order_id} · ответ не подтверждён. "
                          "Проверим автоматически, не выдавай повторно.")
             return
@@ -477,6 +556,29 @@ async def owner_action(oid, action):
                                "WHERE fk_order_id=$1 AND status IN ('failed','needs_review')", oid)
             await giftapi_fulfill_after_payment(oid)
             return "Сверяем исходную операцию Astra VPS."
+        if old.get("product") == cards.PRODUCT:
+            # 408/409, таймаут и 5xx сами по себе не дают права повторить POST.
+            if not old.get("card_rejected") or old["giftapi_uuid"]:
+                try:
+                    uuid = old["giftapi_uuid"]
+                    found = None if uuid else await _list_orders(oid)
+                    if uuid or found != []:
+                        if not uuid:
+                            uuid = next(x["id"] for x in found if x["external_id"] == oid)
+                        if not uuid:
+                            raise GiftError()
+                        await reconcile(oid, uuid)
+                        return "Статус сверен. Повтор запрещён."
+                except Exception:
+                    return "Статус неизвестен. Повтор запрещён."
+            changed = await pool.fetchval(
+                "UPDATE giftapi_orders SET status='paid',updated_at=clock_timestamp(),cost_usd=NULL,"
+                "card_rejected=FALSE,card_purchase_at=NULL WHERE fk_order_id=$1 AND product='payment_card' "
+                "AND status IN ('failed','needs_review') AND updated_at=$2 AND giftapi_uuid IS NULL "
+                "AND payment_review_at IS NULL RETURNING id", oid, old["updated_at"])
+            if changed:
+                await giftapi_fulfill_after_payment(oid)
+            return "Проверка завершена."
         if await reconcile(oid, old["giftapi_uuid"]):
             return "Статус сверен. Повторная покупка с этим номером невозможна."
         changed = await pool.fetchval("UPDATE giftapi_orders SET status='paid',updated_at=NOW() "
