@@ -61,9 +61,9 @@ class GiftTests(unittest.IsolatedAsyncioTestCase):
         for bad in ("abcd", "a"*33, "@@hello", "имя123", "a b c", None, "user.name"):
             with self.assertRaises(ValueError):
                 giftapi.username(bad)
-        for n in [50, 51, 10000, *giftapi.PRESETS["stars"]]:
+        for n in giftapi.PRESETS["stars"]:
             self.assertEqual(giftapi.quantity("stars", n), n)
-        for n in (49, 10001, True, 55.5, "50.0", -50):
+        for n in (49, 51, 10000, True, 55.5, "50.0", -50):
             with self.assertRaises(ValueError):
                 giftapi.quantity("stars", n)
         with self.assertRaises(ValueError):
@@ -76,21 +76,21 @@ class GiftTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gift_shop.validate("markup", 100), "100")
 
     async def test_prices_and_override(self):
-        products = [{"name": "Telegram Stars", "denomination_type": "custom",
-                     "fields": [{"code": "tg_login", "name": "Telegram Username"}, {"code": "amount"}],
-                     "skus": [{"id": "s"}]}]
-        prices = [{"sku_id": "s", "stock": 5, "currency": "STARS", "rate": 0.015}]
         cfg = {k: v[1] for k, v in gift_shop.SETTINGS.items()}
+        categories = [{"category_name": "Telegram Stars",
+                       "fields": [{"key": "account_number", "type": "string", "required": True}],
+                       "services": [{"service_id": i, "service_name": f"Telegram: {n} Stars", "currency": "USD",
+                                     "price": n * 0.015, "in_stock": stock}
+                                    for i, n, stock in ((1, 50, 9), (2, 500, 0), (3, 1000, 9))]}]
         with patch.object(gift_shop, "enabled", AsyncMock(return_value=True)), \
                 patch.object(gift_shop, "settings", AsyncMock(return_value=cfg)), \
-                patch.object(gift_shop.client, "products", AsyncMock(return_value=products)), \
-                patch.object(gift_shop.client, "pricelist", AsyncMock(return_value=prices)):
+                patch.object(gift_shop.ns_topup, "catalog", AsyncMock(return_value=categories)):
             offers = await gift_shop.offers("stars", "abcde")
-            self.assertEqual(offers[50][:3], (90, "s", {"tg_login": "abcde", "amount": 50}))
+            self.assertEqual(offers[50][:3], (90, "ns:1", {"account_number": "abcde"}))
             self.assertEqual(offers[1000][0], 1700)
+            self.assertNotIn(500, offers)
             cfg["stars"] = "0"
             self.assertEqual((await gift_shop.offers("stars", "abcde"))[1000][0], 1500)
-            self.assertEqual((await gift_shop.offers("stars", "abcde", 9999))[9999][0], 15000)
 
     async def test_stale_price_cannot_debit_coins(self):
         body = dict(product="premium", username="@alice", quantity=3, expPrice=1200, method="coins",
@@ -101,14 +101,6 @@ class GiftTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(gift_shop, "deduct_coins", AsyncMock()) as debit:
             self.assertEqual((await gift_shop.checkout(1, body))["error"], "stale")
             debit.assert_not_called()
-
-    async def test_premium_sku(self):
-        products = [{"name": "Telegram Premium", "denomination_type": "fixed",
-                     "fields": [{"code": "telegram_username", "required": True}],
-                     "skus": [{"id": str(n), "name": f"{n} months"} for n in (3, 6, 12)]}]
-        prices = {"6": {"stock": 100, "currency": "USD", "price": 16.48}}
-        self.assertEqual(giftapi.resolve_offer(products, prices, "premium", 6, "alice"),
-                         ("6", {"telegram_username": "alice"}, Decimal("16.48")))
 
     async def test_catalog_pagination_and_stale_cache(self):
         api = giftapi.GiftAPI()
@@ -422,17 +414,14 @@ class GiftCardTests(unittest.IsolatedAsyncioTestCase):
         text.chat.id = text.from_user.id = 123
         await chat.gift_input(text, self.state)
         token = (await self.state.get_data())["token"]
-        await self.click(f"gft:custom:stars:{token}")
-        text.text = "50"
-        text.delete.side_effect = RuntimeError("deletion denied")
-        await chat.gift_input(text, self.state)
+        await self.click(f"gft:pick:stars:{token}:50")
         edit = self.client.edit_message_caption
         buttons = self.check_screen(edit.await_args.kwargs)
         self.assertIn("Получатель: <code>@alice</code>", edit.await_args.kwargs["caption"])
         await self.click(buttons["‹ Назад"])
-        self.assertEqual(await self.state.get_state(), chat.GiftInput.number.state)
-        await chat.gift_input(text, self.state)
-        self.assertEqual(text.delete.await_count, 3)
+        token = (await self.state.get_data())["token"]
+        await self.click(f"gft:pick:stars:{token}:50")
+        self.assertEqual(text.delete.await_count, 1)
         text.answer.assert_not_awaited()
         text.answer_photo.assert_not_awaited()
         token = (await self.state.get_data())["token"]
@@ -442,7 +431,7 @@ class GiftCardTests(unittest.IsolatedAsyncioTestCase):
             card = checkout.await_args.kwargs["card"]
             self.assertEqual(card, dict(chat=123, msg=42, photo=True))
         self.assertIn("⏳ Ждём оплату", edit.await_args.kwargs["caption"])
-        self.assertEqual(edit.await_count, 7)
+        self.assertEqual(edit.await_count, 6)
         for call in edit.await_args_list:
             self.check_screen(call.kwargs)
             self.assertEqual(call.kwargs["message_id"], 42)

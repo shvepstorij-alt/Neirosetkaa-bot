@@ -97,7 +97,8 @@ class WebAppTests(unittest.TestCase):
     def test_topup_blocks_second_submission_and_resumes_existing(self):
         self.run_js("shop_webapp.html", "function payment(v,p,sim,reload)", "function invoice(r,reload)", """
             const submittingTopups=new Set();
-            const actions=[],sim={id:3},offer={price:120,sku:'test'},box={isConnected:true,classList:{toggle(){}}};
+            const actions=[],sim={id:3},offer={price:120,sku:'test'},box={isConnected:true,prepend(){},classList:{toggle(){}}};
+            const giftPromo=()=>null,giftPromoPrice=(_,n)=>n,giftPromoBox=()=>null;
             const v={root:{querySelector:k=>k==='#es-confirm'?null:box},live:()=>true,
                      tap:f=>actions.push(f),render:()=>{}};
             let calls=0,finish,resumed;
@@ -113,6 +114,16 @@ class WebAppTests(unittest.TestCase):
             await first;
             assert.equal(resumed.orderId,'first');
             assert.equal(submittingTopups.size,0);
+        """)
+
+
+    def test_promo_rounds_like_server_and_stays_with_its_service(self):
+        prices = list(range(1, 4000, 7))
+        expected = [shop.promo_price(n, 10) for n in prices]
+        self.run_js("shop_webapp.html", "function giftPromo(product)", "function giftPromoBox(", f"""
+            globalThis.window={{_giftPromo:{{product:'stars',code:'NEWYEAR',percent:10}}}};
+            assert.deepEqual({prices}.map(n=>giftPromoPrice('stars',n)),{expected});
+            assert.equal(giftPromoPrice('steam',500),500);
         """)
 
 

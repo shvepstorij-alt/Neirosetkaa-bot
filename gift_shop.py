@@ -11,11 +11,12 @@ from uuid import UUID
 
 from aiohttp import web, ClientSession, ClientTimeout, ClientError
 from db import get_pool, get_setting, set_setting, deduct_coins
-from giftapi import (PRESETS, GiftError, InvalidSteamAmount, client, quantity, resolve_offer,
+from giftapi import (PRESETS, GiftError, InvalidSteamAmount, client, quantity,
                      username, steam_denomination, steam_login, steam_sku)
 from ns_gifts import calc_price_rub
 import gift_esim as esim
 import gift_vps as vps
+import ns_topup
 from esim_countries import NAMES, POPULAR
 
 SETTINGS = {
@@ -409,9 +410,9 @@ async def offers(product, recipient="", count=None, *, exact=False, currency="RU
         count = quantity(product, count, *steam_limits(cfg))
         if not isinstance(currency, str) or currency not in CURRENCIES:
             raise ValueError("Выбери валюту кошелька Steam.")
-    products, prices = await asyncio.gather(client.products(), client.pricelist())
-    index = {p["sku_id"]: p for p in prices}
     if product == "steam":
+        products, prices = await asyncio.gather(client.products(), client.pricelist())
+        index = {p["sku_id"]: p for p in prices}
         sku, code, has_qty, low, high, step, catalog_currency = steam_sku(products, index)
         rates = await steam_rates()
         amount, approx = steam_amount(count, currency, rates, cfg["steamAdj"], low, high, step)
@@ -426,12 +427,13 @@ async def offers(product, recipient="", count=None, *, exact=False, currency="RU
         quote = await client.quote(sku, fields)
         usd = quote_cost(quote, fields, steam=True, catalog_currency=catalog_currency)
         return {count: (calc_price_rub(float(usd), rate, markup), sku, details, usd)}
+    categories = await ns_topup.catalog()
     result = {}
     for n in ([count] if count is not None else PRESETS[product]):
         try:
-            sku, fields, usd = resolve_offer(products, index, product, n, recipient)
+            sku, fields, usd = ns_topup.resolve(categories, product, n, recipient)
             if exact:
-                usd = quote_cost(await client.quote(sku, fields), fields)
+                usd = quote_cost(await ns_topup.quote(sku, fields), fields)
             result[n] = (calc_price_rub(float(usd), rate, markup), sku, fields, usd)
         except GiftError:
             if count is not None:
@@ -682,6 +684,39 @@ async def esim_api(uid, action, body):
     raise ValueError("Неизвестный запрос eSIM.")
 
 
+_PROMO_KEYS = {"stars": "tgstars", "premium": "telegram", "steam": "steam", "esim": "esim",
+               "esim_topup": "esim", "vps": "vps", "vps_renew": "vps", "vps_addon": "vps"}
+
+
+class PromoError(ValueError):
+    """The code does not apply; the full price must not be charged silently."""
+
+
+def promo_code(value):
+    return str(value or "").strip().upper()[:32]
+
+
+async def promo_percent(uid, code, product):
+    from db import check_promo_for_user
+    if not code:
+        raise PromoError("Введи промокод")
+    if product not in _PROMO_KEYS:
+        raise PromoError("Промокод не действует на эту услугу")
+    ok, msg, promo = await check_promo_for_user(code, uid)
+    if not ok:
+        raise PromoError(msg or "Промокод недействителен")
+    if promo["kind"] != "percent" or not 0 < int(promo["value"]) < 100:
+        raise PromoError("Этот промокод не даёт скидку на покупки")
+    if promo.get("service_key") and promo["service_key"] != _PROMO_KEYS[product]:
+        raise PromoError("Промокод действует для другого сервиса")
+    return int(promo["value"])
+
+
+def promo_price(price, percent):
+    # Same rounding as the WebApp: half a ruble goes up.
+    return max(1, int(price * (100 - percent) / 100 + 0.5))
+
+
 async def checkout(uid, body, *, card=None):
     from common import deliver_coin_order, _web_pay_rollback
     product = body.get("product")
@@ -740,15 +775,22 @@ async def checkout(uid, body, *, card=None):
         return await _steam_options(cfg, e)
     estimate = {"estimate": steam_estimate(fields), "amount": fields["amount"],
                 "rate_note": fields["rate_note"]} if steam else {}
+    # The storefront discounts the full price itself, so replies about a new price carry the full one.
+    full_price, promo = price, promo_code(body.get("promo"))
+    if promo:
+        try:
+            price = promo_price(price, await promo_percent(uid, promo, product))
+        except PromoError as e:
+            return {"ok": False, "error": "promo", "msg": str(e)}
     if body.get("expPrice") != price or (steam and body.get("expEstimate") != estimate["estimate"]):
-        return {"ok": False, "error": "stale", "price": price, **estimate,
+        return {"ok": False, "error": "stale", "price": full_price, **estimate,
                 "msg": ("Цена обновилась. Проверь суммы и подтверди ещё раз." if steam else
                         f"Цена обновилась до {price} ₽. Проверь сумму и подтверди ещё раз.")}
     if steam and body.get("amount") != fields["amount"]:
         return await _steam_options(cfg, "Курс обновился. Выбери сумму заново.")
     use_coins = body.get("useCoins") is True or method == "coins"
     coins = body.get("expCoins", 0)
-    oid = "gft_" + secrets.token_hex(12)
+    oid = (ns_topup.PREFIX if product in ("stars", "premium") else "gft_") + secrets.token_hex(12)
     details = fields if steam or is_esim or is_vps else {"username": recipient, "fields": fields}
     if card and not is_esim and not is_vps:
         # Keep Telegram presentation metadata separate from the supplier's fields.
@@ -805,15 +847,15 @@ async def checkout(uid, body, *, card=None):
             if coins and not await deduct_coins(uid, coins, reason=f"оплата заказа {oid}", conn=conn):
                 raise _BalanceChanged
             await conn.execute(
-                "INSERT INTO fk_orders(order_id,user_id,credits,amount_rub,pack,coins_spent,payment_method) "
-                "VALUES ($1,$2,0,$3,$4,$5,$6)", oid, uid, rest, f"gft:{product}:{n}", coins, method)
+                "INSERT INTO fk_orders(order_id,user_id,credits,amount_rub,pack,coins_spent,payment_method,promo_code) "
+                "VALUES ($1,$2,0,$3,$4,$5,$6,$7)", oid, uid, rest, f"gft:{product}:{n}", coins, method, promo or None)
     except _ResumeVpsCheckout as resume:
         existing = await _existing_checkout(pool, uid, resume.args[0], recover=True)
         if not existing:
             raise ValueError("Обнови заказ.")
         return dict(existing, existing=True) if existing["ok"] else existing
     except _BalanceChanged:
-        return {"ok": False, "error": "price_changed", "price": price, "balance": balance, **estimate,
+        return {"ok": False, "error": "price_changed", "price": full_price, "balance": balance, **estimate,
                 "msg": "Баланс изменился. Проверь сумму монеток и подтверди ещё раз."}
     url = None
     if rest and is_vps:
@@ -857,6 +899,9 @@ async def tg_api(request):
         if request.path.startswith("/api/tg/esim/"):
             result = await esim_api(int(uid), request.path.removeprefix("/api/tg/esim/"), body)
             return web.json_response(result, headers={"Cache-Control": "no-store"})
+        if request.path == "/api/tg/promo":
+            percent = await promo_percent(int(uid), promo_code(body.get("code")), body.get("product"))
+            return web.json_response({"ok": True, "percent": percent})
         if request.path.endswith("/pay"):
             return web.json_response(await checkout(int(uid), body))
         product = str(body.get("product"))

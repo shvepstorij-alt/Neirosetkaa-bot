@@ -17574,6 +17574,7 @@ async def setup_webhook_server():
     gift_shop.register_vps_routes(app)
     app.router.add_post("/api/tg/prices", gift_shop.tg_api)
     app.router.add_post("/api/tg/pay", gift_shop.tg_api)
+    app.router.add_post("/api/tg/promo", gift_shop.tg_api)
     app.router.add_post("/giftapi/webhook", gift_orders.webhook)
     app.router.add_post("/api/appstore/regions", api_appstore_regions_handler)
     app.router.add_post("/api/appstore/denoms", api_appstore_denoms_handler)

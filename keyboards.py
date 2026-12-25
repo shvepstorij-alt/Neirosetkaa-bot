@@ -112,10 +112,10 @@ def _gift_row():
         return []
     row = []
     if _GIFT_BTNS["stars"]:
-        row.append(_icon_btn("Telegram Stars", "⭐", "gift_stars", style="primary",
+        row.append(_icon_btn("Stars telegram", "⭐", "gift_stars", style="primary",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="tgstars"))))
     if _GIFT_BTNS["premium"]:
-        row.append(_icon_btn("Telegram Premium", "💎", "gift_premium", style="primary",
+        row.append(_icon_btn("Premium telegram", "💎", "gift_premium", style="primary",
                                         web_app=WebAppInfo(url=webapp_url("/webapp/shop", svc="telegram"))))
     rows = [row] if row else []
     if _GIFT_BTNS["steam"]:

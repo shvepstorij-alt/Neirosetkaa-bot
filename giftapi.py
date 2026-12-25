@@ -13,7 +13,7 @@ from urllib.parse import quote as urlquote
 import aiohttp
 
 BASE = "https://api.giftapi.io/v1/partner"
-PRESETS = {"stars": (50, 100, 250, 500, 1000, 2500), "premium": (3, 6, 12),
+PRESETS = {"stars": (50, 100, 150, 250, 500, 1000, 1500, 2500), "premium": (3, 6, 12),
            "steam": (300, 500, 1000, 2000)}
 
 
@@ -54,10 +54,10 @@ def quantity(product, value, minimum=100, maximum=15000):
             return int(value)
         raise InvalidSteamAmount(f"Введи целую сумму от {minimum} до {maximum} ₽.")
     n = int(value) if re.fullmatch("[0-9]{1,5}", str(value)) else 0
-    if (product == "stars" and 50 <= n <= 10000) or (product == "premium" and n in PRESETS["premium"]):
+    if n in PRESETS.get(product, ()):
         return n
     raise ValueError("Выбери 3, 6 или 12 месяцев." if product == "premium"
-                     else "Введи целое число от 50 до 10 000.")
+                     else "Выбери пакет звёзд из списка.")
 
 
 class GiftAPI:
@@ -360,57 +360,6 @@ def steam_sku(products, prices):
     if len(matches) != 1:
         raise GiftError()
     return matches[0]
-
-
-def resolve_offer(products, prices, product, count, recipient):
-    """Match a unique Telegram SKU. The fields belong to Product, not ProductDetail."""
-    offers = []
-    for p in products:
-        title = p["name"].lower()
-        if not re.search(r"\btelegram\s+" + product + r"\b", title):
-            continue
-        fields = {f["code"]: f for f in p.get("fields", [])}
-        names = [k for k, f in fields.items() if "username" in
-                 re.sub("[^a-z]", "", (k + " " + f.get("name", "")).lower())]
-        if not names:
-            names = [k for k, f in fields.items() if k not in ("amount", "quantity") and f.get("type") == "string"]
-        if len(names) != 1:
-            continue
-        values = {names[0]: recipient}
-        custom = p.get("denomination_type") == "custom"
-        if "quantity" in fields:
-            values["quantity"] = count if product == "stars" and not custom else 1
-        if custom:
-            values["amount"] = count
-        if any(f.get("required") and k not in values for k, f in fields.items()):
-            continue
-        for sku in p.get("skus", []):
-            price = prices.get(sku["id"])
-            if not price or price.get("stock", 0) <= 0:
-                continue
-            if product == "premium" or (not custom and "quantity" not in fields):
-                attrs = sku.get("attributes") or {}
-                term = attrs.get("validity_period") or attrs.get("denomination") or ""
-                if not re.search(r"(?<!\d)" + str(count) + r"(?!\d)", f"{sku['name']} {term}"):
-                    continue
-            units = values.get("quantity", 1)
-            if price.get("max_per_order") and units > price["max_per_order"]:
-                continue
-            if custom:
-                rate = 1 if price["currency"] == "USD" else price.get("rate")
-                if not rate:
-                    continue
-                cost = (count * Decimal(str(rate)) * (1 + Decimal(str(price.get("markup_percent") or 0))/100)
-                        + Decimal(str(price.get("markup_fixed") or 0)))
-            elif price["currency"] == "USD":
-                cost = Decimal(str(price["price"])) * units
-            else:
-                continue
-            if cost > 0:
-                offers.append((sku["id"], values, cost))
-    if len(offers) != 1:
-        raise GiftError()
-    return offers[0]
 
 
 client = GiftAPI()

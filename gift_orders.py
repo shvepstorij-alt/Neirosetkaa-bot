@@ -15,12 +15,25 @@ from giftapi import GiftError, client, signature
 import gift_shop
 import gift_esim as esim
 import gift_vps as vps
+import ns_topup
 from gift_shop import quote_cost
 
 PROBLEM_STATUSES = ("failed", "partially_completed", "supplier_refunded", "needs_review")
 # Schedule before the request so a timeout or worker restart cannot block the queue.
 RETRY_SQL = ("attempts=attempts+1, next_retry_at=NOW()+"
              "INTERVAL '1 minute' * (1 << LEAST(attempts,6))")
+
+
+def _supplier(oid):
+    return "NS Gifts" if ns_topup.owns(oid) else "GiftAPI"
+
+
+async def _get_order(oid, uuid):
+    return await (ns_topup.get_order(oid, uuid) if ns_topup.owns(oid) else client.get_order(uuid))
+
+
+async def _list_orders(oid):
+    return await (ns_topup if ns_topup.owns(oid) else client).list_orders(oid)
 
 
 def label(pack, name=""):
@@ -100,7 +113,7 @@ async def admin_card(row):
     if row["product"] in esim.PRODUCTS:
         for sim in await esim.admin_list(await get_pool(), oid):
             item += f"\nICCID {sim['iccid']} · {sim['status']}"
-    sent = await notify(ADMIN_ID, f"⚠️ GiftAPI · {oid}\n{item} · {row['price_rub']} ₽\n"
+    sent = await notify(ADMIN_ID, f"⚠️ {_supplier(oid)} · {oid}\n{item} · {row['price_rub']} ₽\n"
                         f"Покупатель {row['user_id']}\n{reason}",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
     if sent:
@@ -207,7 +220,7 @@ async def complete(row):
             await (await get_pool()).execute(
                 "UPDATE giftapi_orders SET admin_notified_at=NOW() WHERE fk_order_id=$1", oid)
     else:
-        await notify(ADMIN_ID, f"GiftAPI · {oid} доставлен, клиент не получил уведомление.")
+        await notify(ADMIN_ID, f"{_supplier(oid)} · {oid} доставлен, клиент не получил уведомление.")
 
 
 async def fail(oid, reason, *, version):
@@ -264,7 +277,7 @@ async def apply_result(oid, order):
             "attempts=0, next_retry_at=NOW()+INTERVAL '5 minutes', updated_at=NOW() "
             "WHERE external_id=$1 AND giftapi_uuid=$2 AND status='failed' RETURNING *", oid, uuid)
         if revived:
-            await notify(ADMIN_ID, f"🔄 GiftAPI · {oid}\n{title(revived)}\nЗаказ найден у поставщика "
+            await notify(ADMIN_ID, f"🔄 {_supplier(oid)} · {oid}\n{title(revived)}\nЗаказ найден у поставщика "
                          "и ещё выполняется. Кнопки возврата и закрытия больше не актуальны.")
         return
     error = next((i.get("error_message") for i in items if i.get("error_message")), None)
@@ -324,11 +337,11 @@ async def apply_result(oid, order):
 
 async def reconcile(oid, uuid=None):
     if not uuid:
-        matches = await client.list_orders(oid)
+        matches = await _list_orders(oid)
         uuid = next((x["id"] for x in matches if x.get("external_id") == oid), None)
         if not uuid:
             return False
-    order = await client.get_order(uuid)
+    order = await _get_order(oid, uuid)
     if order.get("id") != uuid:
         raise GiftError()
     await apply_result(oid, order)
@@ -376,7 +389,8 @@ async def giftapi_fulfill_after_payment(order_id):
                     raise GiftError()
         else:
             fields = gift_shop.steam_fields(details) if steam else details["fields"]
-        q = await client.quote(sku, fields)
+        supplier = ns_topup if ns_topup.owns(order_id) else client
+        q = await supplier.quote(sku, fields)
         cost = quote_cost(q, fields, steam=steam, catalog_currency=details.get("denomination_currency"))
         if cost > row["price_usd"] * Decimal("1.05"):
             return await fail(order_id, f"Закупка выросла с {row['price_usd']} до {cost} $ (>5 %).", version=version)
@@ -399,7 +413,7 @@ async def giftapi_fulfill_after_payment(order_id):
                 if topup:
                     order = await client.esim_topup(sim["iccid"], sku, order_id)
                 else:
-                    order = await client.create_order(order_id, sku, fields, q["quote_id"])
+                    order = await supplier.create_order(order_id, sku, fields, q["quote_id"])
             except Exception as exc:
                 # Commit cost and version even when the response is lost.
                 submission_error = exc
@@ -421,10 +435,12 @@ async def giftapi_fulfill_after_payment(order_id):
                 pass
         # A timeout/5xx can follow a successful charge. Only GET is safe now.
         if submitted and (not code or code >= 500 or code < 400 or code == 409):
-            await notify(ADMIN_ID, f"GiftAPI · {order_id} · ответ не подтверждён. "
+            await notify(ADMIN_ID, f"{_supplier(order_id)} · {order_id} · ответ не подтверждён. "
                          "Проверим автоматически, не выдавай повторно.")
             return
-        await fail(order_id, f"Не удалось подтвердить заказ ({code or type(e).__name__}).", version=version)
+        reason = {402: "Не хватает баланса NS Gifts. Пополни кабинет и нажми «Повторить».",
+                  412: "Закупка у NS Gifts выросла больше чем на 5 %."}.get(code) if ns_topup.owns(order_id) else None
+        await fail(order_id, reason or f"Не удалось подтвердить заказ ({code or type(e).__name__}).", version=version)
 
 
 FOLLOW_UP_DELAYS = (3, 4, 5, 8, 10, 30, 60)  # 3 / 7 / 12 / 20 / 30 / 60 / 120 s after submission
@@ -477,9 +493,9 @@ async def owner_action(oid, action):
     try:
         uuid = current.get("giftapi_uuid")
         if not uuid:
-            matches = await client.list_orders(oid)
+            matches = await _list_orders(oid)
             uuid = next((x["id"] for x in matches if x.get("external_id") == oid), None)
-        supplier = await client.get_order(uuid) if uuid else None
+        supplier = await _get_order(oid, uuid) if uuid else None
     except Exception:
         return "Не удалось сверить заказ с поставщиком. Попробуй через минуту."
     if supplier:

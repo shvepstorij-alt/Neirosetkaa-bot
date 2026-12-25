@@ -31,7 +31,8 @@ class GiftSettingsTests(unittest.IsolatedAsyncioTestCase):
         api.quote.return_value = dict(quote_id="q", currency="USD", total_amount=1)
         with patch.dict("sys.modules", common=common), patch.multiple(
                 gift_shop, get_pool=AsyncMock(return_value=pool), get_setting=AsyncMock(), client=api,
-                resolve_offer=Mock(return_value=("sku", {}, Decimal(1)))):
+                ns_topup=Mock(catalog=AsyncMock(), resolve=Mock(return_value=("sku", {}, Decimal(1))),
+                              quote=AsyncMock(return_value=dict(quote_id="q", currency="USD", total_amount=1)))):
             cfg = await gift_shop.settings()
             pool.fetch.assert_awaited_once_with("SELECT key,value FROM settings WHERE key = ANY($1)",
                                                 [key for key, _ in gift_shop.SETTINGS.values()])

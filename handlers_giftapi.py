@@ -291,8 +291,6 @@ async def choose(message, state, product, name, *, selection=None, card=None, ot
         prompt = "Сколько звёзд отправить?" if stars else "На какой срок подарить Premium?"
         back = f"gft:other:{product}" if other else f"gft:home:{product}"
     rows = _pairs(buttons)
-    if product == "stars":
-        rows.append([("Своё количество", f"gft:custom:{product}:{token}")])
     await _show(message, state, data, _caption(product, prompt, data), kb(*rows, _nav(back)))
 
 
@@ -365,7 +363,7 @@ async def _number(message, state, data, *, current=False):
         low, high = gift_shop.steam_limits(await gift_shop.settings())
         prompt = f"Введи целую сумму пополнения от {low} до {high} ₽."
     else:
-        prompt = "Сколько звёзд отправить? Введи число от 50 до 10 000."
+        raise ValueError("Выбери пакет звёзд из списка.")
     back = "amounts" if data.get("username") else "home"
     async with _state_lock(state):
         if current and await state.get_data() != data:
@@ -581,7 +579,7 @@ async def gift_input(message, state):
             if data.get("selection", {}).get("custom"):
                 back = "gft:preview:steam:custom"
         else:
-            reason = "Проверь сумму пополнения." if product == "steam" else "Введи число от 50 до 10 000."
+            reason = "Проверь сумму пополнения." if product == "steam" else "Выбери пакет звёзд из списка."
             if data.get("username"):
                 back = f"gft:amounts:{product}"
         if not isinstance(exc, ValueError):

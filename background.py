@@ -201,6 +201,7 @@ async def giftapi_catalog_loop():
     import gift_esim
     import gift_shop
     from giftapi import client
+    from ns_gifts import refresh_stock
     key = "giftapi_catalog_snapshot"
     try:
         if client.restore(json.loads(await get_setting(key, "") or "null") or {"ts": 0}):
@@ -212,6 +213,11 @@ async def giftapi_catalog_loop():
         pause = 480
         try:
             if any([await gift_shop.enabled(p) for p in ("stars", "premium", "steam")]):
+                try:
+                    if rt.nsgifts_client:  # Stars и Premium
+                        await refresh_stock(rt.nsgifts_client)
+                except Exception as exc:
+                    logging.warning("NS Gifts stock: %s", type(exc).__name__)
                 started = time.monotonic()
                 snap = await client.warm()
                 await set_setting(key, json.dumps(snap, ensure_ascii=False))

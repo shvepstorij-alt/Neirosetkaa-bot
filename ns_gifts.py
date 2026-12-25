@@ -189,16 +189,18 @@ class NSGiftsClient:
         """Каталог: категории → сервисы с ценами и остатками."""
         return await self._call("GET", "/api/v2/stock")
 
-    async def create_order(self, service_id: int, quantity: int = 1) -> dict:
+    async def create_order(self, service_id: int, quantity: int = 1, *,
+                           fields: Optional[dict] = None, custom_id: str = "") -> dict:
         """
         Создаёт заказ. Возвращает custom_id + total_to_pay.
         Оплата — отдельно через pay_order().
         """
-        custom_id = str(uuid.uuid4())
+        custom_id = custom_id or str(uuid.uuid4())
         resp = await self._call("POST", "/api/v2/create_order", json_body={
             "service_id": service_id,
             "custom_id":  custom_id,
-            "fields":     [{"key": "quantity", "value": quantity}],
+            "fields":     [{"key": k, "value": v}
+                           for k, v in (fields or {"quantity": quantity}).items()],
         })
         resp["_custom_id"] = custom_id   # удобный алиас если API его не вернул
         return resp
@@ -236,6 +238,11 @@ _CACHE_TTL = 1800  # 30 минут
 # показываем последний известный каталог, но не бесконечно — иначе магазин
 # продолжает продавать товары, которых давно нет в наличии.
 _STALE_MAX = 6 * 3600
+
+
+async def refresh_stock(client: NSGiftsClient):
+    """Скачать каталог заново, не сбрасывая прежний при ошибке."""
+    _stock_cache.update(data=await client.get_stock(), ts=time.time(), err="")
 
 
 async def get_stock_cached(client: NSGiftsClient) -> dict:

@@ -276,7 +276,7 @@
 .steam-form #gift-total{line-height:1.5;white-space:pre-line}
 #gift-self{flex:none;white-space:nowrap}
 #gift-count{width:42%;text-align:center}
-#gift-slider{padding:0;height:30px;margin:0}
+.gift-promo{margin:10px 0}.gift-promo button.promo-clr{background:none;border:0;padding:8px}
 #gift-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
 #gift-options button{padding:12px 2px;font-size:15px}
 #gift-options .pm-wait{grid-column:1/-1;padding:18px 10px}
@@ -2602,15 +2602,17 @@ function giftPages(api,status,cabinet){
   }
   function payment(v,p,sim,reload){
     const box=v.root.querySelector('.es-methods'), check=v.root.querySelector('#es-confirm');
-    const checkout_id=uuid();
+    const checkout_id=uuid(), product=p.vpsOrder?'vps':'esim';
     let busy=false;
     function draw(){
       if(!box.isConnected)return;
-      const balance=Math.max(0,Math.floor(window._coins||0)), coins=Math.min(p.price,balance);
-      box.innerHTML='<div class="es-pay"><span '+v.tap(()=>pay('sbp'))+'>СБП'+(sim?' · '+rub(p.price):'')+'</span><span class="alt" '+v.tap(()=>pay('card'))+'>Картой</span></div>'+
-        (coins?'<div class="es-coin" '+v.tap(()=>pay('coins'))+'><b>🪙 '+(coins===p.price?'Оплатить монетками · '+rub(p.price):coins+' монеток + СБП '+rub(p.price-coins))+'</b><small>На балансе '+balance+' монеток</small></div>':'')+
+      const price=giftPromoPrice(product,p.price), promo=giftPromo(product);
+      const balance=Math.max(0,Math.floor(window._coins||0)), coins=Math.min(price,balance);
+      box.innerHTML='<div class="es-pay"><span '+v.tap(()=>pay('sbp'))+'>СБП'+(sim||promo?' · '+rub(price):'')+'</span><span class="alt" '+v.tap(()=>pay('card'))+'>Картой</span></div>'+
+        (coins?'<div class="es-coin" '+v.tap(()=>pay('coins'))+'><b>🪙 '+(coins===price?'Оплатить монетками · '+rub(price):coins+' монеток + СБП '+rub(price-coins))+'</b><small>На балансе '+balance+' монеток</small></div>':'')+
         (check?'<div class="es-hint">☝️ Отметь галочку выше, чтобы оплатить</div>':'')+
         (sim?'':p.vpsOrder?.server_id?note('Результат появится в карточке сервера и в чате бота.'):p.vpsOrder?note('После оплаты данные доступа появятся здесь и в чате бота.'):note('QR-код придёт сюда и в чат бота сразу после оплаты'));
+      box.prepend(giftPromoBox(product,p.price,draw));
       const toggle=()=>box.classList.toggle('es-disabled',!!check&&!check.checked);
       if(check)check.onchange=toggle;
       toggle();
@@ -2619,8 +2621,9 @@ function giftPages(api,status,cabinet){
         if(busy||!box.isConnected||(sim&&submittingTopups.has(sim.id)))return;
         busy=true;
         if(check)check.disabled=true;
-        const useCoins=mode==='coins',method=useCoins&&coins<p.price?'sbp':mode;
-        const args={dest:p.dest,sku:p.sku,expPrice:p.price,checkout_id,method,useCoins,expCoins:useCoins?coins:0};
+        const useCoins=mode==='coins',method=useCoins&&coins<price?'sbp':mode;
+        const args={dest:p.dest,sku:p.sku,expPrice:price,checkout_id,method,useCoins,expCoins:useCoins?coins:0};
+        if(promo)args.promo=promo.code;
         if(p.vpsOrder)Object.assign(args,p.vpsOrder);
         if(sim)args.esim_id=sim.id;
         async function submit(){
@@ -2634,7 +2637,8 @@ function giftPages(api,status,cabinet){
           const r=await api(sim?'topup/pay':'pay',args).finally(()=>{if(sim)submittingTopups.delete(sim.id);});
           if(!v.live())return;
           if(r.existing)return invoice(r,reload);
-          if(r.error==='stale'||r.error==='price_changed'||r.error==='closed'){
+          if(r.error==='promo')window._giftPromo=null;
+          if(r.error==='promo'||r.error==='stale'||r.error==='price_changed'||r.error==='closed'){
             if(r.balance!=null)window._coins=r.balance;
             toast(r.msg||'Проверь сумму ещё раз');
             return reload();
@@ -3311,13 +3315,10 @@ async function openTelegramGift(product){
     '<div class="gift-line"><input id="gift-name" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33">'+
     (own?'<button type="button" id="gift-self">Себе</button>':'')+'</div>'+
     '<h3>'+(stars?'Сколько звёзд подарить?':'Срок подписки')+'</h3><div id="gift-options"><div class="pm-wait">Загружаю цены…</div></div>'+
-    (stars?'<div class="gift-line"><label for="gift-count">Своё количество<br><small>50 – 10 000 ⭐</small></label>'+
-      '<input id="gift-count" type="number" inputmode="numeric" min="50" max="10000" step="1" value="50"></div>'+
-      '<input type="range" min="50" max="10000" value="50" step="1" aria-label="Количество звёзд" id="gift-slider">':'')+
     '<div id="gift-total" aria-live="polite"></div><div id="gift-pay"></div></div>';
   _showCard(item.name);
   const form=body.querySelector('.gift-form'), el=id=>form.querySelector('#gift-'+id);
-  const name=el('name'), count=el('count'), slider=el('slider'), total=el('total'), pay=el('pay');
+  const name=el('name'), total=el('total'), pay=el('pay');
   name.value=own?'@'+own:'';
   if(own)el('self').onclick=()=>{name.value='@'+own; refresh();};
   const coinsReady=new Promise(resolve=>_loadCoins(resolve));   // цены не ждут баланс монеток
@@ -3337,14 +3338,9 @@ async function openTelegramGift(product){
   const buttons=Array.from(el('options').children);
   function select(v){
     n=v;
-    if(stars)count.value=slider.value=v;
     refresh();
   }
   buttons.forEach(b=>b.onclick=()=>select(+b.dataset.n));
-  if(stars){
-    count.oninput=()=>{n=Number(count.value);slider.value=n;refresh();};
-    slider.oninput=()=>select(+slider.value);
-  }
   name.oninput=refresh;
   name.onfocus=()=>name.select();
   function refresh(){
@@ -3353,7 +3349,6 @@ async function openTelegramGift(product){
     buttons.forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===n)));
     pay.replaceChildren();
     const username=name.value.trim().replace(/^@/,'');
-    if(stars&&(!Number.isInteger(n)||n<50||n>10000)){total.textContent='Введи целое число от 50 до 10 000.';return;}
     if(!/^[A-Za-z0-9_]{5,32}$/.test(username)){total.textContent='Укажи @username из 5–32 латинских букв, цифр или знаков _.';return;}
     giftBusy(total,'Проверяем стоимость…');
     timer=setTimeout(async()=>{
@@ -3369,7 +3364,41 @@ async function openTelegramGift(product){
   select(n);
 }
 
-function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount,rateNote){
+/* Промокод на Stars, Premium, Steam, eSIM и VPS. Скидку и сумму заново считает сервер. */
+function giftPromo(product){const P=window._giftPromo;return P&&P.product===product?P:null;}
+function giftPromoPrice(product,full){
+  const P=giftPromo(product);
+  return P?Math.max(1,Math.floor(full*(100-P.percent)/100+.5)):full;
+}
+function giftPromoBox(product,full,redraw){
+  const P=giftPromo(product), box=document.createElement('div'), rub=n=>n.toLocaleString('ru-RU')+' ₽';
+  box.className='gift-promo';
+  if(P){
+    box.innerHTML='<div class="promo-box on"><span>🎟 <b>'+_h(P.code)+'</b> · скидка '+P.percent+'%<br><s>'+rub(full)+'</s> <b>'+
+      rub(giftPromoPrice(product,full))+'</b></span><button type="button" class="promo-clr">убрать</button></div>';
+    box.querySelector('button').onclick=()=>{window._giftPromo=null;redraw();};
+    return box;
+  }
+  box.innerHTML='<div class="promo-box"><input class="promo-inp" placeholder="Промокод" aria-label="Промокод" autocapitalize="characters" autocomplete="off" maxlength="32">'+
+    '<button type="button" class="promo-btn">Применить</button></div><div class="promo-status" aria-live="polite"></div>';
+  const input=box.querySelector('input'), button=box.querySelector('button'), status=box.querySelector('.promo-status');
+  button.onclick=async()=>{
+    const code=input.value.trim().toUpperCase();
+    if(!code){status.textContent='Введи промокод';return;}
+    button.disabled=true;
+    giftBusy(status,'Проверяем…');
+    const d=await _api('/api/tg/promo',{product,code});
+    if(!box.isConnected)return;
+    button.disabled=false;
+    if(!d.ok){status.textContent=d.msg||'Не удалось проверить промокод. Попробуй ещё раз.';return;}
+    window._giftPromo={product,code,percent:d.percent};
+    redraw();
+  };
+  return box;
+}
+
+function showGiftPrice(form,refresh,args,full,notice='',estimate='',resetAmount,rateNote){
+    const price=giftPromoPrice(args.product,full), promo=giftPromo(args.product);
     const total=form.querySelector('#gift-total'), pay=form.querySelector('#gift-pay');
     const amount=price.toLocaleString('ru-RU')+' ₽';
     const units=args.product==='stars'?' ⭐':' мес.';
@@ -3377,7 +3406,9 @@ function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount
       ? steamLine(args.quantity,price,args.currency,args.amount,estimate,rateNote)+'\nЛогин Steam · '+args.username
       : '@'+args.username+' · '+args.quantity+units+' · '+amount);
     pay.innerHTML='<button class="plan-buy">Перейти к оплате</button>';
-    pay.firstChild.onclick=()=>{
+    const buy=pay.firstChild;
+    pay.prepend(giftPromoBox(args.product,full,()=>showGiftPrice(form,refresh,args,full,'',estimate,resetAmount,rateNote)));
+    buy.onclick=()=>{
       const checkout_id=uuid();
       const coins=Math.min(Math.floor(window._coins||0),price);
       pay.innerHTML='<div class="pay-methods"><button data-method="sbp" class="pm sbp">⚡ СБП</button>'+
@@ -3388,10 +3419,17 @@ function showGiftPrice(form,refresh,args,price,notice='',estimate='',resetAmount
         const method=useCoins?(coins===price?'coins':'sbp'):b.dataset.method;
         form.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);
         const request={...args,checkout_id,method,useCoins,expCoins:useCoins?coins:0,expPrice:price};
+        if(promo)request.promo=promo.code;
         if(args.product==='steam')request.expEstimate=estimate;
         async function submit(){
           giftBusy(pay,'Создаём заказ…');
           const r=await _api('/api/tg/pay',request);
+          if(r.error==='promo'){
+            window._giftPromo=null;
+            form.querySelectorAll('input,select,button').forEach(x=>x.disabled=false);
+            showGiftPrice(form,refresh,args,full,(r.msg||'Промокод не действует')+'. Цена без скидки.\n',estimate,resetAmount,rateNote);
+            return;
+          }
           if(r.error==='stale'||r.error==='price_changed'||(r.error==='invalid_amount'&&resetAmount)){
             form.querySelectorAll('input,select,button').forEach(x=>x.disabled=false);
             if(r.error==='invalid_amount')return resetAmount(r);
