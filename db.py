@@ -2244,18 +2244,14 @@ async def check_promo_for_user(code: str, user_id: int) -> tuple[bool, str, dict
                 return False, "Промокод сейчас занят — лимит применений исчерпан", None
         except Exception as _e_res:
             logging.warning(f"check_promo reserved count {code}: {_e_res}")
-    # Безлимитный СКИДОЧНЫЙ промокод (kind='percent', max_uses=0) можно применять
-    # одному и тому же юзеру многократно (это скидка на покупку, а не начисление
-    # кредитов — фарма нет). Для кредитных и лимитированных — проверка «раз на юзера».
-    _unlimited_discount = (p.get("kind") == "percent" and not p.get("max_uses"))
-    if not _unlimited_discount:
-        pool = await get_pool()
-        async with pool.acquire() as conn:
-            used = await conn.fetchval(
-                "SELECT 1 FROM promo_uses WHERE code=$1 AND user_id=$2", code.strip().upper(), user_id
-            )
-        if used:
-            return False, "Ты уже применял этот промокод", None
+    # Любой промокод действует на одну оплату клиента, в том числе скидочный без общего лимита.
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        used = await conn.fetchval(
+            "SELECT 1 FROM promo_uses WHERE code=$1 AND user_id=$2", code.strip().upper(), user_id
+        )
+    if used:
+        return False, "Ты уже применял этот промокод", None
     return True, "OK", p
 
 
