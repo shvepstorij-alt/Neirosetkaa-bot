@@ -1108,6 +1108,18 @@ html.pc-open #card.active #card-body{animation:none}
 .pc details p{padding:0 6px 12px}
 .pc .num{font:var(--nf);color:var(--pr);min-width:24px}
 .pc .wait{padding:30px 0;text-align:center}
+.pc .pilot{display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;background:var(--card);border-radius:var(--r2);width:100%}
+.pc .pilot span{flex:1}
+.pc .pilot small{font-weight:400;margin-top:2px}
+.pc .portal{display:flex;flex-direction:column;gap:8px;height:calc(100vh - 74px - var(--top) - var(--bottom));height:calc(100dvh - 74px - var(--top) - var(--bottom));min-height:430px;padding:0 10px 8px}
+.pc .portal iframe{display:block;width:100%;flex:1;min-height:210px;background:#fff;border:none;border-radius:16px}
+.pc .portal .cta{padding:12px 10px}
+.pc .portal summary{padding:10px;font-size:15px;line-height:24px}
+.pc .portal details{background:var(--card);border-radius:16px}
+.pc .portal details[open]{max-height:44%;overflow:auto}
+.pc .portal details .stack{padding:0 12px 12px;gap:8px}
+.pc .portal .mut{padding:0 6px}
+.pc .portal [hidden]{display:none}
 /* А. мастерская */
 .pc.a{--bg:#efe6d2;--ink:#17302d;--mut:#4d625c;--card:#fffaf0;--low:#e0d5bb;--ln:#d8cdb4;--ac:#e8553f;--on:#fff;--pr:#b5331f;--hb:#3a7f78;--hi:#fff;--wb:#2f6f69;--wi:#fff;--r:14px;--r2:10px;--cr:18px;--bd:0 solid;--sh:0 3px 0 #cdbf9f;--cs:0 4px 0 #a93322;--hf:700 18px Inter,"Segoe UI",Arial,sans-serif;--nf:700 20px Inter,"Segoe UI",Arial,sans-serif;--cb:linear-gradient(135deg,#f4745c,#dd4a35);--ci:#fff}
 .pc.a .seg .on,.pc.a .cta{background:#be3825}
@@ -2791,6 +2803,9 @@ function openPaymentCard(tab=''){
     (note?'<small>'+_h(note)+'</small>':'')+'</span>'+(end?'<strong>'+_h(end)+'</strong>':'')+'</div>';
   const rows=list=>box(list.map(x=>row(x.icon,x.title,x.note)).join(''));
   const termsBtn=v=>v.button('Цены и условия',()=>go(terms));
+  const preview=()=>info?.embeddedPreview===true;
+  const pilotBtn=v=>preview()?v.button(icon('lock')+'<span>Проверить окно карты<small>Только для админа · без нового заказа</small></span>'+
+    studioIcon('right',18),()=>go(pilot),'pilot'):'';
   const noStock='Сейчас нет в наличии. Попробуй позже.';
   async function load(v,then){
     v.wait();
@@ -2811,7 +2826,7 @@ function openPaymentCard(tab=''){
     const segment=(k,text)=>v.button(text,()=>{kind=k;draw();},kind===k?'on':'',
       'aria-pressed="'+(kind===k)+'"'+(k==='topup'&&!info.hasCard?' disabled':''));
     v.render('Выпуск карты',`<div class="pc-hero"><img alt="" src="/webapp/assets/${assets[PAYMENT_CARD_THEME]}.webp"><h2>Своя<br>карта<br>для<br>оплаты</h2></div>
-      <div class="in"><div class="seg">${segment('issue','Новая карта')}${segment('topup','Пополнить')}</div>`+
+      <div class="in">${pilotBtn(v)}<div class="seg">${segment('issue','Новая карта')}${segment('topup','Пополнить')}</div>`+
       (kind==='issue'?'<p>Виртуальная Mastercard для оплаты зарубежных сервисов и подписок.</p>':
         box('Пополни карту на той же почте. Выпуск новой карты обойдётся дороже.'))+
       '<h3>'+(kind==='issue'?'Сколько нужно на карте':'На сколько пополнить')+'</h3>'+
@@ -2993,6 +3008,99 @@ function openPaymentCard(tab=''){
       out.textContent='Выдели код и скопируй вручную.';
     }
   }
+  function pilot(v){
+    if(!preview())return back();
+    const open=key=>()=>go(w=>portal(w,key));
+    v.show('Проверка карты',
+      box(row('lock','Только для администратора','Откроется настоящий кабинет Rewarble. Бот не создаёт заказ. Действия внутри формы реальны.'))+
+      v.cta('Проверить мою карту',open('store'))+
+      muted('Если карта уже есть, начни здесь. Проверь остаток на самой карте, затем закрой окно и открой ещё раз.')+
+      v.button('Войти по почте',open('signin'))+
+      muted('Если письмо откроется в другом браузере, вход может остаться там. Не пересылай ссылку в бот.')+
+      '<h3>Первый выпуск</h3>'+
+      v.button('Открыть форму активации',open('redeem'))+
+      muted('Для проверки достаточно увидеть форму. Для выпуска с подсказками перейди в «Моя карта» и продолжи оплаченный заказ.')+
+      v.myBtn());
+  }
+  // Никаких данных заказа, initData или ваучера в URL. Форма принадлежит поставщику.
+  function portal(v,start,c=null){
+    if(!preview())return back();
+    const pages={redeem:'/redeem',signin:'/signin',new:'/cards/new?brand=mastercard',store:'/store'};
+    const steps=c?info.steps[c.kind]:[];
+    let index=steps.findIndex(s=>s.key===c?.step);
+    const issue=c?.kind==='issue';
+    const labels=issue?['Код зачислен','Карта выбрана','Выпуск подтверждён','Карта выпущена, остаток проверен']:
+      ['Код зачислен','Моя карта выбрана','Пополнение получено'];
+    const notes=issue?[
+      'Введи почту и вставь код. Нажми Redeem Now и проверь адрес. Подтверди шаг внизу только после зачисления. Код скроется.',
+      'Выбери Mastercard → Flex Mastercard → USD. Если форма уже открыта, продолжай в ней.',
+      'Сверь комиссию и сумму на карте. Заполни анкету своими данными. Подтверди выпуск один раз и дождись результата.',
+      'Открой выпущенную карту и проверь доступную сумму. Остаток в шапке кабинета может отличаться.'
+    ]:[
+      'Введи почту своей карты и вставь код. Подтверди шаг внизу только после зачисления. Код скроется.',
+      'Выбери существующую карту. Проверь последние четыре цифры. Не выпускай новую карту.',
+      'Подтверди пополнение один раз. Дождись обновления суммы на выбранной карте.'
+    ];
+    v.render(c?(issue?'Выпуск карты':'Пополнение'):'Кабинет карты',
+      '<div class="portal"><details><summary></summary><div class="stack"><p class="plain"></p>'+
+      muted('Если видишь проверку браузера или пустое окно, вернись назад. Не повторяй списание. Ссылки из писем, реквизиты и коды в бот не отправляй.')+
+      '<div class="jump"></div></div></details>'+
+      '<iframe title="Форма Rewarble" sandbox="allow-forms allow-scripts allow-same-origin" referrerpolicy="no-referrer" allow="camera \'none\'; microphone \'none\'; geolocation \'none\'"></iframe>'+
+      '<div class="mut" role="status" hidden></div>'+
+      (c?v.cta('',confirmStep):v.button('Закрыть окно',back))+'</div>');
+    const pane=v.view.querySelector('.portal'), frame=pane.querySelector('iframe');
+    const details=pane.querySelector('details'), status=pane.querySelector('[role=status]');
+    const next=pane.querySelector('.cta');
+    function visit(key){
+      if(!Object.hasOwn(pages,key))return;
+      details.open=false;
+      status.hidden=false;
+      status.textContent='Открываем Rewarble…';
+      clearTimeout(timer);
+      timer=setTimeout(()=>{
+        if(v.live())status.textContent='Долгая загрузка. Если форма не появилась, смотри подсказку сверху.';
+      },12000);
+      frame.src='https://rewarble.com'+pages[key];
+    }
+    // Загрузка iframe не доказывает успех входа, зачисления или выпуска.
+    frame.onload=()=>{if(v.live()){clearTimeout(timer);status.hidden=true;}};
+    function update(){
+      const step=steps[index];
+      pane.querySelector('summary').textContent=step?
+        (index+1)+' / '+steps.length+' · '+step.title+' · Подсказка':'Rewarble · Как проверить вход';
+      pane.querySelector('.plain').textContent=step?notes[index]:
+        'Вход и баланс видны только в окне Rewarble. Закрой его и открой снова, чтобы проверить сохранение входа. Покупать новый код не нужно.';
+      if(next)next.textContent=labels[index];
+      const jump=pane.querySelector('.jump');
+      jump.replaceChildren();
+      if(step&&index>0&&step.url){
+        const link=document.createElement('button');
+        link.type='button';link.className='gh';
+        link.textContent=step.url==='new'?'Заново открыть выбор карты':'Открыть список карт';
+        link.onclick=()=>visit(step.url);
+        jump.append(link);
+      }
+    }
+    async function confirmStep(){
+      // Сохраняем только явную отметку владельца, не перезагружая форму.
+      next.disabled=true;
+      const step=steps[index+1]?.key||'use';
+      const d=await api('step',{cardId:c.id,step});
+      if(!v.live())return;
+      if(!d?.ok||d.step!==step){
+        status.hidden=false;
+        status.textContent='Шаг не подтверждён. Вернись в «Моя карта» и проверь заказ. Не повторяй операцию в форме.';
+        return;
+      }
+      if(step==='use')return reset(my);
+      index++;
+      details.open=false;
+      update();
+      next.disabled=false;
+    }
+    update();
+    visit(start||'store');
+  }
   function guide(v,c,orderId){
     const steps=info.steps[c.kind], index=steps.findIndex(x=>x.key===c.step), step=steps[index];
     if(!step)return v.error({msg:'Обнови данные карты.'});
@@ -3003,7 +3111,10 @@ function openPaymentCard(tab=''){
     function display(withCode){
       v.show(title,progress+'<h3>Шаг '+(index+1)+'. '+_h(step.title)+'</h3>'+
         (withCode?'<div class="voucher" translate="no"></div>'+v.button('Скопировать код',b=>copyCode(v.view.querySelector('.voucher'),b)):'')+
-        box(plain(step.text))+(https(url)?v.cta('Открыть Rewarble',()=>openLink(url)):'')+
+        box(plain(step.text))+
+        (preview()?((first?muted('Скопируй код и вставь его сам в форму Rewarble. Меняй шаг только после зачисления.'):'')+
+          v.cta('Продолжить в приложении',()=>go(w=>portal(w,first?'redeem':step.url,c)))) :
+          (https(url)?v.cta('Открыть Rewarble',()=>openLink(url)):''))+
         (first?muted('После подтверждения активации код будет скрыт.'):'')+
         v.button(first?'Код активирован':'Готово, дальше',()=>advance(v,c,steps[index+1]?.key||'use',orderId))+
         v.button('Не получается',()=>go(w=>help(w,context)))+v.myBtn());
@@ -3078,7 +3189,7 @@ function openPaymentCard(tab=''){
       muted('Мы не знаем баланс карты. Остаток, номер и CVV смотри на сайте Rewarble.')+
       (info.hasCard?v.cta('Пополнить',topup)+v.button('Что оплачиваем',()=>go(services)):
         v.cta('Выпустить карту',()=>{kind='issue';reset();}))+
-      (https(info.urls.store)&&d.cards.length?v.button('Открыть Rewarble',()=>openLink(info.urls.store)):'')+
+      (preview()?pilotBtn(v):(https(info.urls.store)&&d.cards.length?v.button('Открыть Rewarble',()=>openLink(info.urls.store)):''))+
       d.cards.map(entry).join('')+termsBtn(v)+v.helpBtn()+
       '<h3>Мои подписки</h3>'+muted('Напомним за 3 дня до оплаты.')+
       (d.subscriptions.map(s=>subscription(v,s,renewals)).join('')||box('Пока нет подписок.'))+

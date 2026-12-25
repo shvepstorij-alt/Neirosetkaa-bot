@@ -523,6 +523,7 @@ async def api(uid, action, body):
         return INVALID
     cfg = await shop.settings()
     if action == "info":
+        from config import is_admin
         try:
             prices = await price_table(cfg)
         except Exception:
@@ -532,7 +533,7 @@ async def api(uid, action, body):
         aliases = {v: k for k, v in urls.items()}
         steps = {kind: [dict(key=k, title=GUIDE[k][0], text=GUIDE[k][1], url=aliases[GUIDE[k][2]])
                         for k in keys[1:-1]] for kind, keys in STEPS.items()}
-        return dict(ok=True, texts=texts(cfg), prices=prices, monthly=cfg["cardMonthly"],
+        return dict(ok=True, embeddedPreview=is_admin(uid), texts=texts(cfg), prices=prices, monthly=cfg["cardMonthly"],
                     hasCard=await has_card(db, uid), services=services(cfg), reserve=cfg["cardReserve"],
                     urls=urls, steps=steps, payGuide=INSTRUCTION.splitlines())
     if action == "quote":

@@ -535,6 +535,15 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("INSERT INTO fk_orders", self.conn.execute.call_args.args[0])
         self.assertNotEqual(version, cards.texts(dict(self.cfg, cardMonthly="3"))["termsVersion"])
 
+    async def test_embedded_preview_only_for_admin_even_with_sales_enabled(self):
+        for enabled in ("0", "1"):
+            shop.get_setting.return_value = enabled
+            self.assertIs((await cards.api(99, "info", {}))["embeddedPreview"], True)
+            # Пользователь с уже оплаченным заказом сохраняет обычный доступ.
+            self.pool.fetchval.return_value = 1
+            data = await cards.api(7, "info", {"uid": 99, "embeddedPreview": True})
+            self.assertIs(data["embeddedPreview"], False)
+
     async def test_signed_api_auth_expiry_and_no_store(self):
         self.enterContext(patch.object(common, "_web_access_denied", AsyncMock(return_value=(False, ""))))
         shop.get_setting.return_value = "1"
@@ -551,6 +560,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         info = json.loads(resp.text)
         self.assertEqual(self.pool.fetchval.call_args.args[1], 7)
         self.assertTrue(info["ok"])
+        self.assertIs(info["embeddedPreview"], False)
         self.assertEqual(info["texts"], cards.texts(self.cfg))
         self.assertEqual(len(info["steps"]["topup"]), 3)
         for item in info["texts"]["need"]:

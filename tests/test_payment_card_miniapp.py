@@ -101,7 +101,7 @@ const fields={
 };
 const secret='DEMO-XXXX-0000';
 const payment='https://pay.example.test/invoice';
-async function run(browser,width,theme,style='c'){
+async function run(browser,width,theme,style='c',pilot=false){
   const page=await browser.newPage({viewport:{width,height:844},colorScheme:theme,
     reducedMotion:'reduce',serviceWorkers:'block',isMobile:true,hasTouch:true});
   page.setDefaultTimeout(3500);
@@ -109,13 +109,14 @@ async function run(browser,width,theme,style='c'){
   const count=a=>requests.filter(x=>x.action===a).length;
   let state='wait_pay', fault='', version='v1', last, price, hasCard=false, denied=false;
   let delayCode=false, coins=0;
+  const frames=[];
   function mock(action,b){
     assert.ok(Object.hasOwn(fields,action),action);
     assert.deepEqual(Object.keys(b).sort(),['initData',...fields[action]].sort());
     assert.equal(b.initData,'signed-test');
     requests.push({action,...b});
     if(fault===action+'-offline'){fault='';return null;}
-    if(action==='info')return {ok:true,texts:{...texts,termsVersion:version},prices,monthly:'2.49',hasCard,services,urls,steps,payGuide};
+    if(action==='info')return {ok:true,embeddedPreview:pilot,texts:{...texts,termsVersion:version},prices,monthly:'2.49',hasCard,services,urls,steps,payGuide};
     if(action==='help')return {ok:true,topics,supportUrl:'https://t.me/helpdesk?text=Order'};
     if(action==='my')return {ok:true,cards,subscriptions,history};
     if(action==='sub_add'){
@@ -185,6 +186,15 @@ async function run(browser,width,theme,style='c'){
   await page.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());
     try{
+      if(url.origin==='https://rewarble.com'){
+        assert.equal(req.method(),'GET');
+        assert.equal(req.headers().referer,undefined);
+        assert.ok(['/store','/signin','/redeem','/cards/new?brand=mastercard'].includes(url.pathname+url.search));
+        frames.push(url.pathname+url.search);
+        return route.fulfill({status:url.pathname==='/store'?403:200,contentType:'text/html; charset=utf-8',
+          body:'<!doctype html><body style="background:#101023;color:white;font:16px sans-serif;padding:14px"><p>Тестовое окно поставщика</p>'+
+            '<input type="text" placeholder="Тест без входа"><script>parent.postMessage({ok:true,step:"use"},"https://shop.test")</script>'});
+      }
       if(url.origin!=='https://shop.test')return route.fulfill({body:'',contentType:'text/javascript'});
       if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',
         body:html.replace("PAYMENT_CARD_THEME='c'","PAYMENT_CARD_THEME='"+style+"'")});
@@ -219,7 +229,7 @@ async function run(browser,width,theme,style='c'){
   const shot=async name=>{
     const issues=await pc.evaluate(el=>[
       document.documentElement.scrollWidth-innerWidth,
-      ...[...el.querySelectorAll('button')].filter(b=>b.offsetWidth<44||b.offsetHeight<44).map(b=>b.textContent)
+      ...[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length&&(b.offsetWidth<44||b.offsetHeight<44)).map(b=>b.textContent)
     ]);
     assert.deepEqual(issues,[0],name+' '+JSON.stringify(issues));
     assert.deepEqual(errors,[]);
@@ -235,6 +245,52 @@ async function run(browser,width,theme,style='c'){
     await page.locator('#nk-splash').waitFor({state:'detached'});
     assert.equal(await btn('Пополнить').isDisabled(),true);
     assert.equal(await page.evaluate(()=>window.shown),true);
+    if(pilot){
+      const inside=pc.frameLocator('iframe').locator('input');
+      const frame=pc.locator('iframe');
+      await shot('pilot-home');
+      await tap(/Проверить окно карты/);await see('Только для администратора');await shot('pilot');
+      for(const name of ['Проверить мою карту','Войти по почте','Открыть форму активации']){
+        await tap(name);await inside.waitFor();
+        assert.equal(await frame.getAttribute('sandbox'),'allow-forms allow-scripts allow-same-origin');
+        assert.equal(await frame.getAttribute('referrerpolicy'),'no-referrer');
+        assert.equal(count('step')+count('pay')+count('code'),0);
+        if(name==='Войти по почте')await back();else await tap('Закрыть окно');
+        assert.equal(await frame.count(),0);
+      }
+      assert.deepEqual(frames,['/store','/signin','/redeem']);
+      await back();
+      for(const kind of ['issue','topup']){
+        const id=cards.length+1;
+        cards.unshift({id,kind,amount:10,created:'2026-12-26',step:'code',activated:false,codeAvailable:true});
+        if(kind==='topup')await back();
+        await tap('Моя карта');
+        await tap('Продолжить');await see(secret);await tap('Скопировать код');
+        await tap('Продолжить в приложении');await inside.fill('same-form');
+        assert.equal(await inside.inputValue(),'same-form');
+        assert.equal(frames.at(-1),'/redeem');
+        assert.equal(await page.evaluate(s=>document.documentElement.outerHTML.includes(s),secret),false);
+        const initial=count('step'),loads=frames.length;
+        await pc.locator('summary').click();
+        await shot('pilot-'+kind);await pc.locator('summary').click();
+        assert.equal(count('step'),initial);
+        for(const [i,s] of steps[kind].entries()){
+          await see(s.title);
+          assert.equal(await inside.inputValue(),'same-form');
+          assert.equal(count('step'),initial+i);
+          assert.equal(frames.length,loads);
+          await pc.locator('.portal .cta').click();
+        }
+        await see('История');
+        assert.equal(cards[0].step,'use');
+        assert.equal(await frame.count(),0);
+      }
+      assert.equal(count('pay'),0);
+      assert.deepEqual(await page.evaluate(()=>window.links),[]);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    assert.equal(await btn(/Проверить окно карты/).count(),0);
     await shot(style==='c'?'home':'theme-'+style);
     if(style!=='c')return;
     assert.deepEqual(await page.evaluate(()=>[headers.at(-1),backgrounds.at(-1)]),['#ffcb2e','#ffcb2e']);
@@ -310,6 +366,7 @@ async function run(browser,width,theme,style='c'){
     async function guide(kind){
       await tap('Продолжить');
       await see(secret);await shot(kind+'-code');
+      assert.equal(await btn('Продолжить в приложении').count(),0);
       await tap('Скопировать код');await see('Код скопирован');
       assert.equal(await page.evaluate(()=>window.copied),secret);
       await tap('Не получается');await see('Написать в поддержку');await noSecret();
@@ -397,6 +454,7 @@ async function run(browser,width,theme,style='c'){
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM||undefined});
   try{
+    await Promise.all([run(browser,360,'light','c',true),run(browser,390,'dark','c',true)]);
     for(const width of [360,390])await Promise.all(['light','dark'].map(theme=>run(browser,width,theme)));
     for(const style of ['a','b'])await run(browser,360,'light',style);
   }finally{await browser.close();}
