@@ -266,7 +266,8 @@ def course_start_turn(burst, history):
     text = str(burst or '')
     if EMAIL.search(text) or '[email скрыт]' in text:
         return ''
-    if ordinary_purchase(text) or _START_NOT.search(text) or not _START_COURSE.search(text) or not _START_WANT.search(text):
+    from .shop_services import bot_learning
+    if ordinary_purchase(text) or bot_learning(text) or _START_NOT.search(text) or not _START_COURSE.search(text) or not _START_WANT.search(text):
         return ''
     asked = False
     for message in list(history or [])[-10:]:

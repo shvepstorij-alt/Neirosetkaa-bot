@@ -39,7 +39,9 @@ def guard(answer, context):
         text = re.sub(r'^Вижу оплату [\d .,]+ ₽ по заказу #\d+\.', '', text)
     stated = amounts(text)
     stated.update(Decimal(re.sub(r'\s', '', value).replace(',', '.')) for value in _BARE.findall(text))
-    missing = bool(stated - allowed)
+    from .shop_services import steam_faces
+    faces = steam_faces(context, text)
+    missing = bool(stated - allowed - faces)
     if _FOREIGN.search(text) and not apple:
         # Public site prices must be explicitly attributed. A dollar denomination
         # in a catalog plan is also valid, e.g. a prepaid balance top-up.
@@ -60,7 +62,10 @@ def guard(answer, context):
         rows = _asked_rows('Cursor' if suggested else burst, context) or (
             _asked_rows(burst + ' ' + topic, context) if topic.strip() else [])
         if rows and stated:
-            missing |= bool(stated - {r['price'] for r in rows})
+            own = {r['price'] for r in rows}
+            missing |= bool(stated - own - faces)
+            # «Пополнение на 1000 ₽» without the real price is not an answer to «сколько выйдет».
+            missing |= bool(faces and len(rows) == 1 and not stated & own)
         # A clarifying question without any amount («Какой тариф выбираете?») is fine.
         clarifying = not stated and text.rstrip().endswith('?')
         if not rows and not clarifying and (stated or not evidence.get('owner_alert')):

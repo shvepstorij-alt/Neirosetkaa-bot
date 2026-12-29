@@ -8,6 +8,7 @@ import logging
 
 TIMEOUT = 10
 MAX_PLANS = 6
+MAX_ESIM = 18
 
 
 def _row(key, index, service, plan, price, desc, emoji):
@@ -41,6 +42,20 @@ async def _steam(gift_shop, cfg):
     return {'rows': rows, 'min_rub': low, 'max_rub': high}
 
 
+def _spread(plans, esim):
+    """Витринные тарифы и ещё по три самых дешёвых объёма на каждый срок: иначе на «10 дней»
+    помощник видит только недельные и месячные."""
+    chosen = {p['sku']: p for p in esim.best(plans)[:MAX_PLANS]}
+    by_days = {}
+    for p in sorted(plans, key=lambda p: p['cost']):
+        by_days.setdefault(p['days'], []).append(p)
+    for level in range(3):
+        for days in sorted(by_days):
+            if level < len(by_days[days]) and len(chosen) < MAX_ESIM:
+                chosen.setdefault(by_days[days][level]['sku'], by_days[days][level])
+    return sorted(chosen.values(), key=lambda p: (p['days'], p['cost']))
+
+
 async def _esim(gift_shop, cfg):
     esim = gift_shop.esim
     result = []
@@ -48,7 +63,7 @@ async def _esim(gift_shop, cfg):
         shown = []
         for kind in ('data', 'voice'):
             own = [p for p in plans if p['kind'] == kind]
-            for p in esim.best(own)[:MAX_PLANS if kind == 'data' else 3]:
+            for p in (_spread(own, esim) if kind == 'data' else esim.best(own)[:3]):
                 shown.append({'gb': None if p['unlimited'] else round(p['gb'], 2), 'days': p['days'],
                               'price_rub': esim.retail(p, cfg), 'minutes': p.get('minutes') or 0,
                               'sms': p.get('sms') or 0, 'can_renew': p['can_renew']})

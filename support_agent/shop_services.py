@@ -10,6 +10,7 @@ NAMES = {'stars': 'Telegram Stars', 'premium': 'Telegram Premium', 'steam': 'П�
          'learning': 'Обучение'}
 TOPICS = {'telegram_stars': 'stars', 'telegram_premium_buy': 'premium', 'steam_topup': 'steam',
           'esim_travel': 'esim', 'vps_rent': 'vps'}
+SECTION_TOPICS = {*TOPICS, 'esim_phone'}
 UNAVAILABLE = 'Сейчас раздел «%s» временно недоступен. Передам ваш вопрос Александру.'
 _STATUS = ('available', 'off', 'read_error')
 _ESIM = re.compile(r'(?i)(?<![a-zа-яё])(?:e-?sim|[её]?[ие]?сим(?:к[аиуео]\w*)?|сим-?карт\w*)(?![a-zа-яё])|роуминг|'
@@ -36,7 +37,7 @@ def _clean_esim(raw):
     directions = []
     for item in (raw.get('directions') or [])[:400]:
         plans = []
-        for p in (item.get('plans') or [])[:12]:
+        for p in (item.get('plans') or [])[:24]:
             price, days = _int(p.get('price_rub'), 1), _int(p.get('days'), 1, 3650)
             gb = p.get('gb')
             if price is None or days is None or not (gb is None or type(gb) in (int, float) and 0 < gb < 10 ** 5):
@@ -122,8 +123,10 @@ def for_context(facts, burst, window=()):
     if steam.get('min_rub'):
         result['steam'].update(min_rub=steam['min_rub'], max_rub=steam['max_rub'])
     esim = data.get('esim') or {}
-    if esim.get('directions') and _ESIM.search(text):
-        found = [d for d in esim['directions'] if _mentioned(d, flat)][:4]
+    named = [d for d in esim.get('directions') or [] if _mentioned(d, flat)][:4]
+    # «Нужен интернет в Турции на неделю» is an eSIM question without the word itself.
+    if esim.get('directions') and (_ESIM.search(text) or named and re.search(r'(?i)интернет|связь|симк', text)):
+        found = named
         result['esim']['directions'] = found
         result['esim']['directions_total'] = len(esim['directions'])
         if not found:
@@ -143,6 +146,53 @@ def bot_learning(text):
     return bool(_LEARN.search(text)) and not _NOT_LEARN.search(text)
 
 
+_WHERE = {'stars': '«Каталог» → «Telegram Stars»', 'premium': '«Каталог» → «Telegram Premium»',
+          'steam': '«Каталог» → «Пополнить Steam»', 'esim': '«Связь и путешествия»', 'vps': '«Аренда серверов VPS»'}
+_GENERIC_PAY = re.compile(r'(?i)(?:оплатить|оформить)\s+можно\s+в\s+боте\s+@neirosetkaa_bot:\s+в\s+«Каталоге»\s+выберите\s+нужную\s+подписку[^.\n]*\.?'
+                          r'(?:\s*После\s+оплаты[^.\n]*\.?)?')
+_GENERIC_STEPS = re.compile(r'(?im)^как\s+оформить:[ ]*\n(?:[ ]*\d+\.[^\n]*(?:\n|$))+')
+
+
+_CARD = re.compile(r'(?im)^[ ]*1\.\s*Откройте\s+бота[^\n]*\n(?:[ ]*\d+\.[^\n]*(?:\n|$))+')
+_OPTIONS = re.compile(r'(?m)^Есть такие варианты:\n(?:•[^\n]*\n?)+\s*(?:Напишите, какой тариф оформить\.)?')
+
+
+def section_of(text):
+    """The only new section the client talks about, otherwise ''."""
+    text = str(text or '')
+    found = [key for key, hit in (
+        ('stars', re.search(r'(?i)зв[её]зд\w*|\bstars\b|старс', text)),
+        ('premium', re.search(r'(?i)(?:телеграм\w*|telegram|тг|tg)\s*-?\s*прем|telegram\s*premium', text)),
+        ('steam', re.search(r'(?i)(?<![a-zа-яё])(?:steam|стим(?:а|е|у|ом)?)(?![a-zа-яё])', text)
+         and not re.search(r'(?i)гифт|gift|подарочн', text)),
+        ('esim', _ESIM.search(text)), ('vps', _VPS.search(text))) if hit]
+    return found[0] if len(found) == 1 else ''
+
+
+def right_way_to_pay(reply, burst):
+    """General «выберите подписку в каталоге, потом напишите сюда» is wrong for sections with automatic delivery."""
+    reply = str(reply or '')
+    section = section_of(burst) or (section_of(reply) if '₽' in reply else '')
+    if not section:
+        return reply
+    rest = _GENERIC_PAY.sub('', _CARD.sub('', _GENERIC_STEPS.sub('', reply)))
+    rest = re.sub(r'(?im)^как\s+оформить:\s*$', '', rest)
+    if '₽' in rest.split('Есть такие варианты:')[0]:
+        rest = _OPTIONS.sub('', rest)  # the asked tariff is already named with its price
+    kept = []
+    for part in re.split(r'\n[ \t]*\n', rest):
+        core = re.sub(r'(?i)^\s*после\s+оплаты:\s*(?=перед\s+оплатой)', '', part).strip()
+        if core and not any(core.casefold() in old.casefold() for old in kept):
+            kept.append(core)
+    rest = '\n\n'.join(kept)
+    if rest == reply.strip() or not (_GENERIC_PAY.search(reply) or _GENERIC_STEPS.search(reply) or _CARD.search(reply)):
+        return rest or reply
+    rest = re.sub(r'\n[ \t]*\n\s*', '\n\n', rest).strip()
+    if _WHERE[section].split(' → ')[-1] in rest:
+        return rest
+    return (rest + '\n\nОформить: @neirosetkaa_bot → ' + _WHERE[section] + ', оплата по СБП или картой «Мир».').strip()
+
+
 def guard(answer, context):
     """A section switched off in the shop is never sold by a ready-made FAQ answer."""
     evidence = (answer or {}).get('evidence') or {}
@@ -150,7 +200,48 @@ def guard(answer, context):
     key = TOPICS.get(topic)
     if key and (((context or {}).get('shop_services') or {}).get(key) or {}).get('status') == 'off':
         return dict(answer, reply=UNAVAILABLE % NAMES[key], evidence=dict(evidence, owner_alert=True))
+    if answer and answer.get('reply'):
+        reply = right_way_to_pay(answer['reply'], (context or {}).get('burst'))
+        if reply != answer['reply']:
+            return dict(answer, reply=reply)
     return answer
+
+
+def keeps_draft(topic, reply):
+    """In a new section the model answers by live data («какой тариф», «подойдёт ли iPhone 11»):
+    the general FAQ text must not replace that answer unless the draft asks for access data."""
+    reply = str(reply or '').strip()
+    asks = [s for s in re.split(r'(?<=[.!?\n])', reply) if re.search(r'(?i)парол|токен|cookie|резервн\w*\s+код', s)
+            and not re.search(r'(?i)не\s+(?:нуж|треб|понадоб|присыл|пришл|сообщ)', s)]
+    return topic in SECTION_TOPICS and len(reply) >= 40 and not asks
+
+
+def narrow(rows, burst):
+    """«500 звёзд» is not Premium, «стим на 1000» is one row."""
+    burst = str(burst or '')
+    stars, premium = re.search(r'(?i)зв[её]зд|\bstars\b|старс', burst), re.search(r'(?i)прем|premium', burst)
+    def name(row): return str(row.get('service') or '').casefold()
+    if stars and not premium:
+        rows = [r for r in rows if name(r) != 'telegram premium']
+    elif premium and not stars:
+        rows = [r for r in rows if name(r) != 'telegram stars']
+        if re.search(r'(?i)(?:на|за)\s+год(?![а-яё])|годов|12\s*мес', burst):
+            rows = [r for r in rows if name(r) != 'telegram premium' or '12' in str(r.get('plan') or '')]
+    numbers = {re.sub(r'\D', '', n) for n in re.findall(r'\d{1,3}(?:[ \xa0]\d{3})+|\d+', burst)}
+    exact = [r for r in rows if name(r) in ('telegram stars', 'пополнение steam')
+             and re.sub(r'\D', '', str(r.get('plan') or '')) in numbers]
+    return exact or rows
+
+
+def steam_faces(context, text):
+    """Amounts credited to the wallet are not sale prices: presets, limits and the sum named by the client."""
+    burst = str((context or {}).get('burst') or '')
+    if not re.search(r'(?i)steam|стим', burst + ' ' + str(text or '')):
+        return set()
+    faces = {re.sub(r'\D', '', str(r.get('plan') or '')) for r in (context or {}).get('tariffs') or []
+             if str(r.get('service') or '').casefold() == 'пополнение steam'}
+    faces |= {re.sub(r'\D', '', n) for n in re.findall(r'\d{1,3}(?:[ \xa0]\d{3})+|\d{3,}', burst)}
+    return {int(n) for n in faces if n}
 
 
 def prices(services):

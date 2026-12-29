@@ -91,6 +91,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         for broken, expected in (((), [1290]), (('premium',), [])):
             handler = make_support_catalog_handler(
                 catalog=lambda: {'telegram': {'name': 'Telegram', 'plans': [{'name': '3 месяца', 'price': 999}]},
+                                 'Telegram premium': {'name': 'Telegram premium', 'plans': [{'name': '3 месяца', 'price': 1490}]},
                                  'suno': {'name': 'Suno', 'plans': [{'name': 'Pro', 'price': 1500}]}},
                 hidden=lambda: value([]), price_for=lambda uid, key, base: value(base), prepare_stock=lambda: value(None),
                 stock=lambda: value({}), apple_categories=lambda d: [], stock_age=lambda: 0, folder_for_category=lambda c: None,
@@ -103,7 +104,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
                                             content=types.SimpleNamespace(iter_chunked=chunks))
             with patch.dict(os.environ, {'SUPPORT_SHOP_READ_TOKEN': 't' * 40}):
                 data = json.loads((await handler(request)).text)
-            self.assertEqual([r['catalog_price_rub'] for r in data['catalog'] if r['service_key'] == 'telegram'], expected)
+            self.assertEqual([r['catalog_price_rub'] for r in data['catalog'] if 'elegram' in r['service'] and r['service_key'] != 'tgstars'], expected)
             self.assertIn('suno', {r['service_key'] for r in data['catalog']})
             self.assertNotIn('rows', data['shop_services']['stars'])
 
@@ -144,6 +145,73 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(services.guard(answer, on), answer)
 
 
+class LivePriceTests(unittest.TestCase):
+    TARIFFS = [{'service_id': s.casefold(), 'service': s, 'plan': p, 'price': n, 'id': s + p} for s, p, n in (
+        ('Telegram Stars', '500 звёзд', 800), ('Telegram Stars', '1000 звёзд', 1600), ('Telegram Premium', '3 месяца', 1300),
+        ('Пополнение Steam', 'на 1000 ₽', 1150), ('Пополнение Steam', 'на 500 ₽', 570))]
+
+    def said(self, burst, reply):
+        return price_guard({'reply': reply, 'evidence': {}}, {'burst': burst, 'tariffs': self.TARIFFS})['reply']
+
+    def test_steam_face_value_is_not_a_price(self):
+        ask = 'можно стим пополнить на 1000 рублей? сколько выйдет'
+        good = 'Да, пополнение Steam на 1000 ₽ стоит 1150 ₽.'
+        self.assertEqual(self.said(ask, good), good)
+        self.assertIn('уточнит', self.said(ask, 'Пополнение Steam на 1000 ₽ стоит 1200 ₽.'))
+        self.assertIn('уточнит', self.said(ask, 'Пополнение Steam стоит 1000 ₽.'))
+        other = 'Сумму 700 ₽ можно ввести в боте, точную цену он покажет до оплаты.'
+        self.assertEqual(self.said('сколько стоит стим на 700 рублей', other), other)
+
+    def test_stars_question_does_not_bring_premium(self):
+        rows = services.narrow(self.TARIFFS[:3], 'Сколько стоят 500 звезд телеграм?')
+        self.assertEqual([r['price'] for r in rows], [800])
+
+    def test_live_answer_beats_general_text(self):
+        reply = 'Да, iPhone 11 подходит для eSIM: он новее iPhone XS. Пароль не нужен.'
+        self.assertTrue(services.keeps_draft('esim_phone', reply))
+        self.assertFalse(services.keeps_draft('guarantee', reply))
+        self.assertFalse(services.keeps_draft('steam_topup', 'Для пополнения пришлите логин и пароль от аккаунта Steam.'))
+
+
+class PayLineTests(unittest.TestCase):
+    PAY = 'Оплатить можно в боте @neirosetkaa_bot: в «Каталоге» выберите нужную подписку, по СБП или картой «Мир».'
+    STEPS = 'Как оформить:\n1. Откройте бота.\n2. Выберите тариф.\n4. После оплаты напишите сюда — подскажу следующий шаг 🙂'
+
+    def test_section_gets_its_own_path(self):
+        out = services.right_way_to_pay(self.PAY + '\n\nVPS в Германии: 308 ₽.', 'есть vps в Германии?')
+        self.assertTrue(out.startswith('VPS в Германии'))
+        self.assertIn('«Аренда серверов VPS»', out)
+        self.assertNotIn('подписку', out)
+        premium = services.right_way_to_pay('Год — 3150 ₽\n\n' + self.STEPS, 'хочу телеграм премиум')
+        self.assertNotIn('напишите сюда', premium)
+        self.assertIn('«Telegram Premium»', premium)
+
+    def test_premium_card_is_not_repeated(self):
+        need = 'Перед оплатой бот попросит @username получателя.'
+        reply = ('Год — 3150 ₽\n\n1. Откройте бота и нажмите «Каталог».\n2. Способ оплаты: «СБП».\n\n' + need
+                 + '\n\nЕсть такие варианты:\n• Telegram Premium 3 месяца — 1300 ₽\n\nНапишите, какой тариф оформить.\n\nПосле оплаты: '
+                 + need[0].lower() + need[1:])
+        out = services.right_way_to_pay(reply, 'хочу телеграм премиум на год')
+        self.assertEqual(out.count('получателя'), 1)
+        self.assertNotIn('1300', out)
+        steps = services.right_way_to_pay('Год — 3150 ₽\n\nКак оформить:\n\n1. Откройте бота и нажмите «Каталог».\n2. Оплатите.', 'телеграм премиум')
+        self.assertNotIn('Как оформить:', steps)
+        self.assertEqual(out.count('«Telegram Premium»'), 1)
+
+    def test_answer_without_general_lines_is_untouched(self):
+        text = 'Пакет 500 звёзд — 800 ₽.\n\nЗвёзды придут за 1–2 минуты.'
+        self.assertEqual(services.right_way_to_pay(text, 'сколько стоят 500 звёзд'), text)
+
+    def test_other_services_and_mixed_questions_keep_the_text(self):
+        for burst in ('сколько стоит chatgpt', 'стим и телеграм премиум'):
+            self.assertEqual(services.right_way_to_pay(self.PAY, burst), self.PAY)
+
+    def test_country_internet_without_the_word_esim(self):
+        facts = {'shop_services': services.clean(snapshot())}
+        self.assertIn('directions', services.for_context(facts, 'Нужен интернет в Турции на неделю')['esim'])
+        self.assertNotIn('directions', services.for_context(facts, 'Я в Турции, ChatGPT не открывается')['esim'])
+
+
 class LearningTests(unittest.TestCase):
     def test_learning_opens_by_the_shop_switch(self):
         ask = 'Какие у вас есть курсы по нейросетям?'
@@ -160,6 +228,8 @@ class LearningTests(unittest.TestCase):
         self.assertFalse(introduction('есть бесплатные уроки в курсе?'))
         self.assertFalse(bonus_requested({'burst': 'сколько стоит курс по нейросетям?', 'history': []}))
         for text in ('я с курса, мне положена подписка', 'как получить бонус с курса'):
+            from support_agent.course_sheets import course_start_turn
+            self.assertEqual(course_start_turn('Какие у вас есть курсы по нейросетям и сколько стоят?', []), '')
             self.assertTrue(introduction(text), text)
             self.assertTrue(bonus_requested({'burst': text, 'history': []}), text)
 

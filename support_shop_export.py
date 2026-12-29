@@ -254,7 +254,10 @@ def make_support_catalog_handler(*, catalog, hidden, price_for, prepare_stock,
             # Live rows replace the old manual price list: Premium is sold only by the automatic section.
             live={row['service_key'] for part in extra.values() for row in part.get('rows') or []}
             if extra.get('premium',{}).get('status') in ('available','read_error'):live.add('telegram')
-            result['catalog']=[row for row in result['catalog'] if row['service_key'] not in live]
+            # The old card is stored under its display name («Telegram premium»), hence the comparison without case.
+            old_premium='telegram' in live
+            result['catalog']=[row for row in result['catalog'] if row['service_key'] not in live
+                               and not (old_premium and row['service'].casefold().strip()=='telegram premium')]
             for part in extra.values():result['catalog'].extend(part.get('rows') or [])
             result['shop_services']={name:{k:v for k,v in part.items() if k!='rows'} for name,part in extra.items()}
             encoded=json.dumps(result,ensure_ascii=False,allow_nan=False)

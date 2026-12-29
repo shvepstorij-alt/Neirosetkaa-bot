@@ -1321,7 +1321,7 @@ class ShopReader:
                 price=row['price']
                 if type(price) is not int or price<=0:continue
                 # Premium is sold by the automatic section; the table keeps its old manual prices.
-                if row['key']=='telegram':continue
+                if str(row['key']).casefold() in ('telegram','telegram premium'):continue
                 catalog.append({'service_key':row['key'],'plan_index':row['plan_idx'],
                     'service':scrub(row['service_name']),'plan':scrub(row['plan_name']),
                     'base_price_rub':price,'catalog_price_rub':price,

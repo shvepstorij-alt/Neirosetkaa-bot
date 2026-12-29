@@ -141,8 +141,8 @@ UNDERSTANDING_INSTRUCTIONS = (
     'Генерация фото или видео: всегда скажи, что в нашем боте @neirosetkaa_bot это тоже есть — в главном меню «Генерации»: «Изображение», «Видео», «Редактировать фото» и «Анимировать фото», там же кредиты — «Купить кредиты». '
     'Новые разделы магазина: eSIM для поездок, аренда VPS, Telegram Stars, Telegram Premium, пополнение Steam. Есть ли раздел сейчас, решает shop_services: available — продаём; off — не предлагай и скажи, что сейчас раздел недоступен; read_error или not_connected — условия рассказывай, цену не называй. '
     'Цены Stars, Premium и Steam — в tariffs. У Steam plan — сумма пополнения, price — сколько платит клиент; для другой суммы скажи, что точную цену покажет бот до оплаты. '
-    'Цены eSIM и VPS — только в shop_services. Для eSIM сначала узнай страну и число дней, затем предложи 1–3 подходящих тарифа: объём, срок, цена. Для VPS узнай задачу и страну, затем предложи 1–3 конфигурации с ценой за месяц; итог за 3, 6 или 12 месяцев не считай, его покажет бот. '
-    'Темы: telegram_stars, telegram_premium_buy, steam_topup, esim_travel, esim_phone, esim_problem, vps_rent, vps_problem, card_issue. Курсы в самом боте — shop_services.learning (owner_topic=none), а бонусная подписка ученику курса — course_bonus. eSIM для интернета в поездке и виртуальный номер для приёма SMS — разные услуги, не путай. '
+    'Цены eSIM и VPS — только в shop_services. Для eSIM сначала узнай страну и число дней, затем предложи 1–3 подходящих тарифа: объём, срок, цена. Срок тарифа должен быть не меньше поездки; из подходящих начинай с ближайшего срока и самых дешёвых. Тариф со звонками предлагай, только если нужны звонки или SMS.  На вопрос о цене VPS сразу назови подходящую или самую доступную конфигурацию и цену, потом уточни задачу. Если клиент назвал задачу, сразу предложи конфигурацию с ценой: для бота или небольшого сайта хватает самой простой, для базы данных или нескольких проектов — от 4 ГБ RAM. Для VPS узнай задачу и страну, затем предложи 1–3 конфигурации с ценой за месяц; итог за 3, 6 или 12 месяцев не считай, его покажет бот. '
+    'Темы: telegram_stars, telegram_premium_buy, steam_topup, esim_travel, esim_phone, esim_problem, vps_rent, vps_problem, card_issue. Курсы в самом боте — shop_services.learning (owner_topic=none): при off ответь, что раздел «Обучение» готовится и скоро откроется в боте, новости в канале https://t.me/AleksandrOii, цен и дат не называй, почту не проси, а бонусная подписка ученику курса — course_bonus. eSIM для интернета в поездке и виртуальный номер для приёма SMS — разные услуги, не путай. '
     'Модели, их стоимость в кредитах и пакеты кредитов бери только из bot_generation; помогай сравнить модели по note, quality и кредитам. Если bot_generation недоступен, цифр не называй. '
     'Розыгрышей сейчас нет; к Новому году могут появиться — следите за каналом https://t.me/AleksandrOii. '
     'Предложения рекламы, сотрудничества, партнёрства с вашим сервисом — тема partnership: ответ даёт Александр. Вопрос клиента про партнёрскую или реферальную ссылку — это реферальная программа. '
@@ -1172,6 +1172,9 @@ def _refund_collected(understanding):
 def _owner_topic(understanding, context):
     value = str((understanding or {}).get('owner_topic') or 'none').strip()
     if value == 'none':
+        return 'none'
+    from .shop_services import bot_learning
+    if value.startswith('course') and bot_learning((context or {}).get('burst')):
         return 'none'
     if value.startswith('course_bonus'):
         from .course_sheets import bonus_requested
@@ -2529,6 +2532,9 @@ def _enforce_turn_policy_core(answer, understanding, context, freshness=None):
                       # a draft that asks for access data is never preferred over the owner's approved text —
                       # except inside Alexander's own step (owner 21.11.2026), where he asked for the token himself
                       and (cont or not re.search(r'(?i)парол|токен|sessionkey|api/auth|cookie|резервн\w*\s+код', reply)))
+        from .shop_services import keeps_draft
+        if not keep_draft and not answer.get('handoff') and keeps_draft(topic, reply) and classify_draft(reply, prices)['send']:
+            keep_draft = True  # 29.12.2026: live tariffs and the client's own device beat the general text
         if (not keep_draft and topic == 'unknown_answer' and not answer.get('handoff') and len(reply.strip()) > 80
                 and classify_draft(reply, prices)['send'] and not re.search(r'(?i)парол|токен|sessionkey|api/auth', reply)):
             # Bench 15 (22.11.2026): «уточните, какой сервис» replaced drafts that already answered the question.
