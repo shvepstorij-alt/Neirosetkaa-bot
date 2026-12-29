@@ -3206,6 +3206,8 @@ async def adm_prices_gen(cb: CallbackQuery):
             [InlineKeyboardButton(text="\U0001f3ac \u0412\u0438\u0434\u0435\u043e-\u043c\u043e\u0434\u0435\u043b\u0438", callback_data="adm_gen_section:video")],
             [InlineKeyboardButton(text="\U0001f58c\ufe0f \u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435", callback_data="adm_gen_section:edit")],
             [InlineKeyboardButton(text="\U0001f3c3 \u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f", callback_data="adm_gen_section:anim")],
+            [InlineKeyboardButton(text="🧰 Функции", callback_data="adm_gen_section:tool")],
+            [InlineKeyboardButton(text="🎭 Motion Control и улучшение", callback_data="adm_gen_section:service")],
             [InlineKeyboardButton(text="\u2b05\ufe0f \u041d\u0430\u0437\u0430\u0434", callback_data="adm_prices")],
         ]))
     await cb.answer()
@@ -3215,10 +3217,10 @@ async def adm_prices_gen(cb: CallbackQuery):
 async def adm_gen_section(cb: CallbackQuery):
     if cb.from_user.id != ADMIN_ID: return
     section = cb.data.split(":")[1]
-    models = {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "edit": EDIT_MODELS, "anim": ANIM_MODELS}.get(section, {})
-    rows = [[InlineKeyboardButton(text=f"\u270f\ufe0f {m['name']} \u2014 {m.get('credits',0)} \u043a\u0440", callback_data=f"adm_edit_gen:{key}:{section}")] for key, m in models.items()]
+    models = _all_models_map().get(section, {})
+    rows = [[InlineKeyboardButton(text=f"\u270f\ufe0f {m['name']} \u2014 {m.get('credits',0)} \u043a\u0440{'/\u0441\u0435\u043a' if m.get('unit') == 'sec' else ''}", callback_data=f"adm_edit_gen:{key}:{section}")] for key, m in models.items()]
     rows.append([InlineKeyboardButton(text="\u2b05\ufe0f \u041d\u0430\u0437\u0430\u0434", callback_data="adm_prices_gen")])
-    snames = {"image": "\u0424\u043e\u0442\u043e", "video": "\u0412\u0438\u0434\u0435\u043e", "edit": "\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435", "anim": "\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f"}
+    snames = {"tool": "Функции", "service": "Motion Control и улучшение", "image": "\u0424\u043e\u0442\u043e", "video": "\u0412\u0438\u0434\u0435\u043e", "edit": "\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435", "anim": "\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f"}
     await cb.message.edit_text(f"\U0001f3a8 <b>{snames.get(section, section)}</b>", parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
@@ -3229,12 +3231,12 @@ async def adm_edit_gen(cb: CallbackQuery, state: FSMContext):
     if cb.from_user.id != ADMIN_ID: return
     parts = cb.data.split(":")
     key, section = parts[1], parts[2]
-    m = {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "edit": EDIT_MODELS, "anim": ANIM_MODELS}.get(section, {}).get(key, {})
+    m = _all_models_map().get(section, {}).get(key, {})
     await state.update_data(edit_gen_key=key, edit_gen_section=section, edit_pack_field="gen_credits")
     await state.set_state(AdminEditState.waiting_value)
     await _adm_remember(cb, state)
     await cb.message.edit_text(
-        f"\u270f\ufe0f <b>{m.get('name', key)}</b>\n\n\u0422\u0435\u043a\u0443\u0449\u0430\u044f \u0446\u0435\u043d\u0430: <b>{m.get('credits', 0)} \u043a\u0440</b>\n\n\u0412\u0432\u0435\u0434\u0438 \u043d\u043e\u0432\u043e\u0435 \u043a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u043a\u0440\u0435\u0434\u0438\u0442\u043e\u0432:",
+        f"\u270f\ufe0f <b>{m.get('name', key)}</b>\n\n\u0422\u0435\u043a\u0443\u0449\u0430\u044f \u0446\u0435\u043d\u0430: <b>{m.get('credits', 0)} \u043a\u0440{'/\u0441\u0435\u043a' if m.get('unit') == 'sec' else ''}</b>\n\n\u0412\u0432\u0435\u0434\u0438 \u043d\u043e\u0432\u043e\u0435 \u043a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u043a\u0440\u0435\u0434\u0438\u0442\u043e\u0432:",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="\u274c \u041e\u0442\u043c\u0435\u043d\u0430", callback_data=f"adm_gen_section:{section}")]]))
     await cb.answer()
@@ -3356,7 +3358,10 @@ async def adm_edit_value(message: Message, state: FSMContext):
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="\U0001f6cd \u041c\u0430\u0433\u0430\u0437\u0438\u043d", callback_data="adm_prices_shop")]]))
         elif field == "gen_credits" and gen_key:
             nc = int(value)
-            models = {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "edit": EDIT_MODELS, "anim": ANIM_MODELS}.get(gen_section, {})
+            if not 1 <= nc <= 100000:
+                await _adm_reply(message, state, "❌ Цена — целое число от 1 до 100000 кредитов. Введи ещё раз:")
+                return
+            models = _all_models_map().get(gen_section, {})
             if gen_key in models:
                 from config import set_model_credits as _smc
                 _smc(gen_key, nc)  # вместе с таблицей длительностей
@@ -3390,6 +3395,7 @@ async def adm_models(cb: CallbackQuery):
         [InlineKeyboardButton(text="🎬 Видео-модели",       callback_data="adm_models_sec:video")],
         [InlineKeyboardButton(text="🖌 Редактирование",     callback_data="adm_models_sec:edit")],
         [InlineKeyboardButton(text="🏃 Анимация",           callback_data="adm_models_sec:anim")],
+        [InlineKeyboardButton(text="🧰 Функции (тренды и др.)", callback_data="adm_models_sec:tool")],
         [InlineKeyboardButton(text="⬅️ Назад",              callback_data="adm_back")],
     ]
     total_off = len(DISABLED_MODELS)
@@ -3411,7 +3417,7 @@ async def adm_models_sec(cb: CallbackQuery):
     for key, m in models.items():
         status = "❌" if key in DISABLED_MODELS else "✅"
         rows.append([InlineKeyboardButton(
-            text=f"{status} {m['name']} — {m.get('credits', 0)} кр",
+            text=f"{status} {m['name']} — {m.get('credits', 0)} кр{'/сек' if m.get('unit') == 'sec' else ''}",
             callback_data=f"adm_toggle_model:{key}:{section}"
         )])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="adm_models")])
@@ -3465,7 +3471,7 @@ async def adm_toggle_model(cb: CallbackQuery):
     for k, m in models.items():
         status = "❌" if k in DISABLED_MODELS else "✅"
         rows.append([InlineKeyboardButton(
-            text=f"{status} {m['name']} — {m.get('credits', 0)} кр",
+            text=f"{status} {m['name']} — {m.get('credits', 0)} кр{'/сек' if m.get('unit') == 'sec' else ''}",
             callback_data=f"adm_toggle_model:{k}:{section}"
         )])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="adm_models")])

@@ -70,11 +70,11 @@ async def webgen_lost_jobs_loop():
     # которая как раз доделывается.
     await asyncio.sleep(90)
     _KIND_RU = {"photo": "фото", "video": "видео", "anim": "анимации",
-                "edit": "редактирования", "tg_photo": "фото"}
+                "edit": "редактирования", "tg_photo": "фото", "tg_tool": "нейроинструмента"}
     _PASSES = (
         (6,  ("photo", "edit"), True),
         (45, ("video", "anim"), True),
-        (90, ("tg_photo",),     True),
+        (90, ("tg_photo", "tg_tool"), True),
         (90, (),                False),
     )
     while True:

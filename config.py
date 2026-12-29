@@ -583,6 +583,71 @@ IMAGE_MODELS = {
         "speed": "~30 сек",
         "desc": "OpenAI, максимум качества — сложные сцены и мелкий текст",
     },
+    # ── Часть 39 (30.12.2026): новинки. Цена = закуп × ~265 кр за $1 (как у остальных) ──
+    "muse_img": {
+        # Meta через fal, $0.01 за картинку
+        "name": "♾ Muse Image 2",
+        "model_id": "meta/muse-image-2",
+        "api": "fal",
+        "credits": 3,
+        "price": "2₽",
+        "speed": "~10 сек",
+        "desc": "Meta — самая дешёвая картинка в боте",
+    },
+    "nb_3": {
+        # $0.0336 за 1K (Google)
+        "name": "🍌 Nano Banana 3",
+        "model_id": "gemini-nano-banana-3",
+        "quality": "1K",
+        "api": "gemini",
+        "credits": 9,
+        "price": "5₽",
+        "speed": "~6 сек",
+        "desc": "Google, новейшая — точные детали и текст, 1K",
+    },
+    "nb_3_2k": {
+        # $0.0504 за 2K
+        "name": "🍌 Nano Banana 3 2K",
+        "model_id": "gemini-nano-banana-3",
+        "quality": "2K",
+        "api": "gemini",
+        "credits": 14,
+        "price": "7₽",
+        "speed": "~10 сек",
+        "desc": "Google, новейшая — чёткость 2K для печати и экранов",
+    },
+    "nb_3_4k": {
+        # $0.113 за 4K
+        "name": "🍌 Nano Banana 3 4K",
+        "model_id": "gemini-nano-banana-3",
+        "quality": "4K",
+        "api": "gemini",
+        "credits": 30,
+        "price": "16₽",
+        "speed": "~20 сек",
+        "desc": "Google, новейшая — максимум деталей, 4K",
+    },
+    "flux_31": {
+        # $0.03 за 1K; резерв — Flux 3
+        "name": "🎭 Flux 3.1",
+        "model_id": "blackforestlabs/flux-3.1/text-to-image",
+        "fal_fallback_id": "blackforestlabs/flux-3/text-to-image",
+        "api": "fal",
+        "credits": 8,
+        "price": "4₽",
+        "speed": "~10 сек",
+        "desc": "Black Forest Labs, новее и дешевле Flux 3",
+    },
+    "seedream_55": {
+        # $0.03 до 1.5K
+        "name": "🌱 Seedream 5.5",
+        "model_id": "bytedance/seedream/v5.5/text-to-image",
+        "api": "fal",
+        "credits": 8,
+        "price": "4₽",
+        "speed": "~15 сек",
+        "desc": "ByteDance — яркие постеры, портреты и предметы",
+    },
 }
 
 # ─── Модели видео ─────────────────────────────────────────
@@ -802,6 +867,101 @@ VIDEO_MODELS = {
         "durations": {
             5:  (229, "122₽"),
             10: (449, "239₽"),
+        },
+    },
+    # ── Часть 39 (30.12.2026): новинки ─────────────────────
+    "muse_vid": {
+        # Meta через fal, $0.08/с
+        "name": "♾ Muse Video 2",
+        "model_id": "meta/muse-video-2/text-to-video",
+        "api": "fal",
+        "credits": 109,
+        "price": "58₽",
+        "res": "720p + аудио",
+        "desc": "Meta — речь и звук, ролики до 30 сек",
+        "durations": {
+            5: (109, "58₽"),
+            10: (219, "117₽"),
+            15: (319, "170₽"),
+            30: (639, "341₽"),
+        },
+    },
+    "seedance_26f": {
+        # 720p ≈ $0.203/с
+        "name": "⚡ Seedance 2.6 Flash",
+        "model_id": "bytedance/seedance-2.6/flash/text-to-video",
+        "api": "fal",
+        "resolution": "720p",
+        "credits": 269,
+        "price": "143₽",
+        "res": "720p + аудио",
+        "desc": "ByteDance, новая — кино-сцены дешевле Seedance 2.0",
+        "durations": {
+            5: (269, "143₽"),
+            10: (539, "287₽"),
+            15: (809, "431₽"),
+        },
+    },
+    "magi_2": {
+        # 1080p, $0.10/с
+        "name": "🎥 MAGI-2",
+        "model_id": "sand-ai/magi-2/text-to-video",
+        "api": "fal",
+        "credits": 139,
+        "price": "74₽",
+        "res": "1080p + аудио",
+        "desc": "Sand AI — Full HD со звуком недорого",
+        "durations": {
+            5: (139, "74₽"),
+            10: (269, "143₽"),
+            15: (399, "213₽"),
+        },
+    },
+    "happywan": {
+        # 720p, $0.10/с (скидка fal 50% до 14.01.2027 в цену не заложена)
+        "name": "🌊 HappyWan",
+        "model_id": "alibaba/happy-wan/text-to-video",
+        "api": "fal",
+        "resolution": "720p",
+        "credits": 139,
+        "price": "74₽",
+        "res": "720p + аудио",
+        "desc": "Alibaba, новинка — живое движение и звук",
+        "durations": {
+            5: (139, "74₽"),
+            10: (269, "143₽"),
+            15: (399, "213₽"),
+        },
+    },
+    "kling_45": {
+        # 1080p, $0.246/с
+        "name": "🎞 Kling 4.5 Preview",
+        "model_id": "kling/v4.5-preview/text-to-video",
+        "api": "fal",
+        "resolution": "1080p",
+        "credits": 329,
+        "price": "175₽",
+        "res": "1080p + аудио",
+        "desc": "Новейший Kling в 1080p, предварительная версия",
+        "durations": {
+            5: (329, "175₽"),
+            10: (659, "351₽"),
+        },
+    },
+    "mischief_2": {
+        # 768p, $0.02/с; картинка у модели необязательна
+        "name": "😈 Mischief 2",
+        "model_id": "tbc/mischief/mischief-2/image-to-video",
+        "api": "fal",
+        "aspects": ["16:9", "9:16"],
+        "credits": 29,
+        "price": "15₽",
+        "res": "768p + аудио",
+        "desc": "Самое дешёвое видео — проверить идею",
+        "durations": {
+            5: (29, "15₽"),
+            10: (55, "29₽"),
+            15: (79, "42₽"),
         },
     },
 }
@@ -1047,6 +1207,12 @@ ALTERNATIVE_MODELS = {
         "gptimg_fast":   ("img", "nb_flash",    "Nano Banana 2 Lite (другой провайдер)"),
         "grok_img":      ("img", "flux_pro",    "Flux 3 (другой провайдер)"),
         "grok_img_pro":  ("img", "flux_pro",    "Flux 3 (другой провайдер)"),
+        "muse_img":      ("img", "gptimg_fast", "GPT Image 2.5 Flare (другой провайдер, тоже дёшево)"),
+        "nb_3":          ("img", "flux_31",     "Flux 3.1 (другой провайдер)"),
+        "nb_3_2k":       ("img", "gptimg_std",  "GPT Image 2.6 (другой провайдер)"),
+        "nb_3_4k":       ("img", "nb_pro",      "Nano Banana Pro (2K)"),
+        "flux_31":       ("img", "nb_3",        "Nano Banana 3 (другой провайдер)"),
+        "seedream_55":   ("img", "flux_31",     "Flux 3.1 (другой провайдер)"),
     },
     "vid": {
         "vid_pro":      ("vid", "vid_fast",     "Gemini Omni Fast (1080p, быстрее и дешевле)"),
@@ -1063,6 +1229,12 @@ ALTERNATIVE_MODELS = {
         "seedance_15":  ("vid", "kling_turbo",  "Kling 4.0 Flash (другой провайдер)"),
         "wan_22":       ("vid", "vid_lite",     "Gemini Omni Lite (другой провайдер)"),
         "grok_vid":     ("vid", "seedance_15",  "Seedance 1.5 Pro (другой провайдер)"),
+        "muse_vid":     ("vid", "minimax_h3",   "MiniMax H3 (другой провайдер)"),
+        "seedance_26f": ("vid", "kling_turbo",  "Kling 4.0 Flash (другой провайдер)"),
+        "magi_2":       ("vid", "muse_vid",     "Muse Video 2 (другой провайдер)"),
+        "happywan":     ("vid", "wan_22",       "Wan 3.0 (та же цена)"),
+        "kling_45":     ("vid", "kling_pro",    "Kling 4.0 HD (стабильная версия)"),
+        "mischief_2":   ("vid", "grok_vid",     "Grok Imagine 1.5 (тоже недорого)"),
     },
 }
 
@@ -1131,8 +1303,10 @@ def client_error_text(e: Exception) -> str:
 
 IMAGE_BRAND_MODELS = {
     "gptimg":   ["gptimg_fast", "gptimg_std", "gptimg_pro"],
-    "nano":     ["nb_flash", "nb_2", "nb_pro"],
-    "flux":     ["flux_pro"],
+    "nano":     ["nb_flash", "nb_3", "nb_2", "nb_3_2k", "nb_3_4k", "nb_pro"],
+    "flux":     ["flux_31", "flux_pro"],
+    "muse":     ["muse_img"],
+    "seedream": ["seedream_55"],
     "ideogram": ["ideogram_v3"],
     "grok":     ["grok_img", "grok_img_pro"],
 }
@@ -1141,6 +1315,8 @@ IMAGE_BRAND_TITLES = {
     "gptimg":   "GPT Image 2.6 (OpenAI)",
     "nano":     "Nano Banana",
     "flux":     "Flux",
+    "muse":     "Muse Image (Meta)",
+    "seedream": "Seedream (ByteDance)",
     "ideogram": "Ideogram",
     "grok":     "Grok Imagine (xAI)",
 }
@@ -1148,9 +1324,12 @@ IMAGE_BRAND_TITLES = {
 
 VIDEO_BRAND_MODELS = {
     "veo":      ["vid_lite", "vid_fast", "vid_pro"],
-    "kling":    ["kling_turbo", "kling_4", "kling_pro"],
-    "seedance": ["seedance_15", "seedance_20", "seedance_25"],
-    "wan":      ["wan_22"],
+    "kling":    ["kling_turbo", "kling_4", "kling_pro", "kling_45"],
+    "seedance": ["seedance_15", "seedance_26f", "seedance_20", "seedance_25"],
+    "wan":      ["wan_22", "happywan"],
+    "muse":     ["muse_vid"],
+    "magi":     ["magi_2"],
+    "mischief": ["mischief_2"],
     "grok":     ["grok_vid"],
     "minimax":  ["minimax_h3", "minimax_h3_2k"],
     "flux":     ["flux3_max"],
@@ -1160,7 +1339,10 @@ VIDEO_BRAND_TITLES = {
     "veo":      "Gemini Omni (Google)",
     "kling":    "Kling 4.0",
     "seedance": "Seedance",
-    "wan":      "Wan",
+    "wan":      "Wan (Alibaba)",
+    "muse":     "♾ Muse Video (Meta)",
+    "magi":     "🎥 MAGI",
+    "mischief": "😈 Mischief",
     "grok":     "Grok",
     "minimax":  "🌀 MiniMax H3 (Hailuo)",
     "flux":     "🚀 FLUX 3 Max",
@@ -1358,6 +1540,11 @@ def build_system_prompt() -> str:
         anim_lines.append(f"• <b>{m['name']}</b> — {m.get('credits', '?')} кр — {m.get('desc', '')}")
     anim_block = "\n".join(anim_lines) if anim_lines else "• (нет доступных моделей)"
 
+    # ── Готовые функции (только включённые для клиентов) ──
+    tool_lines = [f"• <b>{m['name']}</b> — {m['credits']} кр{'/сек' if m['unit'] else ''} — {m['desc']}"
+                  for key, m in GEN_TOOLS.items() if key not in DISABLED_MODELS]
+    tool_block = ("<b>🔥 ТРЕНДЫ И ИНСТРУМЕНТЫ</b> (меню «Генерации»):\n" + "\n".join(tool_lines) + "\n\n") if tool_lines else ""
+
     # ── Магазин подписок ──────────────────────────────────
     shop_lines = []
     for key, s in SHOP_CATALOG.items():
@@ -1391,7 +1578,7 @@ def build_system_prompt() -> str:
 {img_block}
 
 Дополнительно:
-• <b>🔍 Улучшить фото 4x</b> — {UPSCALE_CREDIT_COST} кр, увеличение качества в 4 раза
+• <b>🔍 Улучшить фото 4x</b> — {upscale_cost()} кр, увеличение качества в 4 раза
 
 <b>🎬 СОЗДАТЬ ВИДЕО</b> (кнопка в главном меню):
 {vid_block}
@@ -1405,7 +1592,7 @@ def build_system_prompt() -> str:
 Загрузи фото → напиши что должно происходить → видео-анимация.
 {anim_block}
 
-<b>💬 AI-КОНСУЛЬТАНТ</b>: это ты! Вопросы про нейросети, промты, VPN, сравнение моделей.
+{tool_block}<b>💬 AI-КОНСУЛЬТАНТ</b>: это ты! Вопросы про нейросети, промты, VPN, сравнение моделей.
 
 <b>🛍 МАГАЗИН ПОДПИСОК</b> (кнопка в главном меню):
 Александр оформляет подписки в рублях через СБП - без VPN и иностранных карт.
@@ -2174,6 +2361,29 @@ EDIT_MODELS = {
         "credits": 16,
         "desc": "Лучшая в пошаговых правках и тексте на фото",
     },
+    # Часть 39 (30.12.2026)
+    "edit_nb3": {
+        "name": "🍌 Nano Banana 3",
+        "api": "gemini",
+        "model_id": "gemini-nano-banana-3",
+        "credits": 11,
+        "desc": "Google, новейшая — точные правки и чёткий текст",
+    },
+    "edit_muse": {
+        "name": "♾ Muse Image 2",
+        "api": "fal",
+        "model_id": "meta/muse-image-2/edit",
+        "credits": 3,
+        "desc": "Meta — самая дешёвая правка фото",
+    },
+    "edit_flux31": {
+        "name": "🎭 Flux 3.1",
+        "api": "fal",
+        "model_id": "blackforestlabs/flux-3.1/edit-image",
+        "fal_fallback_id": "blackforestlabs/flux-3/edit-image",
+        "credits": 8,
+        "desc": "Black Forest Labs — новее и дешевле Flux 3",
+    },
 }
 ANIM_CREDIT_COST  = 259  # анимация по умолчанию (Gemini Omni 1.2, 1080p), часть 38
 
@@ -2262,21 +2472,85 @@ ANIM_MODELS = {
         "desc": "Среди лучших по качеству оживления и самая быстрая, 5 сек, 720p + звук",
         "duration": 5,
     },
+    # Часть 39 (30.12.2026)
+    "anim_muse": {
+        "name": "♾ Muse Video 2",
+        "api": "fal",
+        "model_id": "meta/muse-video-2/image-to-video",
+        "credits": 109,
+        "desc": "Meta — речь и звук, 5 сек, 720p",
+        "duration": 5,
+    },
+    "anim_seedance": {
+        "name": "⚡ Seedance 2.6 Flash",
+        "api": "fal",
+        "model_id": "bytedance/seedance-2.6/flash/image-to-video",
+        "aspects": ["auto"],  # формат модель берёт из самого фото
+        "resolution": "720p",
+        "two_frames": True,
+        "credits": 269,
+        "desc": "ByteDance — кино-движение, первый и последний кадр, 5 сек, 720p + звук",
+        "duration": 5,
+    },
+    "anim_magi": {
+        "name": "🎥 MAGI-2",
+        "api": "fal",
+        "model_id": "sand-ai/magi-2/image-to-video",
+        "two_frames": True,
+        "credits": 139,
+        "desc": "Sand AI — Full HD недорого, первый и последний кадр, 5 сек, 1080p + звук",
+        "duration": 5,
+    },
+    "anim_happywan": {
+        "name": "🌊 HappyWan",
+        "api": "fal",
+        "model_id": "alibaba/happy-wan/image-to-video",
+        "resolution": "720p",
+        "two_frames": True,
+        "credits": 139,
+        "desc": "Alibaba, новинка — первый и последний кадр, 5 сек, 720p + звук",
+        "duration": 5,
+    },
+    "anim_kling45": {
+        "name": "🎞 Kling 4.5 Preview",
+        "api": "fal",
+        "model_id": "kling/v4.5-preview/image-to-video",
+        "resolution": "1080p",
+        "two_frames": True,
+        "credits": 329,
+        "desc": "Новейший Kling, первый и последний кадр, 5 сек, 1080p + звук",
+        "duration": 5,
+    },
+    "anim_mischief": {
+        "name": "😈 Mischief 2",
+        "api": "fal",
+        "model_id": "tbc/mischief/mischief-2/image-to-video",
+        "aspects": ["16:9", "9:16"],
+        "two_frames": True,
+        "credits": 29,
+        "desc": "Самое дешёвое оживление, 5 сек, 768p + звук",
+        "duration": 5,
+    },
 }
 
 # Папки «Анимировать фото» (часть 38): несколько моделей бренда — папка с
 # выбором, одна — кнопка сразу ведёт к модели. Порядок = порядок в меню.
 ANIM_BRAND_MODELS = {
     "veo":     ["anim_veo"],
-    "kling":   ["anim_kling", "anim_kling_hd"],
+    "kling":   ["anim_kling", "anim_kling_hd", "anim_kling45"],
     "flux":    ["anim_flux3max"],
     "minimax": ["anim_minimax"],
-    "wan":     ["anim_wan"],
+    "wan":     ["anim_wan", "anim_happywan"],
+    "muse":    ["anim_muse"],
+    "seedance": ["anim_seedance"],
+    "magi":    ["anim_magi"],
+    "mischief": ["anim_mischief"],
     "grok":    ["anim_grok"],
 }
 ANIM_BRAND_TITLES = {
     "veo": "Gemini Omni", "kling": "Kling 4.0", "flux": "FLUX 3 Max",
     "minimax": "MiniMax H3", "wan": "Wan", "grok": "Grok",
+    "muse": "Muse Video 2", "seedance": "Seedance 2.6", "magi": "MAGI-2", "mischief": "Mischief 2",
 }
 UPSCALE_CREDIT_COST = 39  # Clarity $0.03/Мп результата; результат ограничен ~4 Мп → ≤$0.126, наценка ~40% (часть 36)
 
@@ -2322,9 +2596,11 @@ def set_model_credits(key: str, credits: int) -> None:
     Раньше админка меняла только m["credits"]: меню показывало новую цену, а
     списание по длительности шло по старой таблице из кода.
     """
-    for _d in (IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS, ANIM_MODELS):
+    for _d in (IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS, ANIM_MODELS, GEN_TOOLS, SERVICE_PRICES):
         if key in _d:
             _d[key]["credits"] = credits
+    if key.startswith("motion_") and key in SERVICE_PRICES:
+        MOTION_PRICES[int(key.split("_")[1])] = credits
     _dflt = VIDEO_DURATIONS_DEFAULT.get(key)
     if not _dflt or key not in VIDEO_MODELS:
         return
@@ -2351,6 +2627,49 @@ MOTION_PRICES = {
     8: 189,   # закуп EvoLink ≈63₽, наценка ~40% (часть 36)
     10: 239,   # закуп EvoLink ≈79₽, наценка ~40% (часть 36)
 }
+# ─── Часть 39: готовые функции поверх моделей ──────────────
+# Цена и включение — в админке, раздел «Функции» (section="tool" в
+# bot_gen_prices). Новая функция появляется ВЫКЛЮЧЕННОЙ: видит её только админ,
+# клиентам она открывается переключателем в админке.
+# unit: "" — цена за запуск, "sec" — цена за секунду результата.
+GEN_TOOLS = {
+    "tool_trend_photo": {"name": "🔥 Тренды: фото", "credits": 11, "unit": "",
+                         "desc": "Твоё фото в готовом образе — промт не нужен"},
+    "tool_trend_video": {"name": "🎬 Тренды: видео", "credits": 109, "unit": "",
+                         "desc": "Ролик 5 сек со звуком по твоему фото"},
+    "tool_photoshoot": {"name": "📸 Нейрофотосессия", "credits": 15, "unit": "",
+                        "desc": "4 кадра в выбранном стиле по 1–3 фото"},
+    "tool_multi": {"name": "🧩 Соединить фото", "credits": 11, "unit": "",
+                   "desc": "Человек, одежда, фон — до 5 фото в одном кадре"},
+    "tool_product": {"name": "🛒 Карточка товара", "credits": 14, "unit": "",
+                     "desc": "Карточка 3:4 для WB и Ozon с заголовком"},
+    "tool_nobg": {"name": "✂️ Убрать фон", "credits": 3, "unit": "",
+                  "desc": "Предмет или человек на прозрачном фоне, PNG"},
+    "tool_talk": {"name": "🗣 Говорящее фото", "credits": 14, "unit": "sec",
+                  "desc": "Фото произносит твоё голосовое, 1080p"},
+    "tool_recast": {"name": "🎭 Замена человека в видео", "credits": 64, "unit": "sec",
+                    "desc": "Человек с фото вместо человека в ролике, 720p"},
+}
+# Старые функции: цена меняется там же, включение для них не предусмотрено.
+SERVICE_PRICES = {
+    "motion_5": {"name": "🎭 Motion Control, 5 сек", "credits": 119},
+    "motion_8": {"name": "🎭 Motion Control, 8 сек", "credits": 189},
+    "motion_10": {"name": "🎭 Motion Control, 10 сек", "credits": 239},
+    "upscale_4x": {"name": "🔍 Улучшить фото 4x", "credits": 39},
+}
+
+
+def upscale_cost() -> int:
+    return int(SERVICE_PRICES["upscale_4x"]["credits"])
+
+
+def gen_sections() -> list:
+    """Разделы цен генераций для админки: (section, заголовок, словарь)."""
+    return [("image", "Фото", IMAGE_MODELS), ("video", "Видео", VIDEO_MODELS),
+            ("edit", "Редактирование", EDIT_MODELS), ("anim", "Анимация", ANIM_MODELS),
+            ("tool", "Функции", GEN_TOOLS), ("service", "Motion Control и улучшение", SERVICE_PRICES)]
+
+
 MOTION_MODEL_ID = "kling-v3-motion-control"  # EvoLink route name
 
 # ─── УВЕДОМЛЕНИЯ ОБ ИСТЕКАЮЩИХ КРЕДИТАХ ───────────────────────────────────────
@@ -2498,6 +2817,8 @@ _MODEL_EID_EXTRA = {
     "anim_kling": "vband_kling", "anim_wan": "vband_wan",
     "edit_ideogram": "iband_ideogram", "anim_kling_hd": "vband_kling",
     "anim_minimax": "vband_minimax", "anim_flux3max": "vband_flux",
+    "edit_nb3": "iband_nano", "edit_flux31": "iband_flux",
+    "anim_seedance": "vband_seedance", "anim_happywan": "vband_wan", "anim_kling45": "vband_kling",
 }
 
 def _model_eid_key(key: str) -> str:

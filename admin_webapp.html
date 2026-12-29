@@ -1564,9 +1564,9 @@ function loadModels(){
       sec.models.forEach(function(m){
         var _mid='md_'+sec.section+'_'+m.key.replace(/[^A-Za-z0-9_]/g,'_');
         h+='<div class="row fx" style="cursor:default'+(m.enabled?'':';opacity:.6')+'"><div style="flex:1;min-width:0"><div class="lbl2">'+esc(m.name)+'</div>'
-          +'<div style="display:flex;align-items:center;gap:6px;margin-top:6px"><input class="f" id="'+_mid+'" type="number" min="0" value="'+m.credits+'" style="width:84px;padding:6px 8px;font-size:13px"/><span class="sub">кр за генерацию</span>'
+          +'<div style="display:flex;align-items:center;gap:6px;margin-top:6px"><input class="f" id="'+_mid+'" type="number" min="0" value="'+m.credits+'" style="width:84px;padding:6px 8px;font-size:13px"/><span class="sub">'+(m.unit==='sec'?'кр за секунду':'кр за генерацию')+'</span>'
           +'<button class="btn row2 sec" style="width:auto;margin:0;padding:6px 10px;font-size:11px" onclick="_mdPrice(\''+esc(sec.section)+'\',\''+esc(m.key)+'\',\''+_mid+'\')">💾</button></div></div>'
-          +'<span class="sw'+(m.enabled?' on':'')+'" onclick="toggleModel(this,\''+m.key+'\',\''+sec.section+'\')"><b></b></span></div>';
+          +(sec.section==='service'?'':'<span class="sw'+(m.enabled?' on':'')+'" onclick="toggleModel(this,\''+m.key+'\',\''+sec.section+'\')"><b></b></span>')+'</div>';
       });
     });
     el.innerHTML=h;
@@ -2710,7 +2710,7 @@ function _gpRender(){
         +'<div class="sub" style="margin-top:2px">сейчас <b>'+m.credits+'</b> кр.</div>'
         +'<div class="search" style="margin-top:8px">'
         +'<input id="'+id+'" type="number" min="0" value="'+m.credits+'" style="font-size:14px"/>'
-        +'<span class="muted">кр.</span>'
+        +'<span class="muted">'+(m.unit==='sec'?'кр/сек':'кр.')+'</span>'
         +'<button class="btn row2" style="width:auto;margin:0;padding:6px 12px;font-size:11px" '
         +'onclick="_gpSave(\''+esc(sc.section)+'\',\''+esc(m.key)+'\',\''+id+'\')">Сохранить</button>'
         +'</div></div>';

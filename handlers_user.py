@@ -531,7 +531,7 @@ async def menu_gen(cb: CallbackQuery, state: FSMContext):
     credits = await get_credits(cb.from_user.id)
     text = (f"<b>Генерации</b> · баланс: <b>{credits} кр</b>\n\n"
             "<i>Создай фото или видео, отредактируй снимок или оживи его.</i>")
-    await show_section(cb.message, "gen", text, kb_generations(), edit=True)
+    await show_section(cb.message, "gen", text, kb_generations(cb.from_user.id), edit=True)
     await cb.answer()
 
 

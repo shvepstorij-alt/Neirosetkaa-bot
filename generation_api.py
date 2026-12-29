@@ -106,6 +106,27 @@ async def _with_retry(coro_factory, max_attempts: int = 3, base_delay: float = 2
 
 # ─── Retry helper для Google API ──────────────────────────
 
+def ffmpeg_bin() -> str:
+    """Путь к ffmpeg: системный, а если его на сервере нет — из пакета imageio-ffmpeg."""
+    import shutil
+    path = shutil.which("ffmpeg")
+    if path:
+        return path
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
+def _media_duration(path: str) -> float:
+    """Длительность файла в секундах из вывода ffmpeg (ffprobe в пакете нет)."""
+    import re, subprocess
+    err = subprocess.run([ffmpeg_bin(), "-nostdin", "-hide_banner", "-i", path], capture_output=True, timeout=30).stderr
+    m = re.search(rb"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", err)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0.0
+
+
 async def compress_video(vid_bytes: bytes, target_mb: float = 45.0) -> bytes:
     """Сжимает видео через ffmpeg чтобы уложиться в лимит Telegram (50 МБ).
     Уменьшает битрейт пропорционально целевому размеру.
@@ -117,18 +138,13 @@ async def compress_video(vid_bytes: bytes, target_mb: float = 45.0) -> bytes:
         fin_path = fin.name
     fout_path = fin_path.replace(".mp4", "_compressed.mp4")
     try:
-        # Получаем длительность через ffprobe
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", fin_path],
-            capture_output=True, text=True, timeout=30
-        )
-        duration = float(probe.stdout.strip()) if probe.stdout.strip() else 60.0
+        # Длительность нужна, чтобы посчитать битрейт
+        duration = await asyncio.to_thread(_media_duration, fin_path) or 60.0
         # Целевой битрейт в kbps (оставляем 128k на аудио)
         target_kbps = int((target_mb * 8 * 1024) / duration) - 128
         target_kbps = max(500, target_kbps)  # минимум 500 kbps для приемлемого качества
-        result = subprocess.run([
-            "ffmpeg", "-y", "-i", fin_path,
+        result = await asyncio.to_thread(subprocess.run, [
+            ffmpeg_bin(), "-y", "-i", fin_path,
             "-c:v", "libx264", "-b:v", f"{target_kbps}k",
             "-c:a", "aac", "-b:a", "128k",
             "-movflags", "+faststart",
@@ -606,7 +622,18 @@ async def api_generate_fal_image(prompt: str, model_id: str, aspect_ratio: str =
     url = f"https://fal.run/{model_id}"
     headers = {"Authorization": f"Key {FAL_API_KEY}", "Content-Type": "application/json"}
 
-    if "flux-3" in model_id:
+    if model_id.startswith("meta/muse-image"):
+        # Часть 39: Muse Image 2 — aspect_ratio строкой, ≈2.4 Мп, $0.01 за картинку
+        payload = {"prompt": prompt, "aspect_ratio": aspect_ratio or "1:1", "num_images": 1,
+                   "output_format": "png"}
+    elif "seedream" in model_id:
+        # Часть 39: Seedream 5.5 — размер задаём сами: до 2 601 123 пикселей $0.03,
+        # а по умолчанию (auto_2K) было бы $0.0525.
+        _sw, _sh = {"1:1": (1536, 1536), "16:9": (2048, 1152), "9:16": (1152, 2048),
+                    "4:3": (1792, 1344), "3:4": (1344, 1792)}.get(aspect_ratio, (1536, 1536))
+        payload = {"prompt": prompt, "image_size": {"width": _sw, "height": _sh},
+                   "num_images": 1, "output_format": "png"}
+    elif "flux-3" in model_id:
         # Flux 3: aspect_ratio + resolution (1k ≈ 1 Мп, $0.048), а не image_size
         payload = {
             "prompt": prompt,
@@ -718,6 +745,25 @@ async def api_generate_fal_image(prompt: str, model_id: str, aspect_ratio: str =
 def _fal_video_payload(model_id: str, prompt: str, aspect_ratio: str, duration: int,
                        resolution: str = "") -> dict:
     """Payload text-to-video под конкретную модель (по их схемам на fal.ai)."""
+    # Часть 39. Эти ветки стоят ПЕРВЫМИ: «kling/v4.5» начинается с «kling/v4»,
+    # а в «happy-wan» есть «wan» — иначе ушли бы параметры старых моделей.
+    _wide = aspect_ratio if aspect_ratio in ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16") else "16:9"
+    if model_id.startswith("meta/muse-video"):
+        return {"prompt": prompt, "duration": max(4, min(30, int(duration or 5))),
+                "resolution": "720p", "aspect_ratio": _wide}
+    if model_id.startswith("sand-ai/magi"):
+        return {"prompt": prompt, "duration": max(4, min(30, int(duration or 5))),
+                "aspect_ratio": _wide, "generate_audio": True}
+    if "happy-wan" in model_id:
+        return {"prompt": prompt, "duration": max(2, min(45, int(duration or 5))),
+                "resolution": resolution or "720p", "aspect_ratio": _wide, "audio": True}
+    if model_id.startswith("kling/v4.5"):
+        return {"prompt": prompt, "duration": max(3, min(45, int(duration or 5))),
+                "resolution": "1080p", "aspect_ratio": _wide}
+    if model_id.startswith("tbc/mischief"):
+        _d = int(duration or 5)
+        return {"prompt": prompt, "duration": 15 if _d >= 15 else 10 if _d >= 10 else 5,
+                "aspect_ratio": "9:16" if aspect_ratio == "9:16" else "16:9", "audio": True}
     if model_id.startswith("kling/v4"):
         # Часть 38: Kling 4.0 и 4.0 Flash — duration ЧИСЛОМ (4.0: 3–30, Flash: 3–20),
         # resolution (Flash — только 720p), звук генерируется сам.
@@ -749,7 +795,7 @@ def _fal_video_payload(model_id: str, prompt: str, aspect_ratio: str, duration: 
     if "seedance" in model_id:
         _p = {"prompt": prompt, "duration": str(duration), "aspect_ratio": aspect_ratio,
               "resolution": resolution or "720p"}
-        if "seedance-2.5" in model_id:
+        if "seedance-2.5" in model_id or "seedance-2.6" in model_id:
             _p["generate_audio"] = True
         return _p
     if "wan-3" in model_id:
@@ -860,7 +906,7 @@ def _gemini_image_or_error(data: dict, model_name: str, model_id: str, prompt: s
 
 
 async def _gemini_generate(s, model_id: str, parts: list, aspect_ratio: str = "",
-                           model_name: str = "", prompt: str = "") -> bytes:
+                           model_name: str = "", prompt: str = "", image_size: str = "") -> bytes:
     """Один вызов generateContent с картинкой на выходе."""
     _name = model_name or _model_name(model_id)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
@@ -868,8 +914,8 @@ async def _gemini_generate(s, model_id: str, parts: list, aspect_ratio: str = ""
     _img_cfg = {}
     if aspect_ratio:
         _img_cfg["aspectRatio"] = aspect_ratio
-    if _GEMINI_IMAGE_SIZE.get(model_id):
-        _img_cfg["imageSize"] = _GEMINI_IMAGE_SIZE[model_id]
+    if image_size or _GEMINI_IMAGE_SIZE.get(model_id):
+        _img_cfg["imageSize"] = image_size or _GEMINI_IMAGE_SIZE[model_id]
     _gen_cfg = {"responseModalities": ["TEXT", "IMAGE"]}
     if _img_cfg:
         _gen_cfg["imageConfig"] = _img_cfg
@@ -885,7 +931,9 @@ async def _gemini_generate(s, model_id: str, parts: list, aspect_ratio: str = ""
                                    raw=_body[:500], provider="Google", model=model_id)
                 return _gemini_image_or_error(data, _name, model_id, prompt)
             # Модель не знает imageSize — повторяем без него (одна попытка).
+            # 2K и 4K клиент оплатил отдельно: молча отдать 1K нельзя.
             if (r.status == 400 and _try == 0 and "imageSize" in _img_cfg
+                    and image_size not in ("2K", "4K")
                     and ("image_size" in _body.lower() or "imagesize" in _body.lower())):
                 logging.warning(f"Gemini {model_id}: imageSize не принят, повторяю без него")
                 _img_cfg.pop("imageSize", None)
@@ -916,7 +964,8 @@ async def api_generate_image(prompt: str, model_id: str, aspect_ratio: str = "1:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=240, sock_connect=30,
                                                                        sock_read=200)) as s:
             return await _gemini_generate(s, model_id, [{"text": prompt}], aspect_ratio,
-                                          model_name=_name, prompt=prompt)
+                                          model_name=_name, prompt=prompt,
+                                          image_size=quality if quality in ("1K", "2K", "4K") else "")
     except asyncio.TimeoutError:
         raise GenError("timeout", f"⏱ <b>{_html.escape(_name)}</b> не успела за 4 минуты.\n\n"
                        "💡 Попробуй ещё раз или выбери другую модель.",
@@ -939,7 +988,7 @@ EDIT_GEMINI_MODELS = [
 
 
 async def api_edit_image(image_bytes: bytes, prompt: str, aspect_ratio: str = "1:1",
-                         model_name: str = "Nano Banana") -> bytes:
+                         model_name: str = "Nano Banana", model_id: str = "") -> bytes:
     """Редактирование фото по референсу через Gemini (Nano Banana)."""
     parts = [
         {"inlineData": {"mimeType": _mime_of(image_bytes),
@@ -949,7 +998,7 @@ async def api_edit_image(image_bytes: bytes, prompt: str, aspect_ratio: str = "1
     last_err = None
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=240, sock_connect=30,
                                                                    sock_read=200)) as s:
-        for model in EDIT_GEMINI_MODELS:
+        for model in ([model_id] if model_id else []) + EDIT_GEMINI_MODELS:
             for attempt in range(2):
                 try:
                     return await _gemini_generate(s, model, parts, "", model_name=model_name,
@@ -975,6 +1024,8 @@ async def api_edit_image(image_bytes: bytes, prompt: str, aspect_ratio: str = "1
 
 
 def _fal_edit_payload(model_id: str, data_uri: str, prompt: str, quality: str = "") -> dict:
+    if model_id.startswith("meta/muse-image"):
+        return {"prompt": prompt, "image_urls": [data_uri], "num_images": 1, "output_format": "png"}
     if "gpt-image" in model_id:
         # GPT Image edit: image_urls (массив). Качество по умолчанию у fal —
         # самое дорогое, поэтому задаём его явно (из конфига модели).
@@ -1038,6 +1089,32 @@ def _fal_anim_payload(model_id: str, image_uri: str, prompt: str, duration: int,
     строку "5"/"10", Wan — num_frames вместо duration, Grok — число.
     """
     p = {"image_url": image_uri, "prompt": prompt}
+    # Часть 39 — раньше общих веток «kling/v4» и «wan» (см. _fal_video_payload)
+    _d39 = int(duration or 5)
+    _wide = aspect_ratio if aspect_ratio in ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16") else "16:9"
+    if model_id.startswith("meta/muse-video"):
+        return {**p, "duration": max(4, min(30, _d39)), "resolution": "720p", "aspect_ratio": _wide}
+    if model_id.startswith("sand-ai/magi"):
+        p.update(duration=max(4, min(30, _d39)), aspect_ratio=_wide, generate_audio=True)
+    elif "seedance-2.6" in model_id:
+        # Формат у модели всегда по фото (aspect_ratio только "auto"), длительность строкой
+        p.update(duration=str(max(4, min(30, _d39))), resolution=resolution or "720p",
+                 generate_audio=True)
+    elif model_id.startswith("tbc/mischief"):
+        p.update(duration=15 if _d39 >= 15 else 10 if _d39 >= 10 else 5,
+                 aspect_ratio="9:16" if aspect_ratio == "9:16" else "16:9", audio=True)
+    elif "happy-wan" in model_id:
+        p = {"start_image_url": image_uri, "prompt": prompt, "duration": max(2, min(45, _d39)),
+             "resolution": resolution or "720p", "aspect_ratio": _wide, "audio": True}
+    elif model_id.startswith("kling/v4.5"):
+        p = {"start_image_url": image_uri, "prompt": prompt, "duration": max(3, min(45, _d39)),
+             "resolution": "1080p"}
+    else:
+        _d39 = 0
+    if _d39:
+        if last_uri:
+            p["end_image_url"] = last_uri
+        return p
     if model_id.startswith("kling/v4"):
         # Часть 38: Kling 4.0 / 4.0 Flash — start_image_url, duration числом.
         # Конечный кадр умеет только полная 4.0 (у Flash его нет).
@@ -1280,7 +1357,8 @@ async def api_edit_by_model(m: dict, image_bytes: bytes, prompt: str) -> bytes:
     """Редактирование фото по описанию модели из EDIT_MODELS (бот и мини-апп)."""
     _name = _clean_name(m)
     if m.get("api") == "gemini":
-        return await api_edit_image(image_bytes, prompt, model_name=_name)
+        return await api_edit_image(image_bytes, prompt, model_name=_name,
+                                    model_id=m.get("model_id", ""))
     return await api_fal_edit_image(image_bytes, prompt, m["model_id"], model_name=_name,
                                     quality=m.get("quality", ""))
 

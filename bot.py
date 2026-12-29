@@ -50,6 +50,7 @@ from gpt_order_card import loop as gpt_order_cards_loop, initialize as initializ
 import handlers_user
 import handlers_shop
 import handlers_generation
+import handlers_tools  # тренды и нейроинструменты (часть 39)
 import handlers_chat
 import handlers_admin
 import handlers_gpt

@@ -1817,14 +1817,18 @@ async def _render_profile(message: Message, user, edit: bool):
         "gptimg": "GPT Image", "nano": "Nano Banana", "flux": "Flux",
         "ideogram": "Ideogram", "grok": "Grok", "kling": "Kling",
         "veo": "Gemini Omni / Veo", "seedance": "Seedance",
-        "minimax": "MiniMax", "wan": "Wan",
+        "minimax": "MiniMax", "wan": "Wan", "muse": "Muse", "seedream": "Seedream",
+        "magi": "MAGI", "mischief": "Mischief",
     }
     labels = {key: brands.get(brand, brand) for group in (IMAGE_BRAND_MODELS, VIDEO_BRAND_MODELS, ANIM_BRAND_MODELS)
               for brand, keys in group.items() for key in keys}
     labels.update(dict.fromkeys(("img_fast", "img_std", "img_ultra"), "Imagen 4"))
     labels.update({"gemini-flash-image": "Редактирование", "veo-3.1-animate": "Анимация"})
     labels.update({"edit_gemini": "Nano Banana", "edit_grok": "Grok", "edit_gpt": "GPT Image",
-                   "edit_flux": "Flux", "edit_ideogram": "Ideogram", "clarity_4x": "Улучшение фото"})
+                   "edit_flux": "Flux", "edit_ideogram": "Ideogram", "clarity_4x": "Улучшение фото",
+                   "edit_nb3": "Nano Banana", "edit_muse": "Muse", "edit_flux31": "Flux"})
+    from config import GEN_TOOLS as _GT_st
+    labels.update({_k: _v["name"].split(" ", 1)[-1] for _k, _v in _GT_st.items()})
     labels[MOTION_MODEL_ID] = "Kling"
     totals = {}
     for item in by_model:
@@ -3042,6 +3046,8 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
                 if _k.startswith("gptimg"): return "GPT Image"
                 if _k.startswith("flux"): return "Flux"
                 if _k.startswith("ideo"): return "Ideogram"
+                if _k.startswith("muse"): return "Muse (Meta)"
+                if _k.startswith("seedream"): return "Seedream"
                 if "grok" in _k: return "Grok"
                 return "Другое"
             _imgmodels = [{"key": _k, "name": _v.get("name", _k), "credits": _v.get("credits", 0),
@@ -3057,7 +3063,12 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
                 if _k.startswith("kling"): return "Kling"
                 if _k.startswith("seedance"): return "Seedance"
                 if "grok" in _k: return "Grok"
-                if _k.startswith("wan"): return "Wan"
+                if _k.startswith("wan") or _k == "happywan": return "Wan"
+                if _k.startswith("muse"): return "Muse (Meta)"
+                if _k.startswith("magi"): return "MAGI"
+                if _k.startswith("minimax"): return "MiniMax"
+                if _k.startswith("flux"): return "Flux"
+                if _k.startswith("mischief"): return "Mischief"
                 return "Другое"
             _vidmodels = []
             for _k, _v in _VM.items():
@@ -7536,13 +7547,12 @@ async def api_admin_models_handler(request: web.Request) -> web.Response:
         except Exception: body = {}
         if _admin_uid_from_body(body) != ADMIN_ID:
             return web.json_response({"ok": False}, status=403)
-        from config import IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS, ANIM_MODELS, DISABLED_MODELS
-        secs = [("image", "Фото", IMAGE_MODELS), ("video", "Видео", VIDEO_MODELS),
-                ("edit", "Редактирование", EDIT_MODELS), ("anim", "Анимация", ANIM_MODELS)]
+        from config import DISABLED_MODELS, gen_sections
+        secs = gen_sections()
         out = []
         for sec, title, d in secs:
             ms = [{"key": k, "name": m.get("name", k), "credits": m.get("credits", 0),
-                   "enabled": k not in DISABLED_MODELS} for k, m in d.items()]
+                   "unit": m.get("unit", ""), "enabled": k not in DISABLED_MODELS} for k, m in d.items()]
             out.append({"section": sec, "title": title, "models": ms})
         return web.json_response({"ok": True, "sections": out})
     except Exception as _e:
@@ -7556,13 +7566,14 @@ async def api_admin_model_toggle_handler(request: web.Request) -> web.Response:
         except Exception: body = {}
         if _admin_uid_from_body(body) != ADMIN_ID:
             return web.json_response({"ok": False}, status=403)
-        from config import IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS, ANIM_MODELS, DISABLED_MODELS
+        from config import DISABLED_MODELS, gen_sections
         key = str(body.get("key", "")); section = str(body.get("section", ""))
         enabled = bool(body.get("enabled"))
-        dmap = {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "edit": EDIT_MODELS, "anim": ANIM_MODELS}
-        models = dmap.get(section, {})
+        models = {s: d for s, _, d in gen_sections()}.get(section, {})
         if key not in models:
             return web.json_response({"ok": False})
+        if section == "service":
+            return web.json_response({"ok": False, "msg": "Здесь меняется только цена"})
         from config import RETIRED_MODELS as _RET
         if enabled and key in _RET:
             return web.json_response({"ok": False, "msg": "Модель отключена провайдером навсегда — включить нельзя"})
@@ -7596,27 +7607,25 @@ async def api_admin_model_price_handler(request: web.Request) -> web.Response:
         except Exception: body = {}
         if _admin_uid_from_body(body) != ADMIN_ID:
             return web.json_response({"ok": False}, status=403)
-        from config import IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS, ANIM_MODELS
+        from config import DISABLED_MODELS, gen_sections
         key = str(body.get("key", "")).strip()
         section = str(body.get("section", "")).strip()
-        dmap = {"image": IMAGE_MODELS, "video": VIDEO_MODELS,
-                "edit": EDIT_MODELS, "anim": ANIM_MODELS}
-        models = dmap.get(section, {})
+        models = {s: d for s, _, d in gen_sections()}.get(section, {})
         if not key or key not in models:
             return web.json_response({"ok": False, "msg": "Модель не найдена"})
         try:
             credits = int(body.get("credits"))
         except Exception:
             return web.json_response({"ok": False, "msg": "Цена — целое число"})
-        if credits < 0 or credits > 100000:
+        if credits < 1 or credits > 100000:
             return web.json_response({"ok": False, "msg": "Цена вне разумных границ"})
         pool = await get_pool()
         async with pool.acquire() as conn:
             await conn.execute(
                 "INSERT INTO bot_gen_prices (model_key, section, credits, enabled) "
-                "VALUES ($1,$2,$3,TRUE) "
+                "VALUES ($1,$2,$3,$4) "
                 "ON CONFLICT (model_key) DO UPDATE SET credits=$3, section=$2",
-                key, section, credits)
+                key, section, credits, key not in DISABLED_MODELS)
         # И в память — иначе новая цена заработала бы только после перезапуска.
         from config import set_model_credits as _smc
         _smc(key, credits)  # и таблицу длительностей тоже — иначе меню и списание расходятся
@@ -17558,9 +17567,10 @@ async def setup_webhook_server():
         # Live in-memory state: packs and model credits are reloaded from the DB
         # and changed by the admin panel; disabled and retired models are skipped.
         from config import (CREDIT_PACKS, IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS,
-                            ANIM_MODELS, DISABLED_MODELS, RETIRED_MODELS)
+                            ANIM_MODELS, DISABLED_MODELS, GEN_TOOLS, RETIRED_MODELS)
         def _models(d):
-            return [{'name':m.get('name',k),'credits':m.get('credits',0),'desc':m.get('desc',''),
+            return [{'name':m.get('name',k),'credits':m.get('credits',0),
+                     'desc':('Цена за каждую секунду результата. ' if m.get('unit')=='sec' else '')+m.get('desc',''),
                      'quality':m.get('res') or m.get('resolution') or ''}
                     for k,m in d.items()
                     if k not in DISABLED_MODELS and k not in RETIRED_MODELS and not m.get('retired')]
@@ -17569,7 +17579,9 @@ async def setup_webhook_server():
                 'sections':[{'menu':'Изображение','title':'Генерация фото','models':_models(IMAGE_MODELS)},
                             {'menu':'Видео','title':'Генерация видео','models':_models(VIDEO_MODELS)},
                             {'menu':'Редактировать фото','title':'Редактирование фото','models':_models(EDIT_MODELS)},
-                            {'menu':'Анимировать фото','title':'Анимация фото','models':_models(ANIM_MODELS)}]}
+                            {'menu':'Анимировать фото','title':'Анимация фото','models':_models(ANIM_MODELS)},
+                            *([{'menu':'Тренды и инструменты','title':'Готовые функции','models':_models(GEN_TOOLS)}]
+                              if _models(GEN_TOOLS) else [])]}
     from support_services_export import snapshot as _support_services
     async def _support_bot_identity():
         me=await bot.get_me()
@@ -24822,7 +24834,7 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": "image"}, status=400)
         _aspect = str(body.get("aspect", "16:9")).strip() or "16:9"
         if _aspect not in (m.get("aspects") or ("16:9", "9:16", "1:1")):
-            _aspect = "16:9"
+            _aspect = (m.get("aspects") or ("16:9",))[0]
         _cost = int(m.get("credits", 249))
         from db import get_credits as _get_cr
         _cr = await _get_cr(int(uid))

@@ -21,9 +21,9 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
 from config import (
-    ALTERNATIVE_MODELS, ANIM_MODELS, CREDIT_PACKS, CUSTOM_EMOJI_IDS, DISABLED_MODELS, EDIT_MODELS,
+    ALTERNATIVE_MODELS, ANIM_MODELS, CREDIT_PACKS, CUSTOM_EMOJI_IDS, DISABLED_MODELS, EDIT_MODELS, GEN_TOOLS,
     IMAGE_BRAND_MODELS, IMAGE_MODELS, MOTION_PRICES, PERSONAL_USERNAME, SHOP_CATEGORIES, UI_EMOJI_IDS,
-    VIDEO_BRAND_MODELS, VIDEO_MODELS, WEBAPP_BASE_URL, is_admin, webapp_url,
+    VIDEO_BRAND_MODELS, VIDEO_MODELS, WEBAPP_BASE_URL, gen_sections, is_admin, webapp_url,
 )
 
 def kb_error_with_alt(menu: str, model_key: str):
@@ -185,10 +185,25 @@ def kb_main(uid=None):
     ])
 
 
-def kb_generations():
+def _gen_tools_row(uid) -> list:
+    """«Тренды» и «Инструменты»: клиенту — только включённые, админу — всегда."""
+    def _on(trend: bool) -> bool:
+        return is_admin(uid) or any(k.startswith("tool_trend") == trend and k not in DISABLED_MODELS
+                                    for k in GEN_TOOLS)
+    row = []
+    if _on(True):
+        row.append(InlineKeyboardButton(text="🔥 Тренды", callback_data="menu_trends"))
+    if _on(False):
+        row.append(InlineKeyboardButton(text="🧰 Инструменты", callback_data="menu_tools"))
+    return row
+
+
+def kb_generations(uid: int = 0):
     """Папка «Генерации»: те же разделы, что раньше были в главном меню,
     с теми же callback_data — дальше всё работает как прежде."""
+    _tools = _gen_tools_row(uid)
     return InlineKeyboardMarkup(inline_keyboard=[
+        *([_tools] if _tools else []),
         [_eib("Изображение",        "menu_image"), _eib("Видео",          "menu_video")],
         [_eib("Редактировать фото", "menu_edit"),  _eib("Анимировать фото", "menu_anim")],
         [_eib("Избранное",          "menu_favorites"), _eib("Купить кредиты", "menu_buy")],
@@ -256,6 +271,8 @@ def kb_image_brands():
             ("flux",     "Flux",         "iband_flux",     "🎭"),
             ("ideogram", "Ideogram",     "iband_ideogram", "✒️"),
             ("grok",     "Grok Imagine", "iband_grok",     "⚡"),
+            ("muse",     "Muse Image",   "iband_muse",     "♾"),
+            ("seedream", "Seedream",     "iband_seedream", "🌱"),
         ]),
         [_eib("Улучшить фото","menu_upscale")],
         kb_gen_back_row(),
@@ -307,13 +324,16 @@ def kb_video_brands():
     Kling всегда папка: в ней ещё Motion Control."""
     return InlineKeyboardMarkup(inline_keyboard=[
         *_brand_rows("video", [
-            ("kling",    "Kling 4.0",   "vband_kling",    "🎞", True),
+            ("kling",    "Kling",       "vband_kling",    "🎞", True),
             ("veo",      "Gemini Omni", "vband_veo",      "🎥"),
             ("seedance", "Seedance",    "vband_seedance", "🎬"),
             ("minimax",  "MiniMax H3",  "vband_minimax",  "🌀"),
             ("flux",     "FLUX 3 Max",  "vband_flux",     "🚀"),
             ("wan",      "Wan",         "vband_wan",      "🌊"),
             ("grok",     "Grok",        "vband_grok",     "⚡"),
+            ("muse",     "Muse Video",  "vband_muse",     "♾"),
+            ("magi",     "MAGI",        "vband_magi",     "🎥"),
+            ("mischief", "Mischief",    "vband_mischief", "😈"),
         ]),
         kb_gen_back_row(),
     ])
@@ -696,7 +716,8 @@ def kb_balance_menu():
 
 
 def _all_models_map():
-    return {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "edit": EDIT_MODELS, "anim": ANIM_MODELS}
+    return {s: d for s, _, d in gen_sections()}
 
 def _section_label(s: str) -> str:
-    return {"image": "📷 Фото", "video": "🎬 Видео", "edit": "🖌 Редактирование", "anim": "🏃 Анимация"}.get(s, s)
+    return {"image": "📷 Фото", "video": "🎬 Видео", "edit": "🖌 Редактирование", "anim": "🏃 Анимация",
+            "tool": "🧰 Функции", "service": "🎭 Motion Control и улучшение"}.get(s, s)

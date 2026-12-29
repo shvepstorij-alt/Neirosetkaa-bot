@@ -22,7 +22,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from config import (
     ANIM_MODELS, CREDIT_PACKS, CUSTOM_EMOJI_IDS, DATABASE_URL, DISABLED_MODELS, EDIT_MODELS,
-    RETIRED_MODELS, set_model_credits, PACK_DESC_V36,
+    RETIRED_MODELS, gen_sections, set_model_credits, PACK_DESC_V36,
     FREE_CREDITS, IMAGE_MODELS, REF_BONUS, REF_WELCOME_CREDITS, SHOP_CATALOG, VIDEO_MODELS, _pool,
     GPT_CODE_ROUTES,
 )
@@ -2061,32 +2061,37 @@ async def load_prices_from_db():
                 key = r["model_key"]
                 credits = r["credits"]
                 enabled = r["enabled"]
+                # Цену выключенной модели тоже читаем: раньше после перезапуска
+                # админка показывала у неё цену из кода, а не сохранённую.
+                set_model_credits(key, credits)
                 if not enabled:
                     DISABLED_MODELS.add(key)
-                    continue
-                set_model_credits(key, credits)
             # Отключённые провайдером модели не включаются из БД ни при каких условиях
             DISABLED_MODELS.update(RETIRED_MODELS)
             # Часть 38: новых моделей в таблице нет — добавляем их строки, иначе
             # переключатель «вкл/выкл» и правка цены в админке на них не действуют.
             _known = {r["model_key"] for r in rows_gen}
-            for _sec, _dct in (("image", IMAGE_MODELS), ("video", VIDEO_MODELS),
-                               ("anim", ANIM_MODELS), ("edit", EDIT_MODELS)):
+            for _sec, _, _dct in gen_sections():
                 for _key, _m in _dct.items():
                     if _key not in _known:
+                        # Часть 39: новые функции (tool) стартуют выключенными —
+                        # до проверки их видит только админ.
+                        if _sec == "tool":
+                            DISABLED_MODELS.add(_key)
                         await conn.execute("""
-                            INSERT INTO bot_gen_prices (model_key, section, credits)
-                            VALUES ($1,$2,$3) ON CONFLICT (model_key) DO NOTHING
-                        """, _key, _sec, int(_m.get("credits", 10)))
+                            INSERT INTO bot_gen_prices (model_key, section, credits, enabled)
+                            VALUES ($1,$2,$3,$4) ON CONFLICT (model_key) DO NOTHING
+                        """, _key, _sec, int(_m.get("credits", 10)), _sec != "tool")
         else:
             # Записываем дефолтные
-            all_models = list(IMAGE_MODELS.items()) + list(VIDEO_MODELS.items()) + list(ANIM_MODELS.items()) + list(EDIT_MODELS.items())
-            for key, m in all_models:
-                section = "image" if key in IMAGE_MODELS else "video" if key in VIDEO_MODELS else "anim" if key in ANIM_MODELS else "edit"
-                await conn.execute("""
-                    INSERT INTO bot_gen_prices (model_key, section, credits)
-                    VALUES ($1,$2,$3) ON CONFLICT (model_key) DO NOTHING
-                """, key, section, m.get("credits", 10))
+            for section, _, _dct in gen_sections():
+                for key, m in _dct.items():
+                    if section == "tool":
+                        DISABLED_MODELS.add(key)
+                    await conn.execute("""
+                        INSERT INTO bot_gen_prices (model_key, section, credits, enabled)
+                        VALUES ($1,$2,$3,$4) ON CONFLICT (model_key) DO NOTHING
+                    """, key, section, m.get("credits", 10), section != "tool")
 
     logging.info("✅ Цены загружены из БД")
 

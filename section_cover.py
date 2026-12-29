@@ -17,6 +17,7 @@ def _is_result(message):
     # Просьба прислать чек тоже остаётся: в ней номер заказа и кнопка с готовым текстом.
     return isinstance(rows, (list, tuple)) and any(
         getattr(b, "callback_data", None) == "fav_save"
+        or (getattr(b, "callback_data", None) or "").startswith("tl:again:")
         or RECEIPT_TEXT in unquote_plus(getattr(b, "url", None) or "")
         for row in rows for b in row
     )

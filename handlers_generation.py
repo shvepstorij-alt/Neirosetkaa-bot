@@ -23,7 +23,7 @@ from aiogram.fsm.state import State, StatesGroup
 from config import (
     brand_min_credits,
     ANIM_BRAND_MODELS, ANIM_BRAND_TITLES, ANIM_MODELS, DISABLED_MODELS, EDIT_MODELS, EVOLINK_API_KEY, FAL_API_KEY, IMAGE_BRAND_MODELS,
-    IMAGE_BRAND_TITLES, IMAGE_MODELS, MOTION_MODEL_ID, MOTION_PRICES, UI_EMOJI_IDS, UPSCALE_CREDIT_COST,
+    IMAGE_BRAND_TITLES, IMAGE_MODELS, MOTION_MODEL_ID, MOTION_PRICES, UI_EMOJI_IDS, upscale_cost,
     VIDEO_BRAND_MODELS, VIDEO_BRAND_TITLES, VIDEO_MODELS, _anim_history, _motion_history, _photo_history,
     _record_generation, _veo_semaphore, _video_history, bot, claude_client, dp,
     PERSONAL_USERNAME, client_error_text, friendly_error, model_title_n, validate_gen_prompt,
@@ -200,7 +200,9 @@ async def menu_image(cb: CallbackQuery, state: FSMContext):
         f'{tg_emoji_ui("iband_nano", "🍌")} <b>Nano Banana</b> - Google, быстро и качественно\n'
         f'{tg_emoji_ui("iband_flux", "🎭")} <b>Flux</b> - фотореализм и композиция\n'
         f'{tg_emoji_ui("iband_ideogram", "✒️")} <b>Ideogram</b> - лучший текст в картинке\n'
-        f'{tg_emoji_ui("iband_grok", "⚡")} <b>Grok Imagine</b> - xAI, быстрый реализм'
+        f'{tg_emoji_ui("iband_grok", "⚡")} <b>Grok Imagine</b> - xAI, быстрый реализм\n'
+        f'{tg_emoji_ui("iband_muse", "♾")} <b>Muse Image 2</b> - Meta, самая дешёвая\n'
+        f'{tg_emoji_ui("iband_seedream", "🌱")} <b>Seedream 5.5</b> - ByteDance, яркие постеры'
     )
     await show_text(cb.message, text, reply_markup=kb_image_brands())
     await cb.answer()
@@ -740,8 +742,11 @@ async def menu_video(cb: CallbackQuery, state: FSMContext):
         f'{tg_emoji_ui("vband_seedance", "🎬")} <b>Seedance</b> - ByteDance, кино-качество + аудио, от {brand_min_credits("video", "seedance")} кр\n'
         f'{tg_emoji_ui("vband_wan", "🌊")} <b>Wan</b> - Alibaba, недорого + аудио, от {brand_min_credits("video", "wan")} кр\n'
         f'{tg_emoji_ui("vband_grok", "⚡")} <b>Grok</b> - xAI, нативное аудио, от {brand_min_credits("video", "grok")} кр\n'
-        f'{tg_emoji_ui("vband_minimax", "🌀")} <b>MiniMax H3</b> - Hailuo 3, дешевле всех, от {brand_min_credits("video", "minimax")} кр\n'
-        f'{tg_emoji_ui("vband_flux", "🚀")} <b>FLUX 3 Max</b> - видео за секунды, от {brand_min_credits("video", "flux")} кр\n\n'
+        f'{tg_emoji_ui("vband_minimax", "🌀")} <b>MiniMax H3</b> - Hailuo 3, живая мимика, от {brand_min_credits("video", "minimax")} кр\n'
+        f'{tg_emoji_ui("vband_flux", "🚀")} <b>FLUX 3 Max</b> - видео за секунды, от {brand_min_credits("video", "flux")} кр\n'
+        f'{tg_emoji_ui("vband_muse", "♾")} <b>Muse Video 2</b> - Meta, до 30 сек с речью, от {brand_min_credits("video", "muse")} кр\n'
+        f'{tg_emoji_ui("vband_magi", "🎥")} <b>MAGI-2</b> - Full HD недорого, от {brand_min_credits("video", "magi")} кр\n'
+        f'{tg_emoji_ui("vband_mischief", "😈")} <b>Mischief 2</b> - самое дешёвое, от {brand_min_credits("video", "mischief")} кр\n\n'
         f"⏱ <i>Время генерации: 1–10 минут</i>"
     )
     await show_text(cb.message, text, reply_markup=kb_video_brands())
@@ -1478,11 +1483,12 @@ def _upscale_plan(img: bytes):
 
 @dp.callback_query(F.data == "menu_upscale")
 async def menu_upscale(cb: CallbackQuery, state: FSMContext):
+    _up_cost = upscale_cost()  # цена из админки; фиксируем на весь запуск
     await state.clear()
     cr = await get_credits(cb.from_user.id)
-    if cr < UPSCALE_CREDIT_COST:
+    if cr < _up_cost:
         await show_text(cb.message,
-            f"💸 Недостаточно кредитов\n\nНужно {UPSCALE_CREDIT_COST} кр, у тебя {cr} кр.",
+            f"💸 Недостаточно кредитов\n\nНужно {_up_cost} кр, у тебя {cr} кр.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [_eib("Купить кредиты", "menu_buy")],
                 [_eib("Главное меню", "back_main")],
@@ -1492,12 +1498,13 @@ async def menu_upscale(cb: CallbackQuery, state: FSMContext):
     text = (
         f"🔍 <b>Улучшить фото</b>\n\n"
         f"💵 Баланс: <b>{cr} кр</b>\n"
-        f"💵 Стоимость: <b>{UPSCALE_CREDIT_COST} кр</b>\n\n"
+        f"💵 Стоимость: <b>{_up_cost} кр</b>\n\n"
         f"Увеличивает разрешение (до ~4 Мп, в 2–4 раза) и добавляет детали.\n"
         f"Идеально для: фото из бота, аватарок, постеров, принтов.\n\n"
         f"📎 Отправь фото для апскейла:"
     )
     await state.set_state(UpscaleState.waiting_photo)
+    await state.update_data(up_cost=_up_cost)
     try:
         await cb.message.edit_text(text, reply_markup=kb_cancel(), parse_mode="HTML")
     except Exception:
@@ -1507,11 +1514,18 @@ async def menu_upscale(cb: CallbackQuery, state: FSMContext):
 
 @dp.message(UpscaleState.waiting_photo, F.photo | F.document)
 async def do_upscale(message: Message, state: FSMContext):
+    _up_cost = upscale_cost()  # цена из админки; фиксируем на весь запуск
     uid = message.from_user.id
+    if (await state.get_data()).get("up_cost", _up_cost) != _up_cost:
+        # Цену поменяли, пока клиент выбирал фото: без его согласия больше не спишем.
+        await state.update_data(up_cost=_up_cost)
+        await message.answer(f"Цена изменилась: теперь {_up_cost} кр. Если подходит, пришли фото ещё раз.",
+                             reply_markup=kb_cancel())
+        return
     cr = await get_credits(uid)
-    if cr < UPSCALE_CREDIT_COST:
+    if cr < _up_cost:
         await message.answer(
-            f"💸 Недостаточно кредитов. Нужно {UPSCALE_CREDIT_COST} кр.",
+            f"💸 Недостаточно кредитов. Нужно {_up_cost} кр.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [_eib("Купить кредиты", "menu_buy")],
             ])
@@ -1545,13 +1559,13 @@ async def do_upscale(message: Message, state: FSMContext):
 
     # СНАЧАЛА списываем, потом обращаемся к платному API. Раньше было наоборот:
     # при нехватке кредитов апскейл уже был куплен у fal.ai за счёт бизнеса.
-    _deducted = await deduct(uid, UPSCALE_CREDIT_COST)
+    _deducted = await deduct(uid, _up_cost)
     if not _deducted:
         release_click(_click_key)
         await unmark_generation_active(uid)
         await state.clear()
         await message.answer(
-            f"💸 Недостаточно кредитов. Нужно {UPSCALE_CREDIT_COST} кр.",
+            f"💸 Недостаточно кредитов. Нужно {_up_cost} кр.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [_eib("Купить кредиты", "menu_buy")],
             ])
@@ -1563,7 +1577,7 @@ async def do_upscale(message: Message, state: FSMContext):
     except Exception as _w_err:
         logging.error(f"upscale: не удалось отправить статус uid={uid}: {_w_err}")
         try:
-            await add_credits(uid, UPSCALE_CREDIT_COST)
+            await add_credits(uid, _up_cost)
         except Exception:
             pass
         release_click(_click_key)
@@ -1640,7 +1654,7 @@ async def do_upscale(message: Message, state: FSMContext):
             message.answer_document,
             BufferedInputFile(out_bytes, "upscaled.png"),
             caption=(f"✅ <b>Фото улучшено!</b> 📁 Оригинал без сжатия\n"
-                     f"💸 Списано {UPSCALE_CREDIT_COST} кр | Остаток: {new_cr} кр"),
+                     f"💸 Списано {_up_cost} кр | Остаток: {new_cr} кр"),
             parse_mode="HTML",
             op_name="upscale_document",
         )
@@ -1673,9 +1687,9 @@ async def do_upscale(message: Message, state: FSMContext):
             except Exception:
                 pass
         # Пишем и в generations — иначе апскейлы не видны в статистике и отчётах
-        await log_gen(uid, "upscale", "clarity_4x", UPSCALE_CREDIT_COST)
+        await log_gen(uid, "upscale", "clarity_4x", _up_cost)
         _record_generation(uid, _photo_history)
-        await log_event(uid, "upscale", f"credits={UPSCALE_CREDIT_COST}")
+        await log_event(uid, "upscale", f"credits={_up_cost}")
         await check_expiring_credits(uid)
 
     except Exception as e:
@@ -1685,7 +1699,7 @@ async def do_upscale(message: Message, state: FSMContext):
         if _deducted:
             await notify_admin_error(f"Улучшение фото uid={uid}", e)
             try:
-                await add_credits(uid, UPSCALE_CREDIT_COST)
+                await add_credits(uid, _up_cost)
             except Exception:
                 pass
             try:
@@ -2034,6 +2048,8 @@ async def menu_edit(cb: CallbackQuery, state: FSMContext):
         "edit_gpt":    "iband_gptimg",
         "edit_flux":   "iband_flux",
         "edit_ideogram": "iband_ideogram",
+        "edit_nb3": "iband_nano",
+        "edit_flux31": "iband_flux",
     }
     _EDIT_EMOJI_FB = {
         "iband_nano": "🍌", "iband_grok": "⚡", "iband_gptimg": "🤖", "iband_flux": "🎭",
@@ -2059,7 +2075,8 @@ async def menu_edit(cb: CallbackQuery, state: FSMContext):
     for key, m in active_edit.items():
         ek = _EDIT_EMOJI_KEY.get(key, "")
         eid = UI_EMOJI_IDS.get(ek, "")
-        clean_name = _re_edit.sub(r'^[^\w\s]+\s*', '', m['name']).strip()
+        clean_name = (_re_edit.sub(r'^[^\w\s]+\s*', '', m['name']).strip()
+                      if eid else m['name'])  # нет своей иконки — оставляем эмодзи
         btn = InlineKeyboardButton(
             text=model_button_text(clean_name, m['credits']),
             callback_data=f"edit_model:{key}",
@@ -2528,7 +2545,8 @@ async def anim_brand_back(cb: CallbackQuery, state: FSMContext):
 def _anim_aspect_kb(model_key: str) -> InlineKeyboardMarkup:
     """Форматы анимации — только те, что модель умеет (Gemini Omni: 16:9 и 9:16)."""
     _allowed = (ANIM_MODELS.get(model_key) or {}).get("aspects") or ["16:9", "9:16", "1:1"]
-    _all = [("16:9 Горизонталь", "16:9"), ("9:16 Вертикаль", "9:16"), ("1:1 Квадрат", "1:1")]
+    _all = [("16:9 Горизонталь", "16:9"), ("9:16 Вертикаль", "9:16"), ("1:1 Квадрат", "1:1"),
+            ("🖼 Как у фото", "auto")]
     rows = [[InlineKeyboardButton(text=t, callback_data=f"anim_aspect:{r}")]
             for t, r in _all if r in _allowed]
     rows.append([_eib("Главное меню", "back_main")])
@@ -2653,11 +2671,11 @@ async def anim_last_photo(message: Message, state: FSMContext):
 async def anim_aspect(cb: CallbackQuery, state: FSMContext):
     parts = cb.data.split(":")
     ratio = ":".join(parts[1:])
-    labels = {"16:9": "Горизонталь 16:9", "9:16": "Вертикаль 9:16", "1:1": "Квадрат 1:1"}
+    labels = {"16:9": "Горизонталь 16:9", "9:16": "Вертикаль 9:16", "1:1": "Квадрат 1:1", "auto": "Формат как у фото"}
     _mk_a = (await state.get_data()).get("anim_model_key", "")
     _allowed_a = (ANIM_MODELS.get(_mk_a) or {}).get("aspects")
     if _allowed_a and ratio not in _allowed_a:
-        await cb.answer("Эта модель делает только " + " и ".join(_allowed_a) + " — выбери формат ниже.",
+        await cb.answer("У этой модели другой набор форматов — выбери кнопкой ниже.",
                         show_alert=True)
         return
     await state.update_data(aspect_ratio=ratio)
