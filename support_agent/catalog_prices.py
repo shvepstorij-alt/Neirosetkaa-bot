@@ -65,8 +65,10 @@ def guard(answer, context):
         clarifying = not stated and text.rstrip().endswith('?')
         if not rows and not clarifying and (stated or not evidence.get('owner_alert')):
             generation = packs and re.search(r'(?i)генерац|монет|кредит', burst)
+            from .shop_services import asked, prices as service_prices
+            services = asked(burst + ' ' + topic + ' ' + text) and service_prices(context.get('shop_services'))
             generic = stated and re.fullmatch(r'(?i)\s*(?:сколько стоит|какая цена|how much)[?.! ]*', burst)
-            if not (apple and nominals) and not generation and not generic:
+            if not (apple and nominals) and not generation and not services and not generic:
                 missing = True
     if missing:
         if context.get('stale_catalog'):

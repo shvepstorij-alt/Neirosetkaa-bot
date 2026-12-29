@@ -21,7 +21,10 @@ class Night28AuditTests(unittest.TestCase):
         from support_agent.payment_guide import render
         guide = render('', '', '', {'bot_navigation': {'status': 'available', 'username': 'neirosetkaa_bot', 'catalog_webapp': True}})
         out = hard_routes.apply({'reply': guide, 'handoff': False, 'evidence': {}}, {'burst': 'стим можете пополнить?', 'tariffs': []})
-        self.assertIn('Гифт-карты', out['reply'])
+        self.assertIn('«Пополнить Steam»', out['reply'])  # 29.12.2026: отдельный раздел
+        card = hard_routes.apply({'reply': guide, 'handoff': False, 'evidence': {}},
+                                 {'burst': 'подарочная карта стим, как оплатить?', 'tariffs': []})
+        self.assertIn('Гифт-карты', card['reply'])
 
     def test_new_topics_exist(self):
         for topic in ('course_bonus_other', 'waiting_owner', 'giveaway', 'generation_in_bot', 'codex_free',

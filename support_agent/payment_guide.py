@@ -127,6 +127,9 @@ def kind_for(service_id, plan_name, tariffs=None, service_name=''):
         return 'zai'
     if _hit(guide, 'suno', service_id, service_name):
         return 'suno'
+    for kind, ids in (('telegram_stars', ('tgstars', 'telegramstars')), ('steam', ('steam',)), ('esim', ('esim',)), ('vps', ('vps',))):
+        if service_id in ids:
+            return kind
     if _hit(guide, 'telegram_premium', service_id, service_name):
         return 'telegram_premium'
     if _hit(guide, 'capcut', service_id, service_name):

@@ -34,8 +34,10 @@ _KYC_BY_US = re.compile(r'(?i)kyc|за\s+(?:меня|вас|нас)|проход
 _RENEW = re.compile(r'(?i)продл\w*|продолжить\s+подписк|ещё\s+на\s+месяц|еще\s+на\s+месяц')
 _PROBLEM = re.compile(r'(?i)проблем\w*|не\s+(?:получа|работа|прош|приход|активир|отража)\w*|ошибк\w*|слетел\w*|снова\s+как')
 _DISCOUNT = re.compile(r'(?i)скидк\w*|дешевле|промокод\w*|подешевле|акци[ия]')
-_GAMES = re.compile(r'(?i)robux|робукс\w*|roblox|роблокс\w*|ps\s*plus|пс\s*плюс|game\s*pass|гейм\s*пасс|steam|стим\w*|nintendo|нинтендо|'
+_GAMES = re.compile(r'(?i)robux|робукс\w*|roblox|роблокс\w*|ps\s*plus|пс\s*плюс|game\s*pass|гейм\s*пасс|nintendo|нинтендо|'
                     r'пополн\w*\s+(?:пс|ps|playstation|xbox|иксбокс)|гифт|подарочн\w*\s+карт')
+_STEAM = re.compile(r'(?i)(?<![a-zа-яё])(?:steam|стим(?:а|е|у|ом)?)(?![a-zа-яё])')
+_STEAM_BUY = re.compile(r'(?i)пополн|закин|баланс|кошел|купить|оплат|можно|есть|сколько|как')
 _NOT_IN_CATALOG = re.compile(r'(?i)[^.!?\n]*(?:в\s+каталоге\s+(?:сейчас\s+)?нет|нет\s+в\s+каталоге|не\s+прода[её]м)[^.!?\n]*[.!?]?')
 _PARTNER = re.compile(r'(?i)пиар|реклам\w*|сотруднич\w*|партн[её]р\w*|коллаб\w*|взаимн\w*\s+(?:пиар|реклам|продвиж)|бартер')
 
@@ -90,9 +92,9 @@ def _after_pay(burst, context):
     return ('После оплаты: ' + text[:1].lower() + text[1:]) if text and not text.startswith('После оплаты') else text
 
 
-def _promo():
-    from .owner_scenarios import NAVSEX
-    return NAVSEX
+def _promo(burst=''):
+    from .owner_scenarios import promo_reply
+    return promo_reply(burst)
 
 
 def _rules(context=None):
@@ -110,7 +112,8 @@ def _rules(context=None):
          lambda r: bool(re.search(r'(?i)загран', r) and re.search(r'(?i)иностран', r)), lambda: _faq('claude_verification', 1)),
         # Renewal: where and how to buy it.
         # A discount request always gets the owner's promo codes.
-        ('discount', lambda b, r: _promo_requested(b) and not (context or {}).get('outage'), lambda r: 'NAVSEX' in r, _promo),
+        ('discount', lambda b, r: _promo_requested(b) and not (context or {}).get('outage'), lambda r: 'NAVSEX' in r,
+         lambda: _promo((context or {}).get('burst') or '')),
         # A renewal problem: the order and a screenshot, so Alexander can see what happened.
         ('renewal_problem', lambda b, r: bool(_RENEW.search(b)) and bool(_PROBLEM.search(b)),
          lambda r: bool(re.search(r'(?i)заказ|скрин|чек', r)),
@@ -120,6 +123,12 @@ def _rules(context=None):
         # Games, gift cards, console subscriptions: the bot section.
         ('games_section', lambda b, r: bool(_GAMES.search(b)),
          lambda r: bool(re.search(r'(?i)гифт-карты\s+и\s+игры|другой\s+сервис', r)), lambda: _faq('games_consoles', 1),
+         _NOT_IN_CATALOG),
+        # Steam wallet top-up by login has its own section; a gift-card question keeps the line above.
+        ('steam_section', lambda b, r: bool(_STEAM.search(b)) and bool(_STEAM_BUY.search(b)) and not _GAMES.search(b)
+         and not _PROBLEM.search(b) and not _DISCOUNT.search(b)
+         and (((context or {}).get('shop_services') or {}).get('steam') or {}).get('status') != 'off',
+         lambda r: bool(re.search(r'(?i)пополн\w*\s+(?:кошел\w+\s+)?steam|логин|гифт-карты\s+и\s+игры', r)), lambda: _faq('steam_topup', 1),
          _NOT_IN_CATALOG),
         # Partnership: the owner asks for details.
         ('partnership', lambda b, r: bool(_PARTNER.search(b)),

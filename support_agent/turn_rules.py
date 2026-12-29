@@ -1,7 +1,7 @@
 """Owner decisions shared by direct routes and the final delivery check."""
 import re
 
-from .owner_scenarios import _human, _promo, NAVSEX
+from .owner_scenarios import _human, _promo, promo_reply, newyear_active
 
 HUMAN = 'Понял, позову Александра, он ответит здесь.'
 OUTAGE = 'Сейчас сбой активации. Обычно решается в течение часа. Активируем заказы по очереди.'
@@ -151,7 +151,7 @@ def direct(context):
     if suggestion:
         return fixed(suggestion, 'Пополнение Apple ID', owner_alert='Александр' in suggestion)
     if _promo(text):
-        return fixed(NAVSEX, 'Скидка по просьбе клиента')
+        return fixed(promo_reply(text), 'Скидка по просьбе клиента')
 
 
 _PICTURE = r'\b(?:скрин\w*|фото\w*|изображени\w*|сним(?:ок|к\w*)|картинк\w*)'
@@ -237,10 +237,11 @@ def clean(answer, context):
                 r'(?i)(?<!не )вижу (?:вашу )?оплату|оплату вижу|заказ\s*(?:[#№]\s*\d+)?\s*(?:уже )?оплачен|'
                 r'(?<!если )\b(?:оплата|плат[её]ж) (?:уже )?(?:прош[её]л|прошла|подтвержд[её]н[ао]?|получен[ао]?|принят[ао]?)\b', reply):
             return fixed('Александр сверит оплату и ответит здесь.', 'Проверить оплату заказа', owner_alert=True)
-    if not _promo(burst) or context.get('outage'):
-        reply = re.sub(r'(?im)[^.!?\n]*(?:\bNAVSEX\b|\bCHATIK10\b|промокод\w*\s*[:—-]?\s*(?-i:[A-Z0-9]{4,}))[^.!?\n]*[.!?]?', '', reply)
-    elif re.search(r'(?i)чатик10|CHATIK10|промокод\w*\s*[:—-]?\s*(?!NAVSEX)(?-i:[A-Z0-9]{4,})', reply):
-        reply = NAVSEX
+    named_code = re.search(r'(?i)\b(?:NAVSEX|NEWYEAR)\b', burst)
+    if not (_promo(burst) or named_code) or context.get('outage'):
+        reply = re.sub(r'(?im)[^.!?\n]*(?:\bNAVSEX\b|\bCHATIK10\b|\bNEWYEAR\b|промокод\w*\s*[:—-]?\s*(?-i:[A-Z0-9]{4,}))[^.!?\n]*[.!?]?', '', reply)
+    elif re.search(r'(?i)чатик10|CHATIK10|промокод\w*\s*[:—-]?\s*(?!NAVSEX' + ('|NEWYEAR' if newyear_active() else '') + r')(?-i:[A-Z0-9]{4,})', reply):
+        reply = promo_reply(burst)
     # A gift card's face value and its price are a single offer.
     prices = re.findall(r'(?i)\d[\d \u00a0]*\s*(?:₽|руб\w*)', reply)
     one_card = len(prices) == 2 and re.search(r'(?i)\d\s*(?:₽|руб\w*)\s*(?:, это|за|—|-)\s*\d',reply)

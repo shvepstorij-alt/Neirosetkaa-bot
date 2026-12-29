@@ -49,6 +49,8 @@ def explicit_choice(text):
 
 
 def introduction(text):
+    from .shop_services import bot_learning
+    if bot_learning(text):return False
     text=str(text).casefold().replace('ё','е')
     if re.search(r'не\s+(?:с|из)\s+(?:курса|обучения)',text):return False
     named=named_course(text)

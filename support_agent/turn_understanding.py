@@ -137,8 +137,12 @@ UNDERSTANDING_INSTRUCTIONS = (
     'Тариф для Codex — тема codex. Установка — codex_install. Для привязки установленного Codex объясни вход через Sign in with ChatGPT под тем же аккаунтом без предложения купить Plus. Готовый аккаунт Claude — claude_ready_account. Как активировать код App Store или iCloud — appstore_redeem. Оплата мобильного приложения, которого нет в каталоге (Trendy и подобные), — off_catalog_app, а не off_catalog. '
     'Почта клиента в тексте заменена на [email скрыт]: значит, клиент прислал почту. '
     'Монетки: начисляются только по реферальной программе — 10% с первой покупки каждого приглашённого и 5% с каждой его следующей покупки; ссылка в @neirosetkaa_bot, главное меню → «Мой профиль» → «Пригласить друга»; тратятся на оплату подписки в боте. Других способов нет, не выдумывай задания или бонусы за покупки. '
-    'Промокод только по прямому запросу: NAVSEX, скидка 10%. '
-    'Генерация фото или видео: всегда скажи, что в нашем боте @neirosetkaa_bot это тоже есть — в главном меню разделы «Изображение», «Видео», «Редактировать...» и «Анимировать...», кредиты — «Купить кредиты». '
+    'Промокод только по прямому запросу: NAVSEX, скидка 10%, один раз на клиента. Если клиент сам спрашивает о NEWYEAR: 10%, до 15.01.2027 включительно, тоже один раз. На Steam, Telegram Stars и Telegram Premium промокоды не действуют: говори это, только если клиент спрашивает о промокоде для них. '
+    'Генерация фото или видео: всегда скажи, что в нашем боте @neirosetkaa_bot это тоже есть — в главном меню «Генерации»: «Изображение», «Видео», «Редактировать фото» и «Анимировать фото», там же кредиты — «Купить кредиты». '
+    'Новые разделы магазина: eSIM для поездок, аренда VPS, Telegram Stars, Telegram Premium, пополнение Steam. Есть ли раздел сейчас, решает shop_services: available — продаём; off — не предлагай и скажи, что сейчас раздел недоступен; read_error или not_connected — условия рассказывай, цену не называй. '
+    'Цены Stars, Premium и Steam — в tariffs. У Steam plan — сумма пополнения, price — сколько платит клиент; для другой суммы скажи, что точную цену покажет бот до оплаты. '
+    'Цены eSIM и VPS — только в shop_services. Для eSIM сначала узнай страну и число дней, затем предложи 1–3 подходящих тарифа: объём, срок, цена. Для VPS узнай задачу и страну, затем предложи 1–3 конфигурации с ценой за месяц; итог за 3, 6 или 12 месяцев не считай, его покажет бот. '
+    'Темы: telegram_stars, telegram_premium_buy, steam_topup, esim_travel, esim_phone, esim_problem, vps_rent, vps_problem, card_issue. Курсы в самом боте — shop_services.learning (owner_topic=none), а бонусная подписка ученику курса — course_bonus. eSIM для интернета в поездке и виртуальный номер для приёма SMS — разные услуги, не путай. '
     'Модели, их стоимость в кредитах и пакеты кредитов бери только из bot_generation; помогай сравнить модели по note, quality и кредитам. Если bot_generation недоступен, цифр не называй. '
     'Розыгрышей сейчас нет; к Новому году могут появиться — следите за каналом https://t.me/AleksandrOii. '
     'Предложения рекламы, сотрудничества, партнёрства с вашим сервисом — тема partnership: ответ даёт Александр. Вопрос клиента про партнёрскую или реферальную ссылку — это реферальная программа. '
@@ -735,6 +739,7 @@ def build_context(db, chat, facts, now=None):
             'documented_facts': list(DOCUMENTED_FACTS),
             'service_guide': _service_guide(burst, state.get('service_key') or ''),
             'bot_generation': _bot_generation(facts, burst),
+            'shop_services': _shop_services(facts, burst, window),
             'hints': hint_services(burst, catalog)}
     # Owner 21.11.2026: the dialog as text comes first in the model input; JSON fields above stay for code.
     context['now'] = now
@@ -749,7 +754,7 @@ def build_context(db, chat, facts, now=None):
 OWNER_CATALOG = {'chatgpt', 'claude', 'grok', 'supergrok', 'zoom', 'perplexity', 'lovable', 'gamma', 'appstore', 'freepik',
                  'telegrampremium', 'suno', 'kling', 'higgsfield', 'runway', 'midjourney', 'github', 'elevenlabs', 'heygen',
                  'youtube', 'kimi', 'openrouter', 'spotify', 'zai', 'capcut', 'make', 'krea', 'genspark', 'canva', 'manus',
-                 'gemini', 'cursor', 'виртуальныеномера', 'virtualnumbers', 'smsnumbers'}
+                 'gemini', 'cursor', 'tgstars', 'telegramstars', 'steam', 'esim', 'vps', 'виртуальныеномера', 'virtualnumbers', 'smsnumbers'}
 
 
 def _verbatim(topic):
@@ -763,6 +768,14 @@ def _verbatim(topic):
 _GENERATION = re.compile(r'(?i)генер|нарис|картин|изображен|(?:сделать|создать|оживить)\s+(?:фото|видео)|ролик|анимир|анимац|оживи|редактир|отредакт|'
                          r'нейросет\w*\s+для|кредит\w*\s+(?:в|для)\s+бот|модел|nano\s*banana|flux|ideogram|kling|клинг|veo|'
                          r'sora|seedance|imagine|midjourney|миджорни')
+
+
+def _shop_services(facts, burst, window):
+    try:
+        from .shop_services import for_context
+        return for_context(facts, burst, window)
+    except Exception:
+        return {}
 
 
 def _bot_generation(facts, burst):
@@ -882,6 +895,8 @@ def _context_prices(context):
     if isinstance(generation, dict):
         prices.extend(row['price_rub'] for row in generation.get('packs') or []
                       if isinstance(row, dict) and type(row.get('price_rub')) is int)
+    from .shop_services import prices as service_prices
+    prices.extend(service_prices((context or {}).get('shop_services')))
     return tuple(prices)
 
 

@@ -69,7 +69,7 @@ def fallback(facts, reason):
     nav=intent.get('shop_generation_navigation',{})
     if nav.get('identity_status')!='available' or not nav.get('username'):return None
     body=('Начать можно с генераций в @'+nav['username']+')\n\n'
-          'В главном меню есть «Изображение», «Видео», «Редактировать...» и «Анимировать...». '
+          'В главном меню есть раздел «Генерации»: «Изображение», «Видео», «Редактировать фото» и «Анимировать фото». '
           'Выберите нужный раздел: доступные модели, параметры и стоимость в кредитах будут показаны перед запуском.\n\n')
     if intent.get('durations_requested'):
         durations=[re.sub(r'секунд[а-яё]*','секунд',re.sub(r'минут[а-яё]*','минут',d,flags=re.I),flags=re.I) for d in intent['durations_requested']]
@@ -92,7 +92,7 @@ def intro_reply(facts,text):
     nav=intent.get('shop_generation_navigation',{})
     if nav.get('identity_status')!='available' or not nav.get('username'):return None
     body=('Да, помогу подобрать) Начать можно прямо в @'+nav['username']+'.\n\n'
-          'В главном меню есть «Изображение», «Видео», «Редактировать...» и «Анимировать...». '
+          'В главном меню есть раздел «Генерации»: «Изображение», «Видео», «Редактировать фото» и «Анимировать фото». '
           'Модели, параметры и стоимость в кредитах будут показаны перед запуском.\n\n')
     if intent.get('durations_requested'):
         body+='Для итогового ролика указанной длительности может понадобиться несколько сцен и монтаж: длительность одного клипа зависит от выбранной модели.\n\n'

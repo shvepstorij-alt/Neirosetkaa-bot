@@ -121,6 +121,8 @@ def model_failure(exc):
 def remote_detail(exc):
     """Owner 21.11.2026: «Polling failed: RemoteError» said nothing. Name the safe reason, HTTP status and what to do."""
     reason=str(getattr(exc,'reason','') or '')
+    if reason.startswith('api_'):
+        return model_failure(exc)  # OpenAI, not Telegram: 401 here means the model key
     code=getattr(exc,'telegram_code',None) or getattr(exc,'status',None)
     text=type(exc).__name__+(' '+reason if reason else '')+(' '+str(code) if code else '')
     hint=TELEGRAM_HINTS.get(code) if type(code) is int else None
@@ -1662,7 +1664,8 @@ class Service:
             from .turn_rules import clean
             context=job.get('_context') or {'burst':job.get('text') or ''}
             context['outage']=self.store.get('activation_outage')=='1'
-            cleaned=guard(clean(answer,context),context)
+            from .shop_services import guard as section_guard
+            cleaned=guard(section_guard(clean(answer,context),context),context)
         if cleaned.get('evidence',{}).get('owner_alert') and not answer.get('evidence',{}).get('owner_alert'):
             await self.maybe_owner_alert(job,cleaned)
         return cleaned
@@ -1679,6 +1682,8 @@ class Service:
                     why=('дневной лимит запросов к модели исчерпан — поднимите SUPPORT_DAILY_CALL_LIMIT'
                          if 'limit' in str(exc).lower() else 'модель вернула ответ не по формату' if 'intent' in str(exc)
                          else model_failure(exc))
+                    logging.warning('Turn failure reason: %s',why)
+                    await self.model_failed(exc,why)
                     fallback={'reply':handoff_text(),'summary':'Разбор хода не завершился: '+why+'.',
                               'handoff':True,'source_ids':[],
                               'evidence':{'status':'owner_policy','sources':[],'reply_class':'unverified',
@@ -1706,6 +1711,42 @@ class Service:
             return await self._generate_legacy(job)
         finally:
             await self.maybe_quota_notice()
+
+    async def model_failed(self,exc,why):
+        """Clients already get the waiting phrase; the owner must learn about a dead model at once.
+
+        A rejected key is reported on the first failure, anything else on the third in a row,
+        then at most once in three hours until a model call succeeds."""
+        try:
+            if not str(getattr(exc,'reason','') or '').startswith('api_'):
+                return
+            count=int(float(self.store.get('model_failures') or 0))+1
+            self.store.put('model_failures',str(count))
+            now=time.time()
+            if count<3 and getattr(exc,'status',None) not in (401,403):
+                return
+            if now-float(self.store.get('model_alert_at') or 0)<10800:
+                return
+            self.store.put('model_alert_at',str(now))
+            try:
+                await self.owner_message('🔴 Помощник не может получить ответ от модели\n'+why+
+                                         '\nСбоев подряд: '+str(count)+'. Клиентам пока уходит запасной ответ или фраза про ожидание.')
+            except Exception:
+                self.store.put('model_alert_at','0')
+                raise
+        except Exception:
+            logging.warning('Model failure alert was not sent')
+
+    async def model_recovered(self):
+        try:
+            if not float(self.store.get('model_failures') or 0):
+                return
+            self.store.put('model_failures','0')
+            if float(self.store.get('model_alert_at') or 0):
+                self.store.put('model_alert_at','0')
+                await self.owner_message('🟢 Модель снова отвечает. Проверьте /pending: пока был сбой, клиенты могли не получить ответ по сути.')
+        except Exception:
+            logging.warning('Model recovery notice was not sent')
 
     async def maybe_quota_notice(self):
         """One owner note at 80% of the daily call limit and one when it is full."""
@@ -1903,6 +1944,7 @@ class Service:
             return None
         self.charge_call('understand_image' if images else 'understand')
         understanding=await self.ai.understand_turn(context, images=images or None)
+        await self.model_recovered()
         if not self.store.still_current(job):
             return None
         if images:

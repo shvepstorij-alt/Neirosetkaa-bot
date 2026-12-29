@@ -886,7 +886,8 @@ def _offcat_act(answer, burst, context):
     evidence = dict(answer.get('evidence') or {})
     evidence.update(owner_text_used=True, hard_route_auto=True)
     # Night 27.11: Netflix, Steam, Google Play… are sold as gift cards in the shop — not «Другой сервис».
-    topic = 'games_consoles' if _GIFT_BRANDS.search(burst) else 'off_catalog'
+    topic = ('steam_topup' if re.search(r'(?i)steam|стим', burst) and not re.search(r'(?i)гифт|gift|подарочн', burst)
+             else 'games_consoles' if _GIFT_BRANDS.search(burst) else 'off_catalog')
     return dict(answer, reply=_faq(topic) or _faq('off_catalog') or answer.get('reply'), handoff=False, evidence=evidence)
 
 

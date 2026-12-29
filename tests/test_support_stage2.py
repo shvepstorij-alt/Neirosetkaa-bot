@@ -74,7 +74,7 @@ class PriceTests(unittest.TestCase):
         asked = scenario('есть промокод или скидка?')
         self.assertIn('NAVSEX', asked['reply'])
         self.assertIn('10%', asked['reply'])
-        self.assertIn('Других скидок нет', asked['reply'])
+        self.assertNotIn('Других скидок нет', asked['reply'])  # 29.12.2026: действует и NEWYEAR
         self.assertIsNone(scenario('сколько стоит подписка'))
 
 

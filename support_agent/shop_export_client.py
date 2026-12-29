@@ -80,6 +80,8 @@ def clean_export(data):
     try:result['appstore']=clean_apple(data.get('appstore',{}))
     except (ValueError,TypeError,KeyError,AttributeError):result['appstore']={'status':'read_error','regions':[]}
     result['generation']=clean_generation(data.get('generation'))
+    from .shop_services import clean as clean_services
+    result['shop_services']=clean_services(data.get('shop_services'))
     return result
 
 

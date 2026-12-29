@@ -241,7 +241,7 @@ class BotGenerationTests(unittest.TestCase):
         facts = {'generation': clean_generation(self.RAW)}
         self.assertEqual(_bot_generation(facts, 'хочу сгенерировать картинку')['status'], 'available')
         self.assertEqual(_bot_generation(facts, 'пришлите фото ошибки')['status'], 'not_requested')
-        self.assertIn('«Анимировать...»', UNDERSTANDING_INSTRUCTIONS)
+        self.assertIn('«Анимировать фото»', UNDERSTANDING_INSTRUCTIONS)
 
 
 class ShopExportGenerationTests(unittest.TestCase):

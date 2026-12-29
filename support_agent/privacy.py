@@ -78,7 +78,7 @@ def _embedded_secret(text):
 
 
 # Public promo codes the owner approved (12.11.2026). They look like passwords, but are not.
-PROMO_CODES = ('NAVSEX', 'CHATIK10')
+PROMO_CODES = ('NAVSEX', 'CHATIK10', 'NEWYEAR')
 _PROMO = re.compile(r'(?i)(?<![\w-])(?:' + '|'.join(PROMO_CODES) + r')(?![\w-])')
 
 

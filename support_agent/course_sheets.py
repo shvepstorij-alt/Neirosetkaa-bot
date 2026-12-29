@@ -247,7 +247,8 @@ def ordinary_purchase(text):
 def bonus_requested(context):
     """An earlier suggestion by the assistant cannot establish a client's goal."""
     text = context.get('burst') or ''
-    if ordinary_purchase(text):
+    from .shop_services import bot_learning
+    if ordinary_purchase(text) or bot_learning(text):
         return False
     if context.get('course_bonus'):
         return True

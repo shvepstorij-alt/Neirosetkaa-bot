@@ -627,8 +627,8 @@ def build_cases(catalog):
         'role': 'client', 'text': 'как оплатить телеграм премиум',
         'payment_asked': True,
         'expect': {'hold': False, 'service': 'telegram_premium',
-                   'need': ['username', '5-30'],
-                   'forbid': ['пришлите пароль', 'Я оплатил']}},
+                   'need': ['username', '1–2 минуты'],
+                   'forbid': ['пришлите пароль', 'Я оплатил', '5-30']}},
     ])
     add('pay-capcut-new', [{
         'role': 'client', 'text': 'как оплатить капкат',

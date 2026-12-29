@@ -65,6 +65,7 @@ class Store:
                     raise ValueError('Persisted batch delay is invalid')
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('activation_outage','0')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('activation_alert_at','-3600')")
+            self.db.execute("INSERT OR IGNORE INTO settings VALUES ('model_failures','0'),('model_alert_at','0')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('batch_delay_revision','0')")
             self.db.execute("INSERT OR IGNORE INTO settings VALUES ('batch_saved_seconds',?)",
                             (str(self.batch_seconds or 180),))

@@ -54,7 +54,7 @@ def make_support_catalog_handler(*, catalog, hidden, price_for, prepare_stock,
                                  stock, apple_categories, stock_age,
                                  folder_for_category, markup_for_category,
                                  usd_rate, calc_price, workflow_snapshot=None, bot_identity=None,
-                                 generation=None):
+                                 generation=None, services=None):
     """All network/DB dependencies are read-only functions already used by the shop.
 
     catalog() is sync; hidden/price_for/prepare_stock/stock/markup_for_category/
@@ -238,14 +238,25 @@ def make_support_catalog_handler(*, catalog, hidden, price_for, prepare_stock,
                 if not isinstance(hidden_keys,(list,set,tuple)) or not all(isinstance(k,str) for k in hidden_keys):
                     raise ValueError('Invalid hidden catalogue')
             except Exception:return web.json_response(result)
+            async def shop_services():
+                if services is None:return {}
+                value=await services(set(hidden_keys))
+                return value if isinstance(value,dict) else {}
             values=await asyncio.gather(
                 asyncio.wait_for(regular(uid,set(hidden_keys)),timeout=15),
                 asyncio.wait_for(apple(set(hidden_keys)),timeout=15),
-                navigation(),return_exceptions=True)
+                navigation(),asyncio.wait_for(shop_services(),timeout=15),return_exceptions=True)
             if isinstance(values[0],dict):result.update(values[0])
             if isinstance(values[1],dict):result['appstore']=values[1]
             result['bot_navigation']=values[2] if isinstance(values[2],dict) else {'status':'read_error'}
             result['generation']=_generation_snapshot(generation)
+            extra=values[3] if isinstance(values[3],dict) else {}
+            # Live rows replace the old manual price list: Premium is sold only by the automatic section.
+            live={row['service_key'] for part in extra.values() for row in part.get('rows') or []}
+            if extra.get('premium',{}).get('status') in ('available','read_error'):live.add('telegram')
+            result['catalog']=[row for row in result['catalog'] if row['service_key'] not in live]
+            for part in extra.values():result['catalog'].extend(part.get('rows') or [])
+            result['shop_services']={name:{k:v for k,v in part.items() if k!='rows'} for name,part in extra.items()}
             encoded=json.dumps(result,ensure_ascii=False,allow_nan=False)
             if len(encoded.encode())>1_500_000:
                 return web.json_response({'ok':False,'error':'response_size'},status=503)

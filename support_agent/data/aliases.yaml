@@ -89,6 +89,18 @@ services:
   - id: telegram
     name: Telegram
     aliases: [telegram, телеграм, телега]
+  - id: tgstars
+    name: Telegram Stars
+    aliases: [telegram stars, тг старс, звезды телеграм, звёзды телеграм, звезды тг, звёзды тг, звезд телеграм, звёзд телеграм, телеграм звезды, телеграм звёзды, тг звезды, тг звёзды]
+  - id: steam
+    name: Steam
+    aliases: [steam, стим, стима, стиме, стиму, стимовский]
+  - id: esim
+    name: eSIM
+    aliases: [esim, e-sim, есим, есимка, есимку, исим, е-сим]
+  - id: vps
+    name: VPS
+    aliases: [vps, vds, впс, вдс]
   - id: telegram_premium
     name: Telegram Premium
     aliases: [telegram premium, тг прем, тг премиум, телеграм премиум]
