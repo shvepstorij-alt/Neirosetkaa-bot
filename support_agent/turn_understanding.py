@@ -1845,7 +1845,10 @@ def short_fact(burst, reply):
     """«В Gamma Plus — до 100 слайдов за один запрос.» is a full answer to «сколько слайдов», however short."""
     from .playbook import _FEATURE_Q
     reply = str(reply or '').strip()
-    return bool(_FEATURE_Q.search(str(burst or ''))) and len(reply) >= 20 and not reply.endswith('?') \
+    burst = str(burst or '')
+    # «Сейчас в Midjourney — V9.», «40 000 в месяц.»: a figure or version is an answer even when it is very short.
+    asked = _FEATURE_Q.search(burst) or re.search(r'(?i)верси[яюии]|что\s+нов(?:ого|ое)|есть\s+ли|поддержива', burst)
+    return bool(asked) and len(reply) >= (12 if re.search(r'\d', reply) else 20) and not reply.endswith('?') \
         and not re.search(r'(?i)уточн|не\s+(?:знаю|вижу|могу)|нет\s+(?:данных|информации)', reply)
 
 

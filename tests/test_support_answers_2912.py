@@ -118,6 +118,10 @@ class Situations(unittest.TestCase):
         self.assertTrue(short_fact('сколько слайдов можно в gamma plus', 'В Gamma Plus — до 100 слайдов за один запрос.'))
         self.assertTrue(short_fact('а на годовом фрипике кредиты сгорают?', 'Нет, в течение года кредиты не обнуляются.'))
         self.assertFalse(short_fact('сколько слайдов можно в gamma plus', 'Точное число уточню у Александра.'))
+        self.assertTrue(short_fact('какая версия midjourney сейчас', 'Сейчас в Midjourney по умолчанию стоит версия V9.'))
+        self.assertTrue(short_fact('сколько кредитов в manus max', '40 000 в месяц.'))
+        self.assertTrue(short_fact('есть ли api в gamma pro', 'Да, в Gamma Pro есть доступ к API.'))
+        self.assertFalse(short_fact('какая версия midjourney сейчас', 'Какая версия вас интересует: V8 или V9?'))
         self.assertFalse(short_fact('привет', 'Здравствуйте, чем могу помочь вам сегодня'))
 
     def test_autopay_and_vps_price(self):
