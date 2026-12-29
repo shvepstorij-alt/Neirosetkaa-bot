@@ -2489,7 +2489,7 @@ ANIM_MODELS = {
         "resolution": "720p",
         "two_frames": True,
         "credits": 269,
-        "desc": "ByteDance — кино-движение, первый и последний кадр, 5 сек, 720p + звук",
+        "desc": "Для рисунков, предметов и пейзажей, 5 сек, 720p + звук. Фото людей не принимает",
         "duration": 5,
     },
     "anim_magi": {
@@ -2515,6 +2515,7 @@ ANIM_MODELS = {
         "name": "🎞 Kling 4.5 Preview",
         "api": "fal",
         "model_id": "kling/v4.5-preview/image-to-video",
+        "aspects": ["auto"],  # формат модель берёт из самого фото
         "resolution": "1080p",
         "two_frames": True,
         "credits": 329,

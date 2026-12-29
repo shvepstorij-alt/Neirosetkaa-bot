@@ -1171,6 +1171,20 @@ def _fal_anim_payload(model_id: str, image_uri: str, prompt: str, duration: int,
     return p
 
 
+def _fal_image_ref(image_bytes: bytes, model_id: str) -> str:
+    """Фото для модели: обычно вложением в запрос, а кому нужна ссылка — ссылкой.
+
+    Mischief не принимает вложения («image_url must be an http(s) URL», живая
+    проверка 30.12.2026) — отдаём временную ссылку на наш же сервер.
+    """
+    if not model_id.startswith("tbc/mischief"):
+        return _data_uri(image_bytes)
+    from common import WEBAPP_BASE_URL, _genimg_put
+    if not WEBAPP_BASE_URL:
+        raise GenError("params", "Модель временно недоступна. Выбери другую.")
+    return f"{WEBAPP_BASE_URL.rstrip('/')}/genimg?t={_genimg_put(image_bytes, _mime_of(image_bytes))}"
+
+
 async def api_fal_animate_image(image_bytes: bytes, prompt: str, model_id: str,
                                  duration: int = 5, aspect_ratio: str = "16:9",
                                  last_bytes: bytes | None = None, resolution: str = "",
@@ -1190,8 +1204,9 @@ async def api_fal_animate_image(image_bytes: bytes, prompt: str, model_id: str,
             await _note_fallback(model_id, _fb, _ge)
             return await api_fal_animate_image(image_bytes, prompt, _fb, duration, aspect_ratio,
                                                last_bytes, resolution, _name, True)
-    payload = _fal_anim_payload(model_id, _data_uri(image_bytes), prompt, duration, aspect_ratio,
-                                _data_uri(last_bytes) if last_bytes else "", resolution)
+    payload = _fal_anim_payload(model_id, _fal_image_ref(image_bytes, model_id), prompt, duration,
+                                aspect_ratio,
+                                _fal_image_ref(last_bytes, model_id) if last_bytes else "", resolution)
     result = await _fal_queue_run(model_id, payload, poll_max=150, model_name=_name, prompt=prompt,
                                   interval=8, first_wait=10, queue_limit_sec=360,
                                   log_tag="fal anim")

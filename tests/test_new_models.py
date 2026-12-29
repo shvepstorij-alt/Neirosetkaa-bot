@@ -13,6 +13,7 @@ from PIL import Image
 
 os.environ.setdefault("BOT_TOKEN", "123:test")
 with patch.dict("sys.modules", asyncpg=Mock(), anthropic=Mock()):
+    import common
     import config
     import db
     import gen_tools
@@ -162,11 +163,21 @@ class ReviewFixes(Restore):
         self.assertFalse(section_cover._is_result(NS(reply_markup=kb)))
 
     def test_seedance_animation_offers_only_photo_format(self):
-        data = [b.callback_data for row in handlers_generation._anim_aspect_kb("anim_seedance").inline_keyboard
-                for b in row if "aspect" in b.callback_data]
-        self.assertEqual(data, ["anim_aspect:auto"])
+        for key in ("anim_seedance", "anim_kling45"):
+            data = [b.callback_data for row in handlers_generation._anim_aspect_kb(key).inline_keyboard
+                    for b in row if "aspect" in b.callback_data]
+            self.assertEqual(data, ["anim_aspect:auto"])
         data = [b.callback_data for row in handlers_generation._anim_aspect_kb("anim_muse").inline_keyboard for b in row]
         self.assertNotIn("anim_aspect:auto", data)
+
+    def test_mischief_gets_link_and_others_inline(self):
+        jpeg = b"\xff\xd8\xff" + b"0" * 20
+        with patch.dict("sys.modules", common=common), \
+                patch.object(common, "WEBAPP_BASE_URL", "https://bot.test/"):
+            ref = api._fal_image_ref(jpeg, "tbc/mischief/mischief-2/image-to-video")
+        self.assertTrue(ref.startswith("https://bot.test/genimg?t="))
+        self.assertEqual(common._GENIMG_CACHE[ref.split("t=")[1]][:2], (jpeg, "image/jpeg"))
+        self.assertTrue(api._fal_image_ref(jpeg, "meta/muse-video-2/image-to-video").startswith("data:"))
 
     async def test_upscale_asks_again_when_price_changed(self):
         config.set_model_credits("upscale_4x", 60)
