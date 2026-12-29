@@ -20,7 +20,6 @@ from config import ADMIN_ID, SHOP_CATALOG, dp
 RENAMES = [
     ("freepik", "Premium +", "Plus"),
     ("freepik", "Бизнес", "Pro"),
-    ("gamma", "Pro на год (х2)", "Pro на год"),
     ("manus", "Standard", "Pro"),          # 22.11.2026: у Manus сейчас Free / Pro / Team
     ("higgsfield", "Pro", "Ultra"),        # 22.11.2026: самый дорогой тариф — Ultra
 ]
@@ -141,7 +140,8 @@ async def catalog_update(message: Message):
         scat = SHOP_CATALOG[k]
         plans = scat.setdefault("plans", [])
         name = f"{base} на год"
-        if any(_n(x.get("name")) == _n(name) for x in plans):
+        # «Pro на 1 год» и «Pro на год» — один и тот же тариф, дубль не добавляем
+        if any(_n(x.get("name")).replace("на1год", "нагод") == _n(name) for x in plans):
             continue
         price = annual_price(usd)
         try:

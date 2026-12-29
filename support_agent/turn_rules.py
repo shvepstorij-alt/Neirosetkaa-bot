@@ -12,7 +12,8 @@ VERIFY = ('Гарантии прохождения верификации Claude
           'За оформленную подписку возврата нет.')
 ORDER = re.compile(r'(?i)актив|заказ|[#№]\s*\d{3,}|оплатил|оплачен|плат[её]ж|чек|списал|кнопк|оформлен|сколько ждать|когда будет|не пришл|не работает|статус')
 TROUBLE = re.compile(r'(?i)оплатил|оплачен|купил|бонус|с курса|не (?:работ|откры|приш|могу|получ|актив|появ|отображ)|ошиб|жалоб|возврат|проблем|слетел|списал|бан\b|заблок|заказ\s*[№#\d]')
-PRICE = re.compile(r'(?i)номинал\w*|скока стоит|цен[ауые]|поч[её]м\b|стоимост|сколько (?:за|стоит|будет|выйдет|руб)|прайс|тариф\w* (?:выбрать|лучше|подойд)|како\w+ (?:есть )?(?:тариф|план)|сравни|подбер|варианты|разниц\w* между|цены|по деньгам|price|how much')
+PRICE = re.compile(r'(?i)номинал\w*|скока стоит|цен[ауые]|поч[её]м\b|стоимост|сколько (?:за|стоит|будет|выйдет|руб)|прайс|тариф\w* (?:выбрать|лучше|подойд)|како\w+ (?:есть )?(?:тариф|план)|сравни|подбер|варианты|разниц\w* между|цены|по деньгам|price|how much|'
+                   r'как(?:ие|ой|ая)\s+(?:\w+\s+){0,3}(?:тариф|план|вариант)|что\s+(?:по\s+)?тариф|чем\s+[^?.!\n]{0,60}(?:отлича|лучше)')
 UNKNOWN = re.compile(r'(?i)\bwow\b|world of warcraft|battle[. ]?net|батл[. ]?нет|нет в каталоге|вне каталога|нестандартн\w+ (?:сервис|заказ)')
 CLAUDE = re.compile(r'(?i)claude|клод')
 BLOCKED = re.compile(r'(?i)блокир|\bбан|забан|не (?:прош|удал|получил)\w*.{0,20}верифик|верифик\w* не про')
@@ -38,7 +39,9 @@ def human_requested(text):
 def price_allowed(context):
     burst = context.get('burst', '')
     from .hard_routes import _PRICE_Q
-    return bool(PRICE.search(burst) or _PRICE_Q.search(burst)) and not (TROUBLE.search(burst) or UNKNOWN.search(burst))
+    from .shop_services import asked
+    # 29.12.2026: «есим в турцию на 10 дней» is choosing a plan, the prices must stay in the answer.
+    return bool(PRICE.search(burst) or _PRICE_Q.search(burst) or asked(burst)) and not (TROUBLE.search(burst) or UNKNOWN.search(burst))
 
 
 def apple(context):
@@ -76,7 +79,7 @@ def apple(context):
 
 def _outside_catalog(text, context):
     from .fit_answer import _asked, _services
-    if _asked(text,_services()) or re.search(r'(?i)apple|icloud|app store|vpn|\bplus\b|новый аккаунт|steam|xbox|playstation|netflix|telegram|free.?kassa|codex|github|supergrok|grok|https?://',text):
+    if _asked(text,_services()) or re.search(r'(?i)unionpay|union pay|visa|master\s*card|paypal|payoneer|\bwise\b|western|swift|sepa|iphone|\bios\b|android|\bapp\b|приложени|esim|\bvps\b|\bvds\b|apple|icloud|app store|vpn|\bplus\b|новый аккаунт|steam|xbox|playstation|netflix|telegram|free.?kassa|codex|github|supergrok|grok|https?://',text):
         return False
     return not any(str(row.get('service') or '').casefold() in text.casefold() for row in context.get('tariffs', []))
 
@@ -137,8 +140,12 @@ def direct(context):
             details = tariff_question(rows) if rows and price_allowed(context) else 'Подобрать тариф под вашу задачу?'
             return fixed('Вместо Grok и SuperGrok рекомендую Cursor. '+details, 'Cursor',
                          turn_understanding={'service_id':'grok','suggested_service':'cursor'})
-        if re.search(r'(?i)кредит', text) and re.search(r'(?i)chat\s*gpt|чат\s*гпт|гпт', text):
-            return fixed(usable_answer('chatgpt_credits'), 'Кредиты ChatGPT',
+        if re.search(r'(?i)кредит', text) and re.search(r'(?i)chat\s*gpt|чат\s*гпт|гпт', text) \
+                and not re.search(r'(?i)\bapi\b|\bапи\b|\b(?:pro|plus|go|про|плюс)\b', text):
+            from .hard_routes import _asked_rows
+            rows = [r for r in _asked_rows(text, context) if 'кредит' in str(r.get('service') or '').casefold()]
+            price = (f"{rows[0]['plan']} — {rows[0]['price']} ₽.\n\n" if len(rows) == 1 else '')
+            return fixed(price + usable_answer('chatgpt_credits'), 'Кредиты ChatGPT',
                          turn_understanding={'service_id':'chatgpt_credits'})
         if re.search(r'(?i)codex|кодекс', text) and re.search(r'(?i)вход|тариф|\bgo\b|плюс|отдельно|включ|доступен', text) and not re.search(r'(?i)установ|ошиб|как войти', text):
             details = usable_answer('codex')
@@ -284,6 +291,7 @@ def clean(answer, context):
     if not ev.get('wait_owner') and not ev.get('private_ack') and not answer.get('handoff'):
         reply = without_repeated_steps(reply, context.get('history') or [])
     reply = re.sub(r'(?i)в переданном мне списке', 'в каталоге', reply)
+    reply = re.sub(r'\b(Lovable|Canva) Pro Pro\b', r'\1 Pro', reply)
     reply = re.sub(r'(?i)«?каталог»?\s*→\s*сервис\s*→\s*тариф','выберите нужную подписку в каталоге',reply)
     reply = re.sub(r'(?i)(?<![@/\w])[a-z][a-z0-9]*_[a-z0-9_]*\d[a-z0-9_]*\b', '', reply)
     paragraphs = {}

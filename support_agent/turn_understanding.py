@@ -151,9 +151,11 @@ UNDERSTANDING_INSTRUCTIONS = (
     'Описывай клиенту каждый тариф по service_guide на русском, помогай сравнить тарифы и сервисы между собой. '
     'Наша цена только из tariffs, nominals и пакетов bot_generation для выбранной позиции. Не используй FAQ, историю, память и расчёт по курсу. Если позиции нет, не называй сумму, передай Александру. '
     'official_prices в service_guide — цена на сайте сервиса в $; называй её, только если клиент спрашивает о цене на сайте или сравнивает, и прямо говори, что это официальная цена сервиса. '
+    'plans — тарифы нашего каталога, их описания живые из магазина; not_in_catalog — у сервиса такие тарифы есть, а в нашем каталоге нет: не предлагай их как наши. '
+    'На вопрос о составе тарифа назови конкретные цифры из plans: кредиты, лимиты, длину видео, число участников. '
     'Чего нет в service_guide, не утверждай: скажи, что точные детали уточнит Александр. '
-    'Версии моделей называй только из official_research со status=checked: перескажи коротко, ссылки на источники клиенту не давай. '
-    'Если official_research нет или status=unavailable, версий не называй и скажи, что актуальный список уточнит Александр. '
+    'Версии моделей называй из official_research со status=checked: перескажи коротко, ссылки на источники клиенту не давай. '
+    'Если official_research нет или status=unavailable, называй только версии из service_guide (они входят в тариф) и не говори, что это полный или самый новый список; нет и там — скажи, что уточнит Александр. '
     'Тариф Claude Max 20× теперь называется Ultra, Max 5× — Max: если в tariffs старое название, называй его и поясни новое. '
     'Спроси только недостающее. Возврат не обещай. '
     'owner_topic — id такой темы, либо none. Отсутствие номинала в каталоге — не owner_topic. '
@@ -193,7 +195,7 @@ DOCUMENTED_FACTS = (
     'Активация занимает 5–30 минут. У сервисов с автоактивацией — 2–5 минут.',
     'Возврат не обещать. Собрать номер заказа, сервис и причину. Когда все три есть, отвечает Александр.',
     'Оплата в боте по СБП без комиссии или картой «Мир» (есть комиссия платёжной системы, СБП выгоднее). Если не прошла или бот завис: /start в боте и новый заказ.',
-    'Подписка всегда на месяц, автосписаний нет. Продление — новая покупка в боте, лучше когда подписка закончилась и аккаунт перешёл на бесплатный тариф.',
+    'Автосписаний нет. Подписки на месяц, а на часть сервисов есть годовые тарифы: только те, что есть в tariffs. Продление — новая покупка в боте, лучше когда подписка закончилась и аккаунт перешёл на бесплатный тариф.',
     'После активации подписку нельзя перенести на другой аккаунт. Купить подписку для другого человека можно.',
     'Чек не обязателен. При вопросах по заказу нужны чек из банка и номер заказа FreeKassa.',
     'Кнопка «Активировать подписку» находится в боте в сообщении после оплаты и действует 2 часа. Повторную активацию выдаёт Александр по номеру заказа.',
@@ -737,7 +739,7 @@ def build_context(db, chat, facts, now=None):
             'client_orders': orders_brief(facts),
             'advisories_already_said': advisories_already(window, state),
             'documented_facts': list(DOCUMENTED_FACTS),
-            'service_guide': _service_guide(burst, state.get('service_key') or ''),
+            'service_guide': _service_guide(burst, state.get('service_key') or '', facts),
             'bot_generation': _bot_generation(facts, burst),
             'shop_services': _shop_services(facts, burst, window),
             'hints': hint_services(burst, catalog)}
@@ -835,11 +837,11 @@ def research_request(context):
 _COMPARE = re.compile(r'(?i)что\s+(?:лучше|выбрать|посовету|взять)|чем\s+отлича|отличи|разниц|сравн|какой\s+(?:сервис|лучше|тариф)|какую\s+нейросет|vs\b|или\s+(?:chatgpt|gpt|гпт|claude|клод|gemini|grok)')
 
 
-def _service_guide(burst='', state_service=''):
+def _service_guide(burst='', state_service='', facts=None):
     """Only the services in this conversation; the whole guide when the client compares or chooses."""
     try:
         from .service_guide import for_context
-        guide = for_context()
+        guide = for_context(facts)
     except Exception:
         return {}
     services = guide.get('services') or {}
@@ -866,11 +868,13 @@ def _service_guide(burst='', state_service=''):
     except Exception:
         pass
     def said(name):
-        if len(name) < 4:
+        if len(name) < 4 or '.' in name:  # «z.ai»
             return bool(re.search(r'(?i)(?<![а-яёa-z])' + re.escape(name), str(burst or '')))
         return _compact_mentions(burst, name)
     wanted = {key for key in services if key == state_service or said(key)
               or any(said(alias) for alias in aliases.get(key, ()))}
+    if not wanted and re.search(r'(?i)(?<!\d)(?:100|200|500)\s*(?:\$|доллар|бакс|usd)', str(burst or '')):
+        wanted = {'chatgpt', 'claude'} & set(services)  # «тариф за 500 долларов» — Pro50, see the notes
     return dict(guide, services={key: value for key, value in services.items() if key in wanted},
                 omitted='Сводки других сервисов не переданы: клиент о них не спрашивал.')
 
@@ -1806,7 +1810,7 @@ CLARIFY = ('Подскажите, пожалуйста, о каком серви
            'Помогу разобраться.')
 CHARGED = ('Уточните, пожалуйста, за что именно списались средства, и пришлите номер заказа из бота. '
            'После оплаты проверьте бота @neirosetkaa_bot: туда обычно приходит инструкция, что делать дальше.')
-_MONEY_COMPLAINT = re.compile(r'(?i)обман|мошенн|развод|(?:деньги|средства|оплата)\s+(?:списа|ушл|снял)|списал\w*\s+(?:деньги|средства)')
+_MONEY_COMPLAINT = re.compile(r'(?i)обманул|обманыва|(?:деньги|средства)[^.?!\n]{0,30}(?:мошенн|развод)|(?:деньги|средства|оплата)\s+(?:списа|ушл|снял)|списал\w*\s+(?:деньги|средства)')
 _REFUND_WORD = re.compile(r'(?i)возврат|верн\w+\s+(?:мне\s+)?(?:деньги|средства|оплату)|чарджбек|chargeback')
 
 # A dictated topic needs its own word in the message: «клод код» is not Codex.
@@ -1814,10 +1818,11 @@ _TOPIC_NEEDS = {
     'codex': r'codex|кодекс',
     'codex_install': r'codex|кодекс|кодэкс',
     'games_buy': r'(?i)игр[уыа]|\bгта\b|\bgta\b|\bfc\s?\d|издани|ключ',
-    'chatgpt_credits': r'(?i)кредит',
+    'chatgpt_credits': r'(?is)^(?!.*\b(?:api|апи)\b).*кредит',  # API credits inside Pro are another thing
     'forgot_password': r'(?i)забыл|не\s+помню|сброс',
+    'feature_missing': r'(?i)пропал|исчез|\bнет\b|нету|не\s+(?:вижу|видно|вид|отображ|появ|работа|показ)|куда|убрали',
     'appstore_region': r'(?i)регион|стран',
-    'games_consoles': r'(?i)\bps\s?[345]?\b|playstation|плейстейшн|плойк|xbox|иксбокс|хбокс|game\s*pass|гейм\s*пасс|psn|игр[уыа]|\bгта\b|\bgta\b|консол',
+    'games_consoles': r'(?i)netflix|нетфликс|google\s*play|roblox|роблокс|\bps\s?[345]?\b|playstation|плейстейшн|плойк|xbox|иксбокс|хбокс|game\s*pass|гейм\s*пасс|psn|игр[уыа]|\bгта\b|\bgta\b|консол',
     'course_bonus_claude': r'(?i)клод|claude|клауд',
     'course_bonus_start': r'(?i)бонус|курс(?!ор)|обучени|куратор|уч[её]б|\bвип\b|\bvip\b|напишите[^\n]{0,40}александр|neirosetkaalex',
     'partnership': r'(?i)сотруднич|партн[её]р|коллаб|интеграц|предлагаю\s+реклам|реклам\w*\s+(?:у\s+вас|в\s+(?:вашем|моём|моем|канал))|взаимн',
@@ -1832,8 +1837,19 @@ _TOPIC_NEEDS = {
     'linkpay_how': r'ссылк|link',
     'course_bonus': r'курс|обучени|бонус|подар|эксперт|expert',
     'course_subscriptions': r'курс|обучени|куратор|уч[её]б',
-    'foreign_payment': r'карт|paypal|пейпал|kaspi|каспи|заграниц|за\s+границ|abroad|из\s+(?:казахстан|беларус|украин|европ|сша|герман)\w*|иностран|зарубеж|валют',
+    'foreign_payment': r'карт|paypal|пейпал|kaspi|каспи|заграниц|за\s+границ|abroad|жив[уёе]\w*\s+(?:в|за)|нахож\w*|из\s+(?:казахстан|беларус|украин|европ|сша|герман|[а-яё]{3,}(?:ии|ана|ши))\w*|иностран|зарубеж|валют',
 }
+
+
+def short_fact(burst, reply):
+    """«В Gamma Plus — до 100 слайдов за один запрос.» is a full answer to «сколько слайдов», however short."""
+    from .playbook import _FEATURE_Q
+    reply = str(reply or '').strip()
+    return bool(_FEATURE_Q.search(str(burst or ''))) and len(reply) >= 20 and not reply.endswith('?') \
+        and not re.search(r'(?i)уточн|не\s+(?:знаю|вижу|могу)|нет\s+(?:данных|информации)', reply)
+
+
+_PAY_ABROAD = re.compile(r'(?i)union\s*pay|(?:жив[уёе]\w*|нахож\w*)\s+(?:в|за)\s[^.?!\n]{0,60}(?:оплат|плат[иё]т)|(?:оплат|плат[иё]т)\w*[^.?!\n]{0,40}(?:из-за\s+границ|за\s+границ|из\s+[а-яё]{3,}(?:ии|ана|ши)\b)')
 
 
 def _asks_only(reply, prices):
@@ -1863,13 +1879,15 @@ _INFO_QUESTION = re.compile(r'(?i)сколько|цен[аыу]\b|стоит|с�
                             r'работает ли|можно ли|какие|как[ао][йя]\s+лучше|сравн|how much|what is|difference')
 
 
-def _plans_summary(rows):
+def _plans_summary(rows, guide=None):
     """Price and the guide's description for each plan the client named."""
-    try:
-        from .service_guide import for_context
-        services = for_context().get('services') or {}
-    except Exception:
-        services = {}
+    services = (guide or {}).get('services') or {}
+    if not services:
+        try:
+            from .service_guide import for_context
+            services = for_context().get('services') or {}
+        except Exception:
+            services = {}
     parts = []
     for row in sorted(rows, key=lambda r: r.get('price') if type(r.get('price')) is int else 10**9)[:6]:
         name = (str(row.get('service') or '') + ' ' + str(row.get('plan') or '')).strip()
@@ -1925,7 +1943,8 @@ def tariff_question(rows):
         if row.get('service_id') not in order:
             order.append(row.get('service_id'))
     for row in sorted(rows, key=lambda r: (order.index(r.get('service_id')), r.get('price') if type(r.get('price')) is int else 10**9)):
-        label = (str(row.get('service') or '') + ' ' + str(row.get('plan') or '')).strip()
+        service, plan = str(row.get('service') or ''), str(row.get('plan') or '')
+        label = (plan if service and plan.casefold().startswith(service.casefold()) else service + ' ' + plan).strip()  # «GTA 6 GTA 6 - …»
         if not label or label in seen:
             continue
         seen.add(label)
@@ -2207,7 +2226,7 @@ def package(understanding, context, db=None, chat=None):
         # «Сколько стоит Pro и что такое Max?» — answer both plans; no «X или Y?».
         bounced = len(reply) < 160 and bool(re.search(r'(?i)уточните|какой из|\bили\b[^.!\n]{0,60}\?\s*$', reply))
         if (bounced or validated['confidence'] == 'low') and len(options) <= 3:
-            reply = _plans_summary(options)
+            reply = _plans_summary(options, context.get('service_guide'))
             validated['questions'] = [reply]
             composed = True
             verdict = classify_draft(reply, validated['allowed_prices'])
@@ -2324,7 +2343,9 @@ def package(understanding, context, db=None, chat=None):
             verdict = {'send': False, 'class': 'unverified', 'reason': 'Ответ с правилом VPN длиннее 3500 символов.'}
     # Owner 12.11.2026: a detailed answer without a separate paragraph per question is not a reason
     # to stop; only a one-line reply to several questions still is.
-    if verdict['send'] and not composed and not cont and len(reply) < 160 \
+    # 29.12.2026: «ElevenLabs Creator — 2 290 ₽, 121 000 кредитов» answers both the price and the amount.
+    both = '₽' in reply and len(re.findall(r'\d[\d \xa0]*', reply)) >= 2
+    if verdict['send'] and not composed and not cont and not both and len(reply) < 160 \
             and not questions_addressed(reply, validated['questions'], context):
         verdict = {'send': False, 'class': 'unverified',
                    'reason': 'В ответе нет отдельного пункта на каждый вопрос из разбора.'}
@@ -2365,7 +2386,7 @@ BUY_STEPS = ('Оформить подписку можно в нашем бот�
              '2. Выберите сервис и нужный тариф.\n'
              '3. Оплатите по СБП или картой «Мир».\n'
              'После оплаты бот подскажет следующий шаг, а если что-то будет непонятно — я помогу здесь.')
-RENEW_LINE = 'Продление оформляется так же, как новая покупка. Подписка на месяц, автосписаний нет.'
+RENEW_LINE = 'Продление оформляется так же, как новая покупка. Автосписаний нет.'
 
 
 def enforce_turn_policy(answer, understanding, context, freshness=None):
@@ -2404,6 +2425,19 @@ def _enforce_turn_policy_core(answer, understanding, context, freshness=None):
         got_first = dict(validated.get('refund_collected') or {})
         got_first['reason'] = ''
         validated['refund_collected'] = got_first
+    # 29.12.2026: topics the model often mixes up on short questions.
+    said_before = ' '.join(str(row.get('text') or '') for row in (context or {}).get('history') or [] if isinstance(row, dict) and row.get('role') != 'client')
+    if topic == 'claude_pro_pick' and not re.search(r'(?i)верификац', said_before):
+        topic = validated['owner_topic'] = 'claude_buy'  # the two options were not shown yet: no sessionKey before payment
+    elif topic == 'chatgpt_ready_account' and re.search(r'(?i)gmail|г[мм]?[её]?й?ма?[ий]л|гмейл|джимейл', offcat_burst):
+        topic = validated['owner_topic'] = 'new_account_email'  # own Gmail: register on it, no new Outlook needed
+    elif topic in ('none', 'unknown_answer', 'off_catalog') and re.search(r'(?i)netflix|нетфликс|roblox|роблокс|google\s*play|гугл\s*плей', offcat_burst):
+        topic = validated['owner_topic'] = 'games_consoles'
+    elif topic == 'games_buy' and re.search(r'(?i)\bгта\b|\bgta\b', offcat_burst) and any(
+            str(row.get('service') or '').casefold().startswith('gta') for row in (context or {}).get('tariffs') or []):
+        topic = validated['owner_topic'] = 'none'  # a catalogue item with its own price, not an order through «Другой сервис»
+    elif topic in ('none', 'unknown_answer', 'off_catalog') and _PAY_ABROAD.search(offcat_burst):
+        topic = validated['owner_topic'] = 'foreign_payment'
     need = _TOPIC_NEEDS.get(topic)
     if need and offcat_burst and not re.search('(?i)' + need, offcat_burst + ' ' + str(
             ((context or {}).get('dialog_state') or {}).get('service') or '')):
@@ -2535,7 +2569,18 @@ def _enforce_turn_policy_core(answer, understanding, context, freshness=None):
         from .shop_services import keeps_draft
         if not keep_draft and not answer.get('handoff') and keeps_draft(topic, reply) and classify_draft(reply, prices)['send']:
             keep_draft = True  # 29.12.2026: live tariffs and the client's own device beat the general text
-        if (not keep_draft and topic == 'unknown_answer' and not answer.get('handoff') and len(reply.strip()) > 80
+        if (not keep_draft and topic in ('chatgpt_which', 'chatgpt_new_models', 'chatgpt_go_limits', 'chatgpt_plus_images') and not answer.get('handoff')
+                and (len(reply.strip()) >= 60 or topic == 'chatgpt_new_models' and re.search(r'GPT-\d', reply)) and classify_draft(reply, prices)['send']
+                and not re.search(r'(?i)парол|токен|sessionkey|уточнит\s+Александр', reply)):
+            keep_draft = True  # a concrete answer from the live plan description beats «новые модели — в Plus и выше»
+        if (not keep_draft and topic == 'claude_buy' and re.search(r'(?i)что\s+(?:входит|да[её]т|в\s+н[её]м)|чем\s+[^?.!\n]{0,40}(?:отлича|лучше)', burst_text)
+                and len(reply.strip()) >= 100 and not answer.get('handoff') and classify_draft(reply, prices)['send']):
+            keep_draft = True  # «что входит в Claude Pro»: the plan's contents; the no-guarantee warning is kept or added below
+            if not re.search(r'(?i)гаранти\w*[^.\n]*нет|нет\s+гаранти', reply):
+                reply = reply.rstrip() + '\n\nВажно: гарантии на Claude нет. Claude может заблокировать аккаунт, при блокировке деньги за подписку не возвращаются. Работайте через один VPN и одну страну.'
+                answer = dict(answer, reply=reply)
+        if (not keep_draft and topic == 'unknown_answer' and not answer.get('handoff')
+                and (len(reply.strip()) > 80 or short_fact(burst_text, reply))
                 and classify_draft(reply, prices)['send'] and not re.search(r'(?i)парол|токен|sessionkey|api/auth', reply)):
             # Bench 15 (22.11.2026): «уточните, какой сервис» replaced drafts that already answered the question.
             # The owner's «не знаю» text is for an empty draft only.

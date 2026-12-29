@@ -57,3 +57,34 @@ async def align_suno_method(conn, catalog):
         await conn.execute('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',marker+':backup',json.dumps(backup))
         await conn.execute('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',marker,'1')
     return True
+
+
+# Александр 29.12.2026: одинаковые годовые тарифы убрать. (сервис, лишний, остаётся)
+DUPLICATES=(('suno','Premier на год','Premier на 1 год'),('suno','Pro на год','Pro на 1 год'),
+            ('gamma','Pro на год (х2)','Plus на год'))
+
+
+async def hide_duplicate_plans(conn, catalog):
+    """Один раз выключает (не удаляет) дубли. Вернуть: enabled=TRUE в bot_shop_items.
+
+    Себестоимость и ручная выдача хранятся по номеру тарифа в списке, поэтому
+    выключаем только последний тариф и только при той же цене, что у парного.
+    """
+    marker='owner_hide_duplicate_plans_2026_12_29'
+    hidden=[]
+    async with conn.transaction():
+        await conn.execute('SELECT pg_advisory_xact_lock(74110604)')
+        if await conn.fetchval('SELECT value FROM settings WHERE key=$1',marker) is not None:return []
+        left={}
+        for key,extra,twin in DUPLICATES:
+            plans=left.setdefault(key,list((catalog.get(key) or {}).get('plans',[])))
+            same=next((p for p in plans if p.get('name')==twin),None)
+            if not plans or not same or plans[-1].get('name')!=extra or plans[-1].get('price')!=same.get('price'):continue
+            stable_id=plans[-1].get('_db_plan_idx')
+            if stable_id is None:continue
+            await conn.execute('UPDATE bot_shop_items SET enabled=FALSE WHERE key=$1 AND plan_idx=$2',key,stable_id)
+            plans.pop();hidden.append({'key':key,'id':stable_id,'name':extra})
+        await conn.execute('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',marker,json.dumps(hidden,ensure_ascii=False))
+    for item in hidden:
+        catalog[item['key']]['plans']=[p for p in catalog[item['key']]['plans'] if p.get('_db_plan_idx')!=item['id']]
+    return hidden

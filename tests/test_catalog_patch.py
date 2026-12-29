@@ -127,6 +127,42 @@ class RealPatchFileTest(unittest.TestCase):
                 self.assertTrue(it["key"] and it["new"].strip() and it["old"].strip(), it)
                 self.assertNotIn("₽", it["new"])
 
+    def test_december_patch_facts(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        _, items = cp.load_patch(os.path.join(here, "catalog_patch_2026-12-29.json"))
+        new = {(i["key"], i["plan"]): i["new"] for i in items}
+        self.assertEqual(len(new), len(items))
+        self.assertIn("40 000", new["Manus", "Max"])
+        self.assertIn("Relax нет", new["krea", "Basic"])
+        self.assertIn("7 000", new["GitHub", "Pro+"])
+        self.assertTrue(all(len(t) <= 450 for t in new.values()))
+
+
+class DuplicatePlansTest(unittest.TestCase):
+    def _cat(self, price=9590):
+        plan = lambda n, p, i: {"name": n, "price": p, "_db_plan_idx": i}
+        return {"suno": {"plans": [plan("Pro", 990, 1), plan("Pro на 1 год", 9590, 2), plan("Premier на 1 год", 28790, 3),
+                                   plan("Pro на год", price, 4), plan("Premier на год", 28790, 5)]},
+                "gamma": {"plans": [plan("Plus на год", 10690, 2), plan("Pro на год", 21390, 3), plan("Pro на год (х2)", 10690, 4)]}}
+
+    def test_only_the_repeats_are_switched_off_once(self):
+        from catalog_maintenance import hide_duplicate_plans
+        cat, conn = self._cat(), _Conn()
+        self.assertEqual(len(asyncio.run(hide_duplicate_plans(conn, cat))), 3)
+        self.assertEqual([p["name"] for p in cat["suno"]["plans"]], ["Pro", "Pro на 1 год", "Premier на 1 год"])
+        self.assertEqual([p["name"] for p in cat["gamma"]["plans"]], ["Plus на год", "Pro на год"])
+        self.assertFalse([q for q, _ in conn.sql if "DELETE" in q])
+        self.assertEqual({a for q, a in conn.sql if q.startswith("UPDATE bot_shop_items")}, {("suno", 5), ("suno", 4), ("gamma", 4)})
+        again = self._cat()
+        self.assertEqual(asyncio.run(hide_duplicate_plans(conn, again)), [])
+        self.assertEqual(len(again["suno"]["plans"]), 5)
+
+    def test_other_price_is_not_a_repeat(self):
+        from catalog_maintenance import hide_duplicate_plans
+        cat = self._cat(price=7000)
+        asyncio.run(hide_duplicate_plans(_Conn(), cat))
+        self.assertIn("Pro на год", [p["name"] for p in cat["suno"]["plans"]])
+
 
 if __name__ == "__main__":
     unittest.main()

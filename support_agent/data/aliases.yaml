@@ -122,6 +122,13 @@ services:
   - id: motion
     name: Motion
     aliases: [motion, моушен, моушн]
+  # 29.12.2026: позиции каталога, которых не было в словаре.
+  - id: gta_6
+    name: GTA 6
+    aliases: [gta, gta 6, gta6, гта, гта 6, гта6]
+  - id: teora
+    name: TEORA
+    aliases: [teora, теора]
 
 phrases:
   - phrase: чат гпт плюс

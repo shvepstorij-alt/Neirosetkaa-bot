@@ -1595,6 +1595,18 @@ class Service:
                             'owner_text_used':True,'paid_notice':dict(found,kind=kind,shop_status=status),
                             'content_review':{'passed':True,'issues':[]},'diagnostic':note}}
 
+    def _versions_from_guide(self, reply, context):
+        """29.12.2026: every version in the reply stands in the shop's live plan description or the checked guide."""
+        try:
+            from .service_guide import for_context
+            known=json.dumps(for_context({'catalog':(context or {}).get('tariffs') or []}),ensure_ascii=False)
+            known+=json.dumps((context or {}).get('service_guide') or {},ensure_ascii=False)
+        except Exception:
+            return False
+        flat=lambda v:re.sub(r'[\s\-*]+','',str(v)).casefold()
+        named=re.findall(r'\b[A-Za-z]+[-\s]?\d+(?:\.\d+)?\b',reply)
+        return bool(named) and all(flat(name) in flat(known) for name in named)
+
     def _models_answer_checked(self, answer, context):
         """Model versions go out only with the check date and the official link; otherwise Alexander answers."""
         research=(context or {}).get('official_research')
@@ -1604,6 +1616,8 @@ class Service:
         if research.get('status')!='checked':
             # Owner 16.11.2026: keep a useful answer; only an unchecked model version is the problem.
             if not re.search(r'(?i)\b(?:gpt|o\d|claude|opus|sonnet|haiku|fable|gemini|grok|luna|terra|sol|astra|mythos)[-\s]?\d|\b\d+\.\d+\b|\b[A-Z][A-Za-z]*-\d',reply):
+                return answer
+            if self._versions_from_guide(reply,context):
                 return answer
             names=', '.join(str(x) for x in research.get('products') or [] if x) or 'сервиса'
             return dict(answer,reply='Актуальный список моделей '+names+' уточнит Александр и ответит здесь.')
@@ -1903,7 +1917,9 @@ class Service:
         context['has_screenshot']=bool(images or job.get('_previous_photo'))
         from .followup import priority
         choice=None if context['has_screenshot'] else direct(context)
+        from .hard_routes import case as dialog_case
         if choice:
+            choice=dialog_case(choice, context)
             await self.maybe_owner_alert(job,choice)
             return choice
         if hidden_note:
@@ -1936,7 +1952,7 @@ class Service:
             return tidy(course, context)
         paid=None if images else await self._paid_notice_reply(job, context)
         if paid is not None:
-            return paid
+            return dialog_case(paid, context)
         await self._attach_official_research(context)
         if (context.get('official_research') or {}).get('status')=='checked':
             job['_facts']['official_research']=context['official_research']
@@ -1958,6 +1974,9 @@ class Service:
             if choice:
                 await self.maybe_owner_alert(job,choice)
                 return choice
+        from .shop_services import sold_here
+        if understanding.get('owner_topic')=='off_catalog' and sold_here(context):
+            understanding['owner_topic']='none'  # «спотифай семейный?», «нетфликс»: the shop sells it, the model's answer stands
         if understanding.get('owner_topic')=='off_catalog' and not _paid.parse(context['burst']):
             from .faq import usable_answer
             choice=fixed(usable_answer('off_catalog'),'Сервис вне каталога',owner_alert=True)

@@ -296,7 +296,7 @@ class OpenAI:
             # by the 75-second session limit.
             import aiohttp
             kwargs=dict(kwargs,timeout=aiohttp.ClientTimeout(total=150))
-        for attempt in (1,2):
+        for attempt in (1,2,3,4):
             try:
                 async with self.session.post('https://api.openai.com/v1/'+path,headers=self.headers,**kwargs) as r:
                     if r.status!=200:
@@ -307,9 +307,11 @@ class OpenAI:
                         raise api_error(r.status,payload)
                     return await r.json()
             except RemoteError as exc:
-                # One retry for a busy or briefly failing OpenAI; a rejected request (400/401/403) is not repeated.
-                if attempt==1 and getattr(exc,'status',None) in (429,500,502,503,504):
-                    await asyncio.sleep(3);continue
+                # A busy limit (429) clears within a minute: wait longer each time instead of leaving the client
+                # with «Александр ответит здесь». Other failures: one retry; a rejected request is not repeated.
+                status=getattr(exc,'status',None)
+                if status==429 and attempt<4 or attempt==1 and status in (500,502,503,504):
+                    await asyncio.sleep((3,8,15)[attempt-1]);continue
                 raise
             except asyncio.TimeoutError:
                 raise RemoteError('OpenAI timeout; not retried',reason='api_timeout') from None

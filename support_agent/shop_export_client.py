@@ -202,7 +202,7 @@ async def fetch_export(base_url,token,uid):
     deadline=time.monotonic()+25
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25)) as session:
-            for attempt in range(1,3):
+            for attempt in range(1,5):
                 remaining=deadline-time.monotonic()
                 if remaining<=0:return _export_failure('timeout','timeout',attempts,last_status)
                 attempts=attempt
@@ -216,8 +216,10 @@ async def fetch_export(base_url,token,uid):
                     if status!=200:
                         reason=await _app_503_reason(response) if status==503 else None
                         if reason:return _export_failure('http_503',reason,attempts,status)
-                        transient=status in (502,503,504)
-                        if not transient or attempt==2:
+                        # 429 = two other clients are being served right now: wait for a turn, not «цену уточнит Александр».
+                        busy=status==429
+                        transient=busy or status in (502,503,504)
+                        if not transient or attempt==4 or not busy and attempt>=2:
                             reason='permission_denied' if status in (401,403) else 'gateway_failure' if transient else 'http_failure'
                             return _export_failure('http_'+str(status),reason,attempts,status)
                         previous_status=status
@@ -240,7 +242,7 @@ async def fetch_export(base_url,token,uid):
                         return result
                 # Never hold a failed response open during the bounded backoff.
                 if deadline-time.monotonic()<=0.3:return _export_failure('timeout','timeout',attempts,last_status)
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(1.5 if previous_status==429 else 0.3)
     except asyncio.TimeoutError:return _export_failure('timeout','timeout',attempts,last_status)
     except (aiohttp.ClientConnectorCertificateError,aiohttp.ClientSSLError):
         return _export_failure('connection_error','tls_error',attempts,last_status)

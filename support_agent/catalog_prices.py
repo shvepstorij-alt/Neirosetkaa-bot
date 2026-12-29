@@ -45,16 +45,34 @@ def guard(answer, context):
     if _FOREIGN.search(text) and not apple:
         # Public site prices must be explicitly attributed. A dollar denomination
         # in a catalog plan is also valid, e.g. a prepaid balance top-up.
-        foreign = text
+        # «$100 API-кредитов в месяц» is what the plan includes, not its price.
+        foreign = re.sub(r'(?i)(?:\$\s*\d[\d ]*|\d[\d ]*\s*(?:\$|доллар\w*))(?=\s*(?:(?:в месяц|на)\s*)?(?:api|апи)|\s+(?:\w+\s+)?api)|(?<=кредиты )\$\s*\d+|(?<=кредитов на )\$\s*\d+', '', text)
         for row in tariffs:
             plan = str(row.get('plan') or '')
             if plan and _FOREIGN.search(plan):
                 foreign = foreign.replace(plan, '')
+                face = re.fullmatch(r'\s*(\d+)\s*€\s*', plan)
+                if face:  # «19€» in the catalogue, «19 €» or «19 евро» in the reply
+                    foreign = re.sub(r'(?i)(?<!\d)' + face[1] + r'\s*(?:€|евро|eur\b)', '', foreign)
         # Every foreign amount must be attributed to the official site in its own sentence.
+        unattributed = []
         for sentence in re.split(r'(?<=[.!?\n])\s*', foreign):
-            if _FOREIGN.search(sentence) and not re.search(r'(?i)официальн|official price', sentence):
+            included = re.search(r'(?i)\b(?:api|апи)\b|кредит\w*[^.\n]*(?:в месяц|использован)|(?:включ|вход)\w*[^.\n]*кредит', sentence)
+            if _FOREIGN.search(sentence) and not included and not re.search(r'(?i)официальн|official price', sentence):
+                unattributed.append(sentence)
+        if unattributed and not _PRICE.search(burst) and not missing and foreign == text:
+            # Nobody asked the price: the sentence with a dollar amount goes, the answer stays.
+            for sentence in unattributed:
+                text = text.replace(sentence, '')
+            text = re.sub(r'[ \t]{2,}', ' ', text).strip()
+            if len(text) >= 20:
+                answer = dict(answer, reply=text)
+            else:
                 missing = True
-    if _PRICE.search(burst) and not TROUBLE.search(burst) and not evidence.get('wait_owner'):
+        elif unattributed:
+            missing = True
+    gift = not stated and re.search(r'(?i)«🎁 Гифт-карты и игры»', text)  # the price depends on region and nominal
+    if _PRICE.search(burst) and not gift and not TROUBLE.search(burst) and not evidence.get('wait_owner'):
         # A fixed Grok recommendation explicitly names the alternative product.
         suggested = evidence.get('fixed_reply') and turn.get('suggested_service') == 'cursor'
         # «А на месяц сколько?» continues the service already under discussion.

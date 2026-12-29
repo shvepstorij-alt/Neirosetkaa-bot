@@ -537,10 +537,18 @@ def _asked_rows(burst, context):
     if not re.search(r'(?i)steam|стим|кредит|пополн|баланс|credits?|top.?up', burst):
         # bench 17: «нужна гпшка, че по цене» got the ChatGPT credit top-ups too — only when credits are asked
         rows = [r for r in rows if not re.search(r'(?i)пополнени|кредит', str(r.get('service') or '') + ' ' + str(r.get('plan') or ''))]
+    if any(re.search(r'(?i)^(?:gta|teora)', str(r.get('service') or '')) for r in rows):
+        return rows  # narrowed by region, edition and sum already
     words = {(_PLAN_RU.get(w, w)) for w in re.findall(r'[a-zа-яё]+', burst.casefold()) if w in _PLAN_WORDS}
     if words:
         rows = [r for r in rows if any(re.search(r'(?i)(?<![a-z])' + w + r'(?![a-z])',
                                                  str(r.get('plan') or '')) for w in words)]
+    # Starter, Creator, Core… name a plan of some services only: narrow when the service has such a plan.
+    more = {'стартер': 'starter', 'креатор': 'creator', 'стандарт': 'standard', 'премьер': 'premier', 'бейсик': 'basic'}
+    known = {'starter', 'creator', 'core', 'lite', 'premier', 'standard', 'basic', 'super', 'advanced'}
+    named = {more.get(w, w) for w in re.findall(r'[a-zа-яё]+', burst.casefold())} & known
+    if named and not words:
+        rows = [r for r in rows if named & set(re.findall(r'[a-z]+', str(r.get('plan') or '').casefold()))] or rows
     # Pro 5x, Pro 20x and Pro50 are separate products.
     size = re.search(r'(?i)\b(?:pro|про)\s*(5|20|50)\s*[xх×]?(?!\d)', burst)
     if size:
@@ -593,6 +601,9 @@ def _price_detect(burst, context, answer):
     if _FEATURE_Q.search(burst) and not _LIST_ASKED.search(burst):
         return False  # 04.12.2026: «сколько фото в Plus?» — about the plan, not its price
     priced = bool(_PRICE_Q.search(burst))
+    from .shop_services import asked as new_section
+    if new_section(burst):
+        return False  # eSIM and VPS have their own prices
     buying = (bool(_BUY_Q.search(burst)) and '₽' not in reply  # «мидджорни хочу купить» gets the prices too
               and not re.search(r'(?i)нуж(?:ен|на|но|ны)\s+ли\b', burst))  # 04.12: «нужен ли VPN» is a question, not a purchase
     from .turn_rules import price_allowed
@@ -643,6 +654,9 @@ def _region_rows(burst, context):
 
 def _region_detect(burst, context, answer):
     reply = str(answer.get('reply') or '')
+    from .shop_services import asked as new_section
+    if new_section(burst):
+        return False  # 29.12.2026: «есим с российским номером» got App Store codes
     return bool(_REGION_DENIED.search(reply)) and bool(_region_rows(burst, context))
 
 
@@ -665,7 +679,29 @@ _YEAR_PLAN = re.compile(r'(?i)год|годов|year|annual|12\s*мес')
 
 
 def _yearly_detect(burst, context, answer):
+    from .playbook import _FEATURE_Q, _LIST_ASKED
+    from .shop_services import asked as new_section, section_of
+    if new_section(burst) or section_of(burst):
+        return False  # VPS, eSIM and Telegram Premium have their own terms
+    if _FEATURE_Q.search(burst) and not _LIST_ASKED.search(burst):
+        return False  # «на годовом кредиты сгорают?» is about the plan, not whether it exists
     return bool(_YEARLY.search(burst)) and not _PAID_FREE.search(burst)
+
+
+def _year_rows(rows, burst=''):
+    """Yearly rows, one per product, narrowed to the plan the client named."""
+    found, seen = [], set()
+    for row in sorted((r for r in rows if isinstance(r, dict) and type(r.get('price')) is int
+                       and _YEAR_PLAN.search(str(r.get('plan') or ''))), key=lambda r: (r['price'], len(str(r.get('plan') or '')))):
+        name = re.sub(r'(?i)\s*(?:на\s+)?(?:1\s+)?год\w*', '', str(row.get('plan') or '')).strip().casefold()
+        if (row.get('service'), name, row['price']) not in seen:
+            seen.add((row.get('service'), name, row['price']))
+            found.append(row)
+    ru = {'про': 'pro', 'плюс': 'plus', 'макс': 'max', 'стандарт': 'standard', 'бейсик': 'basic', 'премьер': 'premier', 'премиум': 'premium',
+          'бизнес': 'business', 'стартер': 'starter', 'креатор': 'creator', 'кор': 'core', 'лайт': 'lite'}
+    words = {ru.get(w, w) for w in re.findall(r'[a-zа-яё]+', str(burst).casefold())} & set(ru.values())
+    named = [r for r in found if words & set(re.findall(r'[a-z]+', str(r.get('plan') or '').casefold()))]
+    return named or found
 
 
 def _yearly_act(answer, burst, context):
@@ -693,11 +729,12 @@ def _yearly_act(answer, burst, context):
             return dict(answer, reply='Пришлите ссылку на оплату годового предложения с сайта сервиса. '
                         'Не оплачивайте его самостоятельно. Александр проверит условия акции.', handoff=False, evidence=evidence)
     if not names:
-        text = ('Подписки оформляются на месяц, автосписаний нет 🙂 Годовые тарифы есть не на все сервисы — '
-                'подскажите, какой сервис нужен, проверю по каталогу.')
+        have = sorted({str(r.get('service') or '') for r in _year_rows((context or {}).get('tariffs') or ())}, key=str.casefold)
+        text = (('Да, годовые тарифы сейчас есть на эти сервисы: ' + ', '.join(have) + '. Остальные подписки — на месяц. ' if have else
+                 'Подписки оформляются на месяц. ') + 'Автосписаний нет 🙂 Какой сервис нужен? Назову цену.')
+        return dict(answer, reply=text, handoff=False, evidence=evidence)
     else:
-        yearly = [r for r in service_rows if _YEAR_PLAN.search(str(r.get('plan') or '') + ' ' + str(r.get('service') or ''))
-                  and type(r.get('price')) is int]
+        yearly = _year_rows([r for r in service_rows if _YEAR_PLAN.search(str(r.get('plan') or ''))], burst)
         if yearly:
             lines = ['• ' + (str(r.get('service') or '') + ' ' + str(r.get('plan') or '')).strip() + ' — ' + str(r['price']) + ' ₽'
                      for r in sorted(yearly, key=lambda r: r['price'])]
@@ -869,8 +906,14 @@ def _unknown_names(burst):
     from .fit_answer import _asked, _services
     if _asked(burst, _services()):
         return []
-    words = re.findall(r'[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\-]{3,}', burst)
-    return [w for w in words if not _COMMON.match(w.strip('.-'))]
+    # 29.12.2026: «зарегался, оплатить хочу», «живу в Австралии» are not services. A Latin name counts anywhere,
+    # a Russian one only next to «подписку», «сервис», «приложение» or as the thing to pay for: «дуолинго можете оплатить?».
+    words = re.findall(r'[A-Za-z][A-Za-z.\-]{3,}', burst)
+    words += re.findall(r'(?i)(?:подписк\w*|сервис\w*|приложени\w*|сайт\w*)\s+(?:на\s+)?[«"]?([а-яё][а-яё.\-]{3,})', burst)
+    words += re.findall(r'(?i)^\s*([а-яё\-]{4,})\s+(?:можете|можно|сможете|оплат\w*|есть)\b', burst)
+    words += re.findall(r'(?i)(?:оплатить|оплатите|купить|оформить)\s+([а-яё\-]{4,})\s*\??\s*$', burst)
+    return [w for w in words if not _COMMON.match(w.strip('.-'))
+            and not re.match(r'(?i)(?:телефон|крипт|налич|иностр|друг|сегодня|завтра|потом|здесь|самому|самост|можно|можете|сразу|частями|заказ|ссылк|онлайн|почему|какой|какую|какие)', w)]
 
 
 _GIFT_BRANDS = re.compile(r'(?i)netflix|нетфликс|google\s*play|гугл\s*плей|amazon|амазон|twitch|тв[иі]ч|steam|стим|roblox|роблокс|battle\.?net|riot|xbox|playstation|psn|nintendo|нинтендо|гифт|gift')
@@ -917,7 +960,124 @@ def _offcat_link_act(answer, burst, context):
     return dict(answer, reply=_faq('off_catalog'), handoff=False, evidence=evidence)
 
 
+# --- 0a. new sections: bought, but nothing came; wrong Steam login; where my eSIM is (29.12.2026) ---------------
+def _section_trouble_detect(burst, context, answer):
+    from .shop_services import trouble
+    return bool(trouble(burst, context))
+
+
+def _section_trouble_act(answer, burst, context):
+    from .shop_services import trouble
+    text, alert = trouble(burst, context)
+    evidence = dict(answer.get('evidence') or {})
+    evidence.update(owner_text_used=True, hard_route_auto=True, conflict_hold=False)
+    if alert:
+        evidence['owner_alert'] = True
+    return dict(answer, reply=text, handoff=False, evidence=evidence)
+
+
+# --- 0b. «а это не мошенники?» before buying is doubt, not a complaint (29.12.2026) -----------------------------
+_DOUBT = re.compile(r'(?i)(?:не\s+(?:мошенник\w*|обман\w*|кинете|кидал\w*|развод\w*)|(?:это|вы|вам|тут)\s+(?:точно\s+)?не\s+(?:мошенн|обман|развод)|'
+                    r'(?:вам|боту)\s+можно\s+(?:верить|доверять)|где\s+гаранти\w*,?\s+что|есть\s+отзывы|безопасно\s+(?:ли\s+)?(?:платить|оплачивать))')
+DOUBT_REPLY = ('Понимаю осторожность 🙂 Как всё устроено:\n'
+               '• оплата проходит в боте @neirosetkaa_bot по СБП или картой «Мир», у каждого заказа есть номер;\n'
+               '• после оплаты в бот приходит инструкция или сам товар, а по вопросам отвечаем здесь;\n'
+               '• гарантия действует весь срок подписки: если слетит, восстановим. Исключение — Claude: он может заблокировать аккаунт, '
+               'и об этом предупреждаем до оплаты.\n\nКакой сервис вас интересует?')
+
+
+def _doubt_detect(burst, context, answer):
+    return (bool(_DOUBT.search(burst)) and len(burst) <= 160 and not _PAID_FREE.search(burst)
+            and not re.search(r'(?i)верните|возврат|списал|спишут|жалоб|полици', burst))
+
+
+def _doubt_act(answer, burst, context):
+    evidence = dict(answer.get('evidence') or {})
+    evidence.update(owner_text_used=True, hard_route_auto=True, conflict_hold=False)
+    return dict(answer, reply=DOUBT_REPLY, handoff=False, evidence=evidence)
+
+
+# --- 0c. cases from the replay of real dialogues (29.12.2026) ----------------------------------------------------
+_WEEK = re.compile(r'(?i)(?:на|за)\s+(?:одну\s+|1\s+)?недел[юи]|недельн\w+')
+_GROK_WAIT = re.compile(r'(?i)\b(?:жду|ожидаю|когда\s+(?:будет|актив|подключ)|до\s+сих\s+пор)\b')
+
+
+def _case_reply(burst, context, answer):
+    reply = str(answer.get('reply') or '')
+    history = [str(r.get('text') or '') for r in (context or {}).get('history') or [] if isinstance(r, dict)]
+    theirs = [str(r.get('text') or '') for r in (context or {}).get('history') or [] if isinstance(r, dict) and r.get('role') != 'client']
+    # «есть ли на неделю?»: the catalogue decides, not an old message («на неделю можем на новый аккаунт»).
+    if _WEEK.search(burst) and len(burst) <= 250 and not re.search(r'(?i)esim|есим|vps|через\s+недел|лимит|слетел|кредит', burst):
+        rows = _asked_rows(burst, context) or (_asked_rows('клод', context) if re.search(r'(?i)кла?о?уд', burst) else [])
+        if rows and not any(re.search(r'(?i)недел|week', str(r.get('plan') or '')) for r in rows):
+            month = sorted((r for r in rows if not _YEAR_PLAN.search(str(r.get('plan') or ''))
+                            and not re.search(r'(?i)kyc|верификац', str(r.get('plan') or ''))), key=lambda r: r['price'])[:6]
+            if month and len({r.get('service') for r in month}) == 1:
+                return ('На неделю тарифа сейчас нет, есть на месяц:\n' + '\n'.join(f"• {r['service']} {r['plan']} — {r['price']} ₽" for r in month)
+                        + '\n\nОформить можно в боте @neirosetkaa_bot: «Каталог» → ' + str(month[0]['service']) + '. Оплата по СБП или картой «Мир».', False)
+    # «Мне клод надо оплатить»: consent and sessionKey are asked only after the payment (owner's rule).
+    if 'sessionkey' in reply.casefold() and re.search(r'(?i)оплатить|купить|оформить|приобрест|подключить', burst) \
+            and not re.search(r'(?i)session|оплатил|купил|согла[сш]|куки|cookie|\bкак\b|что\s+(?:нужно|надо|дальше)', burst) \
+            and not ((context or {}).get('client_orders') or {}).get('orders') \
+            and not re.search(r'(?i)оплатил|оплачен|\bчек\b|session', ' '.join(history)):
+        return ('Оформить Claude можно в боте @neirosetkaa_bot: «Каталог» → Claude → нужный тариф. Оплата по СБП или картой «Мир». '
+                'Подписку активирует Александр вручную, что для этого понадобится, подскажу после оплаты.\n\n'
+                'Важно: гарантии на Claude нет. Claude может заблокировать аккаунт, при блокировке деньги за подписку не возвращаются. '
+                'Чтобы снизить риск, работайте через один VPN и одну страну.', False)
+    # «Деньги сами потом не спишутся?» needs no service name: there are no automatic charges at all.
+    if re.search(r'(?i)(?:сам[аио]?|автоматическ\w*|потом|кажд\w+\s+месяц)[^.?!\n]{0,30}(?:спиш|списыва)|автосписан|автоплат', burst) and len(burst) <= 160 \
+            and re.fullmatch(r'(?is)\s*(?:подскажите|уточните)[^\n]{0,160}\?\s*', reply):
+        return _faq('autopay_cancel'), False
+    # A paid new account, and the client has just said «да, Gmail есть»: no Outlook is needed.
+    if 'outlook.com' in reply.casefold() and theirs and re.search(r'(?i)есть\s+почта\s+gmail|gmail(?:\.com)?\s*\?', theirs[-1]) \
+            and re.match(r'(?i)\s*(?:да\b|есть\b|ага|имеется)', burst):
+        return ('Отлично, новая почта не нужна 🙂 Зарегистрируйтесь через свою Gmail на сайте chatgpt.com, если на ней ещё не было аккаунта ChatGPT, '
+                'и напишите сюда, когда аккаунт будет готов. Подскажу следующий шаг.', False)
+    # «Зарегистрировалась» before any payment: the next step is to pay, the token is asked after it (owner's rule).
+    paid_words = re.compile(r'(?i)оплатил|оплачен|оплату\s+(?:вижу|получ)|\bчек\b(?![^.\n]{0,30}пожалуйста)|заказ\w*\s*[#№]|купил')
+    orders = ((context or {}).get('client_orders') or {}).get('orders') or []
+    if theirs and 'api/auth/session' in reply and re.match(r'(?i)\s*(?:я\s+)?(?:уже\s+)?(?:зарегистрир|зарегал|создал[аи]?\s+аккаунт)', burst) and len(burst) <= 80 \
+            and not orders and not paid_words.search(' '.join(history) + ' ' + burst) and not re.search(r'(?i)токен|session', ' '.join(theirs)):
+        return ('Отлично! Теперь оформим подписку:\n1. Откройте бота @neirosetkaa_bot и нажмите «Каталог».\n2. Выберите ChatGPT и нужный тариф.\n'
+                '3. Оплатите по СБП или картой «Мир».\n\nПосле оплаты напишите сюда, подскажу следующий шаг.', False)
+    # «Жду, сегодня grok нужен» after a paid order is waiting, not a new purchase.
+    if re.search(r'(?i)grok|грок', burst) and _GROK_WAIT.search(burst) and re.search(r'(?i)Вместо\s+Grok', reply) \
+            and re.search(r'(?i)оплатил|чек|продлен|заказ', ' '.join(history[-8:])):
+        return ('Понял, вы ждёте активацию. Передаю Александру, что она нужна сегодня: он проверит заказ и ответит здесь. '
+                'Если номер заказа ещё не присылали, пришлите его сюда.', True)
+    if re.search(r'(?i)(?:проводил|вносил|делал|сделал)\w*\s+оплат\w*', burst) and re.search(r'(?i)до\s+сих\s+пор', burst) \
+            and re.search(r'(?i)не\s+(?:прошл|актив|работа|появ)', burst) and not re.search(r'(?i)номер\s+заказа', reply):
+        return ('Извините за ожидание. Пришлите, пожалуйста, номер заказа из бота и скриншот раздела с тарифом в аккаунте: '
+                'Александр проверит активацию и ответит здесь. Повторно оплачивать не нужно.', True)
+    return None
+
+
+def _case_detect(burst, context, answer):
+    return bool(_case_reply(burst, context, answer))
+
+
+def case(answer, context):
+    """The same rule for the answers that skip the common finish (payment notice, quick replies)."""
+    burst = str((context or {}).get('burst') or '')
+    try:
+        return _case_act(answer, burst, context) if isinstance(answer, dict) and _case_detect(burst, context, answer) else answer
+    except Exception:
+        return answer
+
+
+def _case_act(answer, burst, context):
+    text, alert = _case_reply(burst, context, answer)
+    evidence = dict(answer.get('evidence') or {})
+    evidence.update(owner_text_used=True, hard_route_auto=True)
+    if alert:
+        evidence['owner_alert'] = True
+    return dict(answer, reply=text, handoff=False, evidence=evidence)
+
+
 RULES = (
+    ('dialog_case', _case_detect, _case_act),
+    ('section_trouble', _section_trouble_detect, _section_trouble_act),
+    ('doubt', _doubt_detect, _doubt_act),
     ('offcat_link', _offcat_link_detect, _offcat_link_act),
     ('superseded_owner_line', _superseded_detect, _superseded_act),
     ('claude_blocked_money', _claude_block_detect, _claude_block_act),
@@ -946,7 +1106,7 @@ RULES = (
     ('off_catalog_generic_guide', _offcat_detect, _offcat_act),
     ('paid_issue_draft_only', _paidissue_detect, _paidissue_act),
 )
-STOP_AFTER = {'offcat_link', 'claude_blocked_money', 'fkwallet_qr', 'chatgpt_team', 'where_is_my_order', 'reseller', 'conflict', 'wrong_plan', 'paid_without_order', 'receipt_no_order', 'linkpay_no_link', 'invoice_legal', 'yearly_plan', 'appstore_region_exists', 'refund_request', 'claude_consent'}
+STOP_AFTER = {'dialog_case', 'section_trouble', 'doubt', 'offcat_link', 'claude_blocked_money', 'fkwallet_qr', 'chatgpt_team', 'where_is_my_order', 'reseller', 'conflict', 'wrong_plan', 'paid_without_order', 'receipt_no_order', 'linkpay_no_link', 'invoice_legal', 'yearly_plan', 'appstore_region_exists', 'refund_request', 'claude_consent'}
 
 
 def apply(answer, context):

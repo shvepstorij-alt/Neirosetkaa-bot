@@ -227,7 +227,7 @@ def make_support_catalog_handler(*, catalog, hidden, price_for, prepare_stock,
         except (ValueError,UnicodeDecodeError):
             return web.json_response({'ok':False,'error':'body'},status=400)
         # Bound parallel exports and acquisition; no unbounded queue or work.
-        try:await asyncio.wait_for(gate.acquire(),timeout=1)
+        try:await asyncio.wait_for(gate.acquire(),timeout=4)
         except asyncio.TimeoutError:return web.json_response({'ok':False,'error':'busy'},status=429)
         try:
             result={'ok':True,'observed_at_unix':time.time(),

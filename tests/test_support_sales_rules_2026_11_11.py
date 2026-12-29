@@ -106,7 +106,7 @@ class ServiceGuideTests(unittest.TestCase):
         import re
         from support_agent.service_guide import for_context as guide
         data = guide()
-        self.assertEqual(data['checked'], '12.11.2026')
+        self.assertIn('29.12.2026', data['checked'])
         self.assertIn('Ultra', data['services']['claude']['plans'])
         self.assertIn('Max 20×', data['services']['claude']['plans']['Ultra'])
         self.assertIn('Codex', data['choose']['chatgpt_vs_claude'])
@@ -521,7 +521,7 @@ class AndroidInstallTests(unittest.TestCase):
         import yaml
         guide = yaml.safe_load(open('support_agent/data/service_guide.yaml', encoding='utf-8'))['services']['higgsfield']
         self.assertEqual(list(guide['plans']), ['Starter', 'Plus', 'Ultra'])
-        self.assertIn('200 кредитов', guide['plans']['Starter'])
+        self.assertIn('270 кредитов', guide['plans']['Starter'])  # higgsfield.ai/pricing, 29.12.2026
 
 
 class FourthCheckTests(unittest.TestCase):

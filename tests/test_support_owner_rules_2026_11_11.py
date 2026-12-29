@@ -54,7 +54,7 @@ class OwnerRulesTests(unittest.TestCase):
         self.assertIn('/start', usable_answer('card_payment'))
         self.assertIn('СБП', usable_answer('card_payment'))
         self.assertIn('/start', usable_answer('bot_stuck'))
-        self.assertIn('автосписаний нет', usable_answer('renewal'))
+        self.assertIn('автосписаний нет', usable_answer('renewal').casefold())
         self.assertIn('бесплатный тариф', usable_answer('renewal'))
         self.assertIn('нельзя перенести', usable_answer('transfer'))
         self.assertIn('не обязателен', usable_answer('receipt'))

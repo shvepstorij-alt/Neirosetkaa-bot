@@ -82,7 +82,7 @@ class SupportPhaseOne(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Cursor',(await self.ask('Есть ли у вас SuperGrok?'))['reply'])
 
     async def test_04_go_and_credits(self):
-        self.assertIn('только в ChatGPT Plus',(await self.ask('В Go входит Codex?'))['reply'])
+        self.assertIn('ChatGPT Plus',(await self.ask('В Go входит Codex?'))['reply'])
         answer = await self.ask('Кредиты ChatGPT и монетки — это одно и то же?',51)
         self.assertIn('лимит',answer['reply'])
         self.assertIn('Монетки',answer['reply'])

@@ -1971,6 +1971,13 @@ async def load_prices_from_db():
                         "ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", report_text(_rep))
         except Exception as _e_cp:
             logging.error(f"catalog patch: {_e_cp}")
+        try:
+            from catalog_maintenance import hide_duplicate_plans
+            _hid = await hide_duplicate_plans(conn, SHOP_CATALOG)
+            if _hid:
+                logging.info(f"catalog duplicates hidden: {[(h['key'], h['name']) for h in _hid]}")
+        except Exception as _e_hd:
+            logging.error(f"catalog duplicates: {_e_hd}")
 
         # Часть 36: разовый перевод цен генераций на «закуп + ~40%». Цены в
         # bot_gen_prices перекрывают код, поэтому без этой миграции новые цены
