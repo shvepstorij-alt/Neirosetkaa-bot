@@ -361,9 +361,9 @@ async def _generate(data, photos, media_url):
     key = data["key"]
     photo = photos[0]
     if key == "tool_trend_photo":
-        return await tools.run_trend_photo(photo, _TRENDS[data["trend"]])
+        return await tools.run_trend_photo(photo, tools.with_scene(_TRENDS[data["trend"]], data.get("scene")))
     if key == "tool_trend_video":
-        return await tools.run_trend_video(photo, _TRENDS[data["trend"]], data["aspect"])
+        return await tools.run_trend_video(photo, tools.with_scene(_TRENDS[data["trend"]], data.get("scene")), data["aspect"])
     if key == "tool_multi":
         return await tools.run_multi(photos, data["prompt"])
     if key == "tool_product":

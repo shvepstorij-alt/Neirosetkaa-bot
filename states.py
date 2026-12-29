@@ -53,10 +53,6 @@ class MotionState(StatesGroup):
 class UpscaleState(StatesGroup):
     waiting_photo = State()
 
-class ImproveState(StatesGroup):
-    waiting_prompt = State()   # текстовый промт для улучшения
-    waiting_model  = State()   # выбор модели после улучшения
-
 class ChatState(StatesGroup):
     chatting = State()
 

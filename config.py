@@ -1050,7 +1050,7 @@ def _calc_webapp_ver() -> str:
     _h = _hl.md5()
     _base_dir = os.path.dirname(os.path.abspath(__file__))
     for _f in ("shop_webapp.html", "chatgpt_webapp.html", "claude_webapp.html",
-               "perplexity_webapp.html", "admin_webapp.html"):
+               "perplexity_webapp.html", "admin_webapp.html", "gen_webapp.html"):
         try:
             _h.update(str(int(os.path.getmtime(os.path.join(_base_dir, _f)))).encode())
         except Exception:
@@ -2619,8 +2619,6 @@ def set_model_credits(key: str, credits: int) -> None:
         _new[_sec] = (max(1, int(round(_c * _k))), _nr)
     VIDEO_MODELS[key]["durations"] = _new
 
-# Стоимость улучшения промта - списывается только когда юзер генерирует
-IMPROVE_CREDIT_COST = 0   # само улучшение бесплатно, платит только за генерацию
 
 # ─── Kling Motion Control: цены по длительности ────────────
 MOTION_PRICES = {

@@ -36,61 +36,130 @@ _IDENTITY = (
 )
 
 
-def _trend(code, title, emoji, kind, prompt):
-    return dict(id=code, title=title, emoji=emoji, kind=kind, prompt=_IDENTITY + prompt)
+def _trend(code, title, emoji, kind, prompt, scenes):
+    """scenes: (код, название места, текст). Первое место стоит по умолчанию и в чате."""
+    return dict(id=code, title=title, emoji=emoji, kind=kind, template=_IDENTITY + prompt,
+                scenes=scenes, prompt=_IDENTITY + prompt.replace("{scene}", scenes[0][2]))
+
+
+def with_scene(trend, scene=""):
+    """Тот же тренд в выбранном месте. Пустой код: место по умолчанию."""
+    if not scene:
+        return trend
+    text = next(text for code, _, text in trend["scenes"] if code == scene)
+    return dict(trend, prompt=trend["template"].replace("{scene}", text))
 
 
 TRENDS = [
     _trend("card", "Новый год", "🎄", "photo",
            "Paint a vintage New Year postcard in delicate gouache on textured paper. Frame a "
-           "warm scarf and winter coat with frosted fir branches, glass ornaments and a tiny "
-           "snow-covered village at dusk. Hand-letter only «С Новым годом!» below the portrait."),
+           "warm scarf and winter coat with {scene}. "
+           "Hand-letter only «С Новым годом!» below the portrait.", (
+               ("village", "Снежная деревня", "frosted fir branches, glass ornaments and a tiny "
+                "snow-covered village at dusk"),
+               ("square", "Площадь с трамваем", "an old city square in the snow, a lit red tram, "
+                "round street lanterns and a tall decorated tree"),
+               ("forest", "Лес с оленями", "a moonlit snowy forest, two curious deer, red berries "
+                "and pine cones along the border"),
+               ("rink", "Каток", "an evening ice rink with strings of colored bulbs, small skaters "
+                "and a striped kiosk in the distance"))),
     _trend("business", "Деловой портрет", "💼", "photo",
            "Create a realistic executive headshot in a tailored navy blazer and crisp shirt. "
-           "Use a soft window key, subtle catchlights and a blurred contemporary office. "
-           "Eye-level 85mm lens, relaxed confident posture, natural skin texture, no text."),
+           "{scene} Eye-level 85mm lens, relaxed confident posture, natural skin texture, no text.", (
+               ("office", "Офис", "Use a soft window key, subtle catchlights and a blurred contemporary office."),
+               ("tower", "Город за окном", "Stand by a panoramic high-rise window at dusk, city lights "
+                "blurred behind, warm interior light on the face."),
+               ("studio", "Серая студия", "Use a seamless mid-grey studio backdrop, a large softbox key "
+                "and a gentle rim light."),
+               ("library", "Библиотека", "Stand in an old library with tall oak bookshelves softly "
+                "blurred behind, warm lamp light and cool window fill."))),
     _trend("cover", "Обложка журнала", "📰", "photo",
-           "Design an original premium fashion magazine cover. Use a bold cobalt backdrop, "
+           "Design an original premium fashion magazine cover. Use {scene}, "
            "sculptural cream coat, hard side light and crisp film grain. Place the invented "
            "masthead «ГРАНИ» behind the head, keeping the eyes and face unobstructed. "
-           "No dates, issue numbers, prices or barcodes."),
+           "No dates, issue numbers, prices or barcodes.", (
+               ("blue", "Синяя студия", "a bold cobalt backdrop"),
+               ("dunes", "Дюны", "a location of pale sand dunes under a deep clear sky"),
+               ("red", "Красный зал", "a saturated red velvet theatre interior as the backdrop"),
+               ("ice", "Ледник", "a glacier wall of blue and white ice as the backdrop"))),
     _trend("figure", "Фигурка в коробке", "📦", "photo",
-           "Photograph a custom miniature collectible of this person inside a pastel display "
-           "box with a clear molded window. Replicate the outfit in painted vinyl and add tiny "
-           "matching accessories in separate slots. Front view, softbox reflections, no text."),
+           "Photograph a custom miniature collectible of this person inside {scene} "
+           "with a clear molded window. Replicate the outfit in painted vinyl and add tiny "
+           "matching accessories in separate slots. Front view, softbox reflections, no text.", (
+               ("pastel", "Нежная коробка", "a pastel display box"),
+               ("city", "Ночной город", "a dark display box whose inner backdrop is a miniature night city "
+                "with glowing windows,"),
+               ("camp", "Поход в горы", "a kraft cardboard display box with a tiny mountain campsite diorama, "
+                "tent and pine trees,"),
+               ("space", "Космос", "a silver display box with a miniature moon surface and a starry backdrop"))),
     _trend("instant", "Полароид 90-х", "📷", "photo",
-           "Create a candid 1990s instant photograph at a cozy house party, direct flash, "
+           "Create a candid 1990s instant photograph {scene}, direct flash, "
            "faded amber color, slight grain, soft corners and a thick white paper border. "
-           "Keep the face sharp against an out-of-focus wall of fairy lights."),
+           "Keep the face sharp against the out-of-focus background.", (
+               ("party", "Домашняя вечеринка", "at a cozy house party with a wall of fairy lights"),
+               ("arcade", "Игровые автоматы", "in a dim arcade hall with rows of glowing game machines"),
+               ("sea", "Берег моря", "on a windy sea beach at dusk with striped umbrellas behind"),
+               ("car", "Во дворе у машины", "in a courtyard of old apartment blocks next to a boxy red car "
+                "on a summer evening"))),
     _trend("cartoon", "3D-мультфильм", "🎨", "photo",
-           "Render an original cinematic 3D animated film still. The person discovers a tiny "
-           "glowing greenhouse in a mossy forest. Expressive eyebrows, detailed knitted fabric, "
-           "soft subsurface lighting, floating pollen and a shallow depth of field."),
+           "Turn the person into a stylized 3D animated feature film character, clearly a cartoon "
+           "and not a photo: rounded simplified features, big expressive eyes, smooth stylized "
+           "skin, sculpted hair, still recognizable by hair, beard and clothes. The character "
+           "{scene}. Detailed knitted fabric, soft subsurface lighting and a shallow depth of field.", (
+               ("forest", "Волшебный лес", "discovers a tiny glowing greenhouse in a mossy forest with floating pollen"),
+               ("bakery", "Пекарня", "pulls a tray of golden buns from the oven in a warm little bakery, flour in the air"),
+               ("ship", "Корабль в облаках", "steers a small wooden flying ship above pink sunset clouds"),
+               ("sea", "Под водой", "walks through an underwater garden of corals in a round glass helmet, "
+                "curious fish around"))),
     _trend("neon", "Киберпанк", "🌃", "photo",
-           "Stage a cinematic portrait on a rainy cyberpunk city street. Cyan tram lights "
-           "reflect in puddles, magenta neon outlines a high-collared jacket, mist veils "
-           "layered towers. Use a low 35mm angle and neutral light on the face, no text."),
+           "Stage a cinematic cyberpunk portrait {scene}. Magenta neon outlines a high-collared jacket. "
+           "Use a low 35mm angle and neutral light on the face, no text.", (
+               ("street", "Улица под дождём", "on a rainy city street, cyan tram lights reflected in puddles, "
+                "mist veiling layered towers"),
+               ("roof", "Крыша", "on a skyscraper rooftop at night, flying traffic streaks and holographic shapes far below"),
+               ("metro", "Вагон метро", "inside an empty futuristic metro car, green strip lights and city glow in the windows"),
+               ("market", "Ночной рынок", "at a crowded night food market, steam, hanging lamps and blurred stalls"))),
     _trend("snow", "Снегопад и огни", "❄️", "video",
-           "In one slow push-in, snow falls at different depths and warm holiday lights "
-           "gradually illuminate the street. The person looks up, exhales a cloud of mist "
-           "and smiles. Soft winter ambience, no speech, no cuts or changes of identity."),
+           "In one slow push-in {scene}, snow falls at different depths and warm lights "
+           "gradually illuminate the scene. The person looks up, exhales a cloud of mist "
+           "and smiles. Soft winter ambience, no speech, no cuts or changes of identity.", (
+               ("street", "Праздничная улица", "on a festive old street with holiday garlands"),
+               ("forest", "Лес с фонариками", "in a snowy pine forest hung with small lanterns"),
+               ("rink", "Каток", "at an outdoor evening ice rink with garlands overhead"),
+               ("cabin", "У домика в горах", "outside a wooden mountain cabin with glowing windows"))),
     _trend("alive", "Живой портрет", "✨", "video",
-           "Bring the original portrait to life in a single steady shot. Preserve framing "
-           "and background. A natural blink, a breath, a subtle head tilt and a small smile "
-           "as a breeze stirs a few strands of hair. Quiet room tone, no speaking."),
+           "Bring the original portrait to life in a single steady shot. Preserve the person's pose and framing. "
+           "{scene} A natural blink, a breath, a subtle head tilt and a small smile "
+           "as a breeze stirs a few strands of hair. Quiet ambience, no speaking.", (
+               ("own", "Свой фон", "Keep the original background unchanged."),
+               ("sea", "У моря", "Set the person on a quiet seashore, soft waves moving behind at golden hour."),
+               ("garden", "Цветущий сад", "Set the person in a blooming apple orchard, petals drifting slowly."),
+               ("fire", "У камина", "Set the person in a wooden living room, a fireplace flickering softly behind."))),
     _trend("runway", "Подиум", "👟", "video",
            "Track backwards smoothly as the person takes three natural confident steps on "
-           "a minimalist runway in a tailored layered outfit. Realistic weight shifts and "
-           "fabric motion, soft flashes from the audience, footsteps and distant applause."),
-    _trend("flight", "Ночной полёт", "🌌", "video",
-           "Follow the person gliding freely above a luminous night city, wind moving their "
-           "coat. Start close on the face and gently arc to reveal bridges, rivers and moving "
-           "lights far below. Continuous shot, believable parallax, soft rushing wind."),
+           "{scene} in a tailored layered outfit. Realistic weight shifts and "
+           "fabric motion, soft flashes from the audience, footsteps and distant applause.", (
+               ("hall", "Белый зал", "a minimalist indoor runway"),
+               ("desert", "Пустыня", "a mirrored runway laid across desert dunes at sunset"),
+               ("palace", "Дворец", "a runway through a gilded palace hall with tall mirrors and chandeliers"),
+               ("bridge", "Ночной мост", "a runway on a city bridge at night, wet asphalt and bridge lights"))),
+    _trend("flight", "Полёт", "🌌", "video",
+           "Follow the person gliding freely above {scene}, wind moving their "
+           "coat. Start close on the face and gently arc to reveal the view far below. "
+           "Continuous shot, believable parallax, soft rushing wind.", (
+               ("city", "Ночной город", "a luminous night city with bridges, rivers and moving lights"),
+               ("clouds", "Над облаками", "a sea of golden clouds at sunrise"),
+               ("aurora", "Северное сияние", "snowy mountains under green northern lights"),
+               ("sea", "Море и маяк", "a turquoise sea with small islands and a white lighthouse in daylight"))),
     _trend("greeting", "Поздравление", "🎁", "video",
-           "Film a warm New Year greeting beside a decorated fir tree with golden bokeh. "
+           "Film a warm New Year greeting {scene}. "
            "Looking into the camera, the person clearly says in natural Russian exactly "
            "«С Новым годом! Пусть мечты сбываются!» Synchronize lips precisely with audible "
-           "speech, finish with a smile, no subtitles, no music or other voices."),
+           "speech, finish with a smile, no subtitles, no music or other voices.", (
+               ("tree", "У ёлки", "beside a decorated fir tree with golden bokeh"),
+               ("table", "За столом", "at a festive home table with candles, tangerines and glasses"),
+               ("street", "Снежная улица", "on a snowy evening street with garlands and falling snow"),
+               ("fire", "У камина", "by a lit fireplace with stockings and warm lamp light"))),
 ]
 
 

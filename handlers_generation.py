@@ -25,11 +25,11 @@ from config import (
     ANIM_BRAND_MODELS, ANIM_BRAND_TITLES, ANIM_MODELS, DISABLED_MODELS, EDIT_MODELS, EVOLINK_API_KEY, FAL_API_KEY, IMAGE_BRAND_MODELS,
     IMAGE_BRAND_TITLES, IMAGE_MODELS, MOTION_MODEL_ID, MOTION_PRICES, UI_EMOJI_IDS, upscale_cost,
     VIDEO_BRAND_MODELS, VIDEO_BRAND_TITLES, VIDEO_MODELS, _anim_history, _motion_history, _photo_history,
-    _record_generation, _veo_semaphore, _video_history, bot, claude_client, dp,
+    _record_generation, _veo_semaphore, _video_history, bot, dp,
     PERSONAL_USERNAME, client_error_text, friendly_error, model_title_n, validate_gen_prompt,
 )
 from states import (
-    AnimState, EditState, ImgState, ImproveState, MotionState, UpscaleState,
+    AnimState, EditState, ImgState, MotionState, UpscaleState,
     VidState,
 )
 from db import (
@@ -560,69 +560,6 @@ async def change_img_prompt(cb: CallbackQuery, state: FSMContext):
     await cb.answer()
 
 
-@dp.callback_query(F.data.startswith("improve_prompt:"))
-async def improve_prompt_inline(cb: CallbackQuery, state: FSMContext):
-    """Улучшает текущий промт через Claude и предлагает генерировать с ним."""
-    parts = cb.data.split(":")
-    prefix = parts[1]  # img или vid
-    key = parts[2]
-
-    data = await state.get_data()
-    current_prompt = data.get("prompt", "")
-    if not current_prompt:
-        await cb.answer("Промт не найден. Введи промт снова.", show_alert=True)
-        return
-
-    await cb.answer()
-    wait = await cb.message.answer("✨ Улучшаю промт...")
-
-    try:
-        system = (
-            "Ты эксперт по промтам для AI-генерации изображений и видео. "
-            "Улучши промт пользователя: сделай его более детальным, добавь стиль, освещение, "
-            "настроение и технические детали. Отвечай ТОЛЬКО готовым промтом на английском, "
-            "без объяснений и вводных слов. Максимум 120 слов."
-        )
-        resp = await asyncio.get_event_loop().run_in_executor(
-            None,
-            lambda: claude_client.messages.create(
-                model="claude-haiku-4-5-20251001",
-                max_tokens=300,
-                system=system,
-                messages=[{"role": "user", "content": f"Улучши этот промт: {current_prompt}"}],
-            )
-        )
-        improved = resp.content[0].text.strip().strip('"').strip("'")
-        await state.update_data(prompt=improved)
-
-        m = IMAGE_MODELS.get(key) or VIDEO_MODELS.get(key)
-        model_name = m["name"] if m else key
-
-        await wait.delete()
-        await cb.message.answer(
-            f"✨ <b>Промт улучшен!</b>\n\n"
-            f"<b>Было:</b> <i>{_esc(current_prompt[:100])}</i>\n\n"
-            f"<b>Стало:</b>\n<code>{_esc(improved)}</code>\n\n"
-            f"Модель: <b>{model_name}</b>",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🚀 Генерировать", callback_data=f"go:{prefix}:{key}")],
-                [InlineKeyboardButton(text="🔙 Оригинальный промт", callback_data=f"chprompt:{prefix}:{key}")],
-                [_eib("Главное меню", "back_main")],
-            ])
-        )
-    except Exception as e:
-        logging.error(f"improve_prompt_inline error: {e}")
-        try:
-            await wait.delete()
-        except Exception:
-            pass
-        await cb.message.answer(
-            "⚠️ Не удалось улучшить промт. Попробуй снова.",
-            reply_markup=kb_confirm(prefix, key)
-        )
-
-
 @dp.callback_query(F.data.startswith("again:") & ~F.data.startswith("again:edit:"))
 async def after_gen_again(cb: CallbackQuery, state: FSMContext):
     """Ещё раз - та же модель, новый промт."""
@@ -662,49 +599,6 @@ async def after_gen_again(cb: CallbackQuery, state: FSMContext):
         )
     else:
         await show_section(cb.message, "start", "<b>Главное меню</b>", kb_main(cb.from_user.id))
-    await cb.answer()
-
-
-@dp.callback_query(F.data.startswith("improve:"))
-async def after_gen_improve(cb: CallbackQuery, state: FSMContext):
-    """Улучшить промт - предлагает написать уточнение."""
-    parts = cb.data.split(":")
-    menu = parts[1]
-    key  = parts[2] if len(parts) > 2 else ""
-    # Сохраняем формат и длительность, как и в «Ещё раз»
-    _prev = await state.get_data()
-    _keep_aspect = _prev.get("aspect_ratio")
-    _keep_dur = _prev.get("duration_sec")
-    _keep_cost = _prev.get("credits_override")
-    await state.clear()
-    if _keep_aspect:
-        await state.update_data(aspect_ratio=_keep_aspect)
-    if _keep_dur:
-        await state.update_data(duration_sec=_keep_dur, credits_override=_keep_cost)
-    if menu == "image" and key in IMAGE_MODELS and key not in DISABLED_MODELS:
-        await state.update_data(model_key=key)
-        await state.set_state(ImgState.waiting_prompt)
-        await cb.message.answer(
-            f"✨ <b>Улучши промт</b>\n\n"
-            f"Напиши более подробный запрос. Советы:\n"
-            f"• Добавь стиль: <i>oil painting, photorealistic, anime</i>\n"
-            f"• Добавь освещение: <i>golden hour, neon lights, studio light</i>\n"
-            f"• Добавь детали: <i>4k, ultra detailed, cinematic</i>\n\n"
-            f"✏️ Новый промт:",
-            reply_markup=kb_cancel(), parse_mode="HTML"
-        )
-    elif menu == "video" and key in VIDEO_MODELS and key not in DISABLED_MODELS:
-        await state.update_data(model_key=key)
-        await state.set_state(VidState.waiting_prompt)
-        await cb.message.answer(
-            f"✨ <b>Улучши промт для видео</b>\n\n"
-            f"Советы:\n"
-            f"• Опиши движение: <i>camera slowly zooms in</i>\n"
-            f"• Добавь атмосферу: <i>cinematic, dramatic lighting</i>\n"
-            f"• Укажи детали сцены\n\n"
-            f"✏️ Новый промт:",
-            reply_markup=kb_cancel(), parse_mode="HTML"
-        )
     await cb.answer()
 
 
@@ -1775,244 +1669,15 @@ async def anim_confirm_text(message: Message, state: FSMContext):
     )
 
 
-@dp.message(ImproveState.waiting_model)
-async def improve_model_text(message: Message):
-    """Промт-ассистент: ждём выбор модели кнопкой, текст подсказываем."""
-    await message.answer("👆 Выбери модель кнопкой выше — или нажми «✏️ Изменить промт».")
-
-
 @dp.message(UpscaleState.waiting_photo)
 async def upscale_wrong_input(message: Message):
     await message.answer("📎 Пришли изображение — фото из галереи или файлом (JPG/PNG до 20 МБ).")
 
 
-# ─── ПРОМТ-АССИСТЕНТ ────────────────────────────────────────────────────────────
-
-@dp.callback_query(F.data == "menu_improve")
-async def menu_improve(cb: CallbackQuery, state: FSMContext):
-    await state.clear()
-    text = (
-        f"✨ <b>Промт-ассистент</b>\n\n"
-        f"Напиши свою идею простыми словами - я улучшу её до профессионального промта\n"
-        f"и сразу предложу выбрать модель для генерации.\n\n"
-        f"<b>Примеры:</b>\n"
-        f"• <i>девушка в кафе</i>\n"
-        f"• <i>котик в космосе реалистично</i>\n"
-        f"• <i>закат на море в стиле масляной живописи</i>\n\n"
-        f"✏️ Напиши свой запрос:"
-    )
-    await state.set_state(ImproveState.waiting_prompt)
-    try:
-        await cb.message.edit_text(text, reply_markup=kb_cancel(), parse_mode="HTML")
-    except Exception:
-        await cb.message.answer(text, reply_markup=kb_cancel(), parse_mode="HTML")
-    await cb.answer()
-
-
-@dp.message(ImproveState.waiting_prompt, F.text)
-async def do_improve_prompt(message: Message, state: FSMContext):
-    uid = message.from_user.id
-    user_idea = message.text.strip()
-
-    if len(user_idea) < 3:
-        await message.answer("Напиши чуть подробнее - хотя бы несколько слов.")
-        return
-
-    wait = await message.answer("✨ Улучшаю промт...")
-
-    try:
-        system = (
-            "Ты эксперт по промтам для AI-генерации изображений. "
-            "Твоя задача: взять простую идею пользователя и превратить её в профессиональный промт "
-            "на английском языке для генерации изображения. "
-            "Промт должен быть детальным, описывать стиль, освещение, настроение, технические детали. "
-            "Отвечай ТОЛЬКО готовым промтом без объяснений, без кавычек, без вводных слов. "
-            "Максимум 150 слов."
-        )
-        resp = await asyncio.get_event_loop().run_in_executor(
-            None,
-            lambda: claude_client.messages.create(
-                model="claude-haiku-4-5-20251001",
-                max_tokens=300,
-                system=system,
-                messages=[{"role": "user", "content": f"Идея пользователя: {user_idea}"}],
-            )
-        )
-        improved = resp.content[0].text
-        improved = improved.strip().strip('"').strip("'")
-
-        await state.update_data(improved_prompt=improved, original_idea=user_idea)
-        await state.set_state(ImproveState.waiting_model)
-
-        await wait.delete()
-        await message.answer(
-            f"✨ <b>Улучшенный промт:</b>\n\n"
-            f"<code>{_esc(improved)}</code>\n\n"
-            f"Выбери модель для генерации 👇",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                # Кнопки собираются из живых моделей с ТЕКУЩЕЙ ценой: раньше здесь
-                # были зашиты «Imagen Fast - 7 кр» (Imagen отключён Google) и цены,
-                # которые не менялись вместе с админкой.
-                *[[InlineKeyboardButton(
-                    text=f"{_re_clean_name(IMAGE_MODELS[_ik]['name'])} - {IMAGE_MODELS[_ik]['credits']} кр",
-                    callback_data=f"improve_gen:{_ik}",
-                    **({"icon_custom_emoji_id": UI_EMOJI_IDS[_ie]} if UI_EMOJI_IDS.get(_ie) else {}))]
-                  for _ik, _ie in (("gptimg_fast", "iband_gptimg"), ("nb_flash", "iband_nano"),
-                                   ("nb_2", "iband_nano"), ("flux_pro", "iband_flux"))
-                  if _ik in IMAGE_MODELS and _ik not in DISABLED_MODELS],
-                [_eib("Главное меню", "back_main")],
-            ])
-        )
-    except Exception as e:
-        logging.error(f"Improve prompt error uid={uid}: {e}")
-        try:
-            await wait.delete()
-        except Exception:
-            pass
-        await message.answer(
-            "⚠️ Не удалось улучшить промт. Попробуй ещё раз.",
-            reply_markup=kb_cancel()
-        )
-        await state.clear()
-
-
-@dp.callback_query(F.data.startswith("improve_gen:"))
-async def improve_gen(cb: CallbackQuery, state: FSMContext):
-    model_key = cb.data.split(":")[1]
-    data = await state.get_data()
-    improved_prompt = data.get("improved_prompt", "")
-    if not improved_prompt:
-        await cb.answer("Промт не найден, начни заново.", show_alert=True)
-        await state.clear()
-        return
-
-    m = IMAGE_MODELS.get(model_key)
-    if not m or model_key in DISABLED_MODELS:
-        await cb.answer("Эта модель сейчас недоступна. Выбери другую.", show_alert=True)
-        return
-
-    uid = cb.from_user.id
-
-    # Защита от двойного клика (её здесь не было вообще)
-    _click_key = f"gen:improve:{uid}:{cb.message.message_id}"
-    if not try_acquire_click(_click_key):
-        await cb.answer("⏳ Уже запускаю…", show_alert=False)
-        return
-
-    # Общие лимиты, как в остальных разделах (раньше через этот раздел их можно было обойти)
-    if not await _check_can_generate(cb, uid, kind="photo"):
-        release_click(_click_key)
-        return
-
-    cr = await get_credits(uid)
-    if cr < m["credits"]:
-        release_click(_click_key)
-        await cb.answer(f"Недостаточно кредитов. Нужно {m['credits']} кр.", show_alert=True)
-        return
-
-    # СНАЧАЛА списываем, потом обращаемся к платному API. Раньше картинка
-    # генерировалась до списания: при нехватке кредитов она была уже оплачена
-    # бизнесом у провайдера, а клиенту не отдавалась.
-    _charged = await deduct(uid, m["credits"])
-    if not _charged:
-        release_click(_click_key)
-        await cb.answer("💸 Недостаточно кредитов!", show_alert=True)
-        return
-
-    # Лимит одновременных генераций (атомарно, как в go_image). Раньше результат
-    # не проверялся: два быстрых клика по разным подтверждениям запускали
-    # параллельные платные генерации сверх лимита.
-    if not await mark_generation_active(uid, "photo"):
-        try:
-            await add_credits(uid, m["credits"])
-        except Exception:
-            pass
-        release_click(_click_key)
-        try:
-            await cb.answer("⏳ Дождись завершения текущих генераций. Кредиты возвращены.", show_alert=True)
-        except Exception:
-            pass
-        return
-    await state.clear()
-    try:
-        wait = await cb.message.answer(
-            f"🎨 Генерирую с улучшенным промтом...\n<i>{_esc(improved_prompt[:80])}...</i>",
-            parse_mode="HTML")
-    except Exception as _w_err:
-        logging.error(f"improve_gen: не удалось отправить статус uid={uid}: {_w_err}")
-        try:
-            await add_credits(uid, m["credits"])
-        except Exception:
-            pass
-        release_click(_click_key)
-        await unmark_generation_active(uid)
-        return
-
-    try:
-        img_bytes = await _with_retry(
-            lambda: api_generate_image(
-                improved_prompt, m["model_id"], data.get("aspect_ratio", "1:1"), m["api"],
-                quality=m.get("quality", "medium"), model_name=_re_clean_name(m["name"])),
-            max_attempts=3, op_name=f"ImproveGen {model_key}")
-
-        new_cr = await get_credits(uid)
-        await wait.delete()
-        await cb.message.answer_photo(
-            BufferedInputFile(img_bytes, "generated.jpg"),
-            caption=(
-                f"✅ <b>{model_title_n(m['name'])}</b>\n"
-                f"✨ Промт улучшен ассистентом\n"
-                f"💸 Списано {m['credits']} кр | Остаток: {new_cr} кр"
-            ),
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [_eib("Главное меню", "back_main")],
-                [InlineKeyboardButton(text="❤️ В избранное", callback_data="fav_save"),
-                 _eib("Купить кредиты", "menu_buy")],
-            ])
-        )
-        # Результат доставлен — дальше возврат не нужен
-        _charged = False
-        await log_gen(uid, "image", model_key, m["credits"])
-        _record_generation(uid, _photo_history)
-        await log_event(uid, "improve_gen", f"model={model_key} credits={m['credits']}")
-        await check_expiring_credits(uid)
-
-    except Exception as e:
-        logging.error(f"improve_gen error uid={uid} model={model_key}: {e}")
-        if not _charged:
-            # Картинка уже у клиента (_charged сброшен после отправки) — сбой лишь
-            # в учёте. Раньше клиент получал «ошибку» и «кредиты возвращены»,
-            # хотя ничего не возвращалось.
-            return
-        try:
-            await add_credits(uid, m["credits"])
-            logging.info(f"improve_gen refund uid={uid} credits={m['credits']}")
-        except Exception:
-            pass
-        await notify_admin_error(f"Генерация фото (промт-ассистент) uid={uid} model={model_key}",
-                                 e, prompt=improved_prompt)
-        try:
-            await wait.delete()
-        except Exception:
-            pass
-        await cb.message.answer(
-            f"{client_error_text(e)}\n\n💳 Кредиты возвращены.",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [_eib("Главное меню", "back_main")],
-            ])
-        )
-    finally:
-        release_click(_click_key)
-        await unmark_generation_active(uid)
-    await _cb_ack(cb)
-
-
-@dp.message(ImproveState.waiting_prompt)
-async def improve_wrong_input(message: Message):
-    await message.answer("✏️ Напиши свою идею текстом.")
+@dp.callback_query(F.data.regexp(r"^(menu_improve$|improve(_prompt|_edit|_anim|_gen)?:)"))
+async def improve_removed(cb: CallbackQuery):
+    """Кнопки «Улучшить промт» убраны 30.12.2026, но живут в старых сообщениях."""
+    await cb.answer("Улучшение промта убрали. Напиши запрос своими словами, этого достаточно.", show_alert=True)
 
 
 @dp.callback_query(F.data == "menu_edit")
@@ -2173,54 +1838,6 @@ async def edit_get_prompt(message: Message, state: FSMContext):
             [_eib("Главное меню", "back_main")],
         ])
     )
-
-
-@dp.callback_query(F.data.startswith("improve_edit:"))
-async def improve_edit_prompt(cb: CallbackQuery, state: FSMContext):
-    model_key = cb.data.split(":")[1]
-    data = await state.get_data()
-    current_prompt = data.get("edit_prompt", "")
-    if not current_prompt:
-        await cb.answer("Промт не найден", show_alert=True)
-        return
-    await cb.answer()
-    wait = await cb.message.answer("✨ Улучшаю промт...")
-    try:
-        system = (
-            "Ты эксперт по промтам для AI-редактирования изображений. "
-            "Улучши промт: сделай инструкцию чёткой, добавь детали стиля, освещения. "
-            "Отвечай ТОЛЬКО готовым промтом на английском, без объяснений. Максимум 80 слов."
-        )
-        resp = await asyncio.get_event_loop().run_in_executor(
-            None,
-            lambda: claude_client.messages.create(
-                model="claude-haiku-4-5-20251001",
-                max_tokens=200,
-                system=system,
-                messages=[{"role": "user", "content": f"Улучши промт для редактирования фото: {current_prompt}"}],
-            )
-        )
-        improved = resp.content[0].text.strip().strip('"').strip("'")
-        await state.update_data(edit_prompt=improved)
-        m = EDIT_MODELS.get(model_key, EDIT_MODELS["edit_gemini"])
-        await wait.delete()
-        await cb.message.answer(
-            f"✨ <b>Промт улучшен!</b>\n\n"
-            f"<b>Было:</b> <i>{_esc(current_prompt[:80])}</i>\n\n"
-            f"<b>Стало:</b>\n<code>{_esc(improved)}</code>",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🚀 Редактировать", callback_data=f"go_edit:{model_key}")],
-                [_eib("Главное меню", "back_main")],
-            ])
-        )
-    except Exception as e:
-        logging.error(f"improve_edit error: {e}")
-        try:
-            await wait.delete()
-        except Exception:
-            pass
-        await cb.message.answer("⚠️ Не удалось улучшить. Попробуй снова.")
 
 
 @dp.callback_query(F.data.startswith("go_edit:"))
@@ -2721,54 +2338,6 @@ async def anim_prompt(message: Message, state: FSMContext):
             [_eib("Главное меню", "back_main")],
         ])
     )
-
-
-@dp.callback_query(F.data.startswith("improve_anim:"))
-async def improve_anim_prompt(cb: CallbackQuery, state: FSMContext):
-    model_key = cb.data.split(":")[1]
-    data = await state.get_data()
-    current_prompt = data.get("anim_prompt_text", "")
-    if not current_prompt:
-        await cb.answer("Промт не найден", show_alert=True)
-        return
-    await cb.answer()
-    wait = await cb.message.answer("✨ Улучшаю промт...")
-    try:
-        system = (
-            "Ты эксперт по промтам для AI-анимации фото. "
-            "Улучши промт: опиши движение, камеру, атмосферу. "
-            "Отвечай ТОЛЬКО готовым промтом на английском, без объяснений. Максимум 80 слов."
-        )
-        resp = await asyncio.get_event_loop().run_in_executor(
-            None,
-            lambda: claude_client.messages.create(
-                model="claude-haiku-4-5-20251001",
-                max_tokens=200,
-                system=system,
-                messages=[{"role": "user", "content": f"Улучши промт для анимации фото: {current_prompt}"}],
-            )
-        )
-        improved = resp.content[0].text.strip().strip('"').strip("'")
-        await state.update_data(anim_prompt_text=improved)
-        m = ANIM_MODELS.get(model_key, ANIM_MODELS["anim_veo"])
-        await wait.delete()
-        await cb.message.answer(
-            f"✨ <b>Промт улучшен!</b>\n\n"
-            f"<b>Было:</b> <i>{_esc(current_prompt[:80])}</i>\n\n"
-            f"<b>Стало:</b>\n<code>{_esc(improved)}</code>",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🚀 Анимировать", callback_data=f"go_anim:{model_key}")],
-                [_eib("Главное меню", "back_main")],
-            ])
-        )
-    except Exception as e:
-        logging.error(f"improve_anim error: {e}")
-        try:
-            await wait.delete()
-        except Exception:
-            pass
-        await cb.message.answer("⚠️ Не удалось улучшить. Попробуй снова.")
 
 
 @dp.callback_query(F.data.startswith("go_anim:"))

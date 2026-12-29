@@ -304,6 +304,34 @@ def generation_refund_text(refunded: bool) -> str:
     return "💳 Возврат пока не подтверждён. Бот повторит его автоматически после восстановления связи."
 
 
+async def _webgen_dup(uid: int, body: dict):
+    """(номер задачи, готовый ответ или None): защита от второго списания.
+
+    Связь оборвалась после списания, и страница шлёт тот же запрос снова.
+    Номер задачи считается из клиента и метки запроса rid, поэтому повтор
+    находит уже оплаченную задачу. Гонку двух повторов ловит ключ в базе.
+    """
+    _rid = body.get("rid")
+    if not isinstance(_rid, str) or not re.fullmatch(r"[A-Za-z0-9-]{16,64}", _rid):
+        return _new_webgen_id(), None
+    import hashlib as _hl_wg
+    _job = "r" + _hl_wg.sha256(f"{int(uid)}:{_rid}".encode()).hexdigest()[:24]
+    _pool = await get_pool()
+    if not await _pool.fetchval("SELECT 1 FROM webgen_jobs WHERE job_id=$1 AND user_id=$2", _job, int(uid)):
+        return _job, None
+    from db import get_credits as _cr_wg
+    return _job, web.json_response({"ok": True, "dup": True, "job": _job, "credits": await _cr_wg(int(uid))})
+
+
+def _webgen_price_err(body: dict, cost: int):
+    """Страница показала клиенту одну цену, а в админке её уже поменяли."""
+    _p = body.get("price")
+    if type(_p) is int and _p != int(cost):
+        return web.json_response({"ok": False, "error": "price", "need": int(cost),
+                                  "msg": f"Цена изменилась. Теперь нужно {int(cost)} кр."})
+    return None
+
+
 def _webgen_err_resp(err: str):
     """Один текст отказа на все четыре эндпоинта генерации."""
     _msgs = {
@@ -1520,245 +1548,6 @@ def _assistant_off_kb():
                                        url=f"https://t.me/{PERSONAL_USERNAME}")])
     _rows.append([InlineKeyboardButton(text="‹ Главное меню", callback_data="back_main")])
     return InlineKeyboardMarkup(inline_keyboard=_rows)
-
-
-# Почасовой лимит бесплатного AI-консультанта: без него один скрипт мог
-# бесконечно гонять Sonnet с web_search за счёт бизнеса.
-_chat_history: dict = {}
-CHAT_LIMIT_PER_HOUR = int(os.getenv("CHAT_LIMIT_PER_HOUR", "30"))
-
-
-async def claude_with_search(uid: int, user_text: str) -> str:
-    # Ассистент выключен админом — не дёргаем API и не шлём алерты
-    if not await _assistant_enabled():
-        return ASSISTANT_OFF_TEXT
-
-    # Лимит сообщений в час (админа не ограничиваем)
-    if uid != ADMIN_ID:
-        _can, _mins = _check_hourly_limit(uid, _chat_history, CHAT_LIMIT_PER_HOUR)
-        if not _can:
-            return (
-                f"⏰ <b>Лимит консультанта: {CHAT_LIMIT_PER_HOUR} сообщений в час.</b>\n\n"
-                f"Попробуй через {_mins} мин — или пиши напрямую @{PERSONAL_USERNAME}, "
-                f"он ответит лично 🙌"
-            )
-        _chat_history.setdefault(uid, []).append(_time_module.time())
-    conv = _get_conv(uid)
-    # Подтягиваем историю из БД один раз за процесс (переживает рестарт/деплой)
-    if uid not in _conv_loaded:
-        _conv_loaded.add(uid)
-        try:
-            from db import load_consultant_conv
-            _saved = await load_consultant_conv(uid)
-            if _saved and not conv:
-                conv.extend(_saved)
-        except Exception as _le:
-            logging.warning(f"load conv {uid}: {_le}")
-
-    # Нормализация истории: убираем подряд идущие сообщения с одинаковой ролью
-    # (может случиться если предыдущий API-вызов упал посередине)
-    def _normalize_history(msgs: list) -> list:
-        cleaned = []
-        for m in msgs:
-            if not isinstance(m, dict):
-                continue
-            content = m.get("content")
-            if not isinstance(content, str) or not content.strip():
-                continue
-            if cleaned and cleaned[-1].get("role") == m.get("role"):
-                # Та же роль подряд - заменяем последнее сообщение на новое (актуальнее)
-                cleaned[-1] = m
-            else:
-                cleaned.append(m)
-        return cleaned
-
-    # Сохраняем только текстовые сообщения в истории (не tool_use блоки)
-    conv.append({"role": "user", "content": user_text})
-    if len(conv) > 20:
-        del conv[:-20]
-
-    # Проверяем что API ключ настроен
-    if not CLAUDE_API_KEY:
-        logging.error("Claude API: CLAUDE_API_KEY не задан!")
-        if conv and conv[-1].get("role") == "user":
-            conv.pop()
-        # Разовый алерт админу при первом обращении после запуска
-        try:
-            now_ts = _time_module.time()
-            last_alert = getattr(claude_with_search, "_last_admin_alert", 0)
-            if now_ts - last_alert > 600:
-                setattr(claude_with_search, "_last_admin_alert", now_ts)
-                await bot.send_message(
-                    ADMIN_ID,
-                    "🚨 <b>AI-Консультант: API ключ не задан</b>\n\n"
-                    "Добавь <code>CLAUDE_API_KEY</code> в Railway Variables.",
-                    parse_mode="HTML"
-                )
-        except Exception:
-            pass
-        return (
-            "⚠️ Консультант временно недоступен - у нас небольшие технические работы.\n\n"
-            "Попробуй через пару минут 🙏\n"
-            "Если срочно - напиши @neirosetkaalex, он поможет напрямую."
-        )
-
-    # Гибридная маршрутизация: простые вопросы → Haiku (в 5 раз дешевле),
-    # сложные → Sonnet. Fallback список включает обе модели чтобы быть устойчивыми.
-    complexity = _classify_query_complexity(user_text, conv)
-    if complexity == "simple":
-        # Haiku первая, если упадёт - перейдём на Sonnet
-        models_to_try = [
-            "claude-haiku-4-5-20251001",    # Основная для простых: 5x дешевле
-            "claude-sonnet-4-6",            # Fallback: умнее
-            "claude-sonnet-4-5-20250929",   # Последний резерв
-        ]
-        logging.info(f"Consultant [uid={uid}]: SIMPLE query → Haiku")
-    else:
-        # Sonnet первая - для сложных вопросов
-        models_to_try = [
-            "claude-sonnet-4-6",            # Основная для сложных
-            "claude-haiku-4-5-20251001",    # Fallback если Sonnet недоступен
-            "claude-sonnet-4-5-20250929",   # Последний резерв
-        ]
-        logging.info(f"Consultant [uid={uid}]: COMPLEX query → Sonnet")
-
-    api_messages = _normalize_history(list(conv))
-    last_error = None
-
-    # Попытка 1: с web_search, пробуя каждую модель
-    for model_name in models_to_try:
-        try:
-            # ВАЖНО: claude_client — СИНХРОННЫЙ клиент. Прямой вызов блокировал
-            # весь event loop (вебхуки оплаты, генерации, все остальные клиенты)
-            # на всё время ответа Claude. Уносим в тред-пул.
-            resp = await asyncio.get_event_loop().run_in_executor(
-                None,
-                lambda: claude_client.messages.create(
-                    model=model_name,
-                    max_tokens=2048,
-                    system=build_system_prompt(),
-                    tools=[{
-                        "type": "web_search_20250305",
-                        "name": "web_search",
-                        "max_uses": 3,
-                    }],
-                    messages=api_messages,
-                ),
-            )
-            # Собираем ТОЛЬКО text-блоки
-            reply = ""
-            for block in resp.content:
-                if getattr(block, "type", None) == "text":
-                    reply += getattr(block, "text", "")
-            reply = reply.strip()
-            if not reply:
-                reply = "Попробуй переформулировать вопрос 🙏"
-            reply = clean_reply(reply)
-            conv.append({"role": "assistant", "content": reply})
-            try:
-                from db import save_consultant_conv
-                await save_consultant_conv(uid, conv[-20:])
-            except Exception:
-                pass
-            return reply
-        except Exception as e:
-            last_error = e
-            err_type = type(e).__name__
-            err_msg = str(e)[:500]
-            logging.warning(f"Claude API [{model_name}] with search failed [{err_type}]: {err_msg}")
-            # Если это проблема с моделью - пробуем следующую
-            # Если проблема с web_search - попробуем без него
-            continue
-
-    # Попытка 2: БЕЗ web_search, пробуя каждую модель
-    logging.info("Claude API: все попытки с web_search провалились, пробую без search")
-    for model_name in models_to_try:
-        try:
-            # Тоже через тред-пул — см. комментарий выше.
-            resp = await asyncio.get_event_loop().run_in_executor(
-                None,
-                lambda: claude_client.messages.create(
-                    model=model_name,
-                    max_tokens=1024,
-                    system=build_system_prompt(),
-                    messages=api_messages,
-                ),
-            )
-            reply = ""
-            for block in resp.content:
-                if getattr(block, "type", None) == "text":
-                    reply += getattr(block, "text", "")
-            reply = clean_reply(reply.strip() or "Попробуй переформулировать 🙏")
-            conv.append({"role": "assistant", "content": reply})
-            try:
-                from db import save_consultant_conv
-                await save_consultant_conv(uid, conv[-20:])
-            except Exception:
-                pass
-            logging.info(f"Claude API: fallback без search сработал на {model_name}")
-            return reply
-        except Exception as e:
-            last_error = e
-            err_type = type(e).__name__
-            err_msg = str(e)[:500]
-            logging.warning(f"Claude API [{model_name}] no-search failed [{err_type}]: {err_msg}")
-            continue
-
-    # Всё провалилось - подробный лог + откат истории
-    import traceback
-    logging.error(f"Claude API: ВСЕ попытки упали. Последняя ошибка: {last_error}")
-    logging.error(f"Claude API traceback: {traceback.format_exc()[:1500]}")
-
-    # Откатываем user message чтобы при следующей попытке не было проблем с историей
-    if conv and conv[-1].get("role") == "user":
-        conv.pop()
-
-    # Разбор типа ошибки - для АДМИНСКОГО алерта (не для клиента!)
-    err_str = str(last_error).lower() if last_error else ""
-    admin_diagnosis = "Неизвестная ошибка API"
-    admin_action = "Проверь Railway Logs - там полный traceback."
-    if "authentication" in err_str or "unauthorized" in err_str or "api_key" in err_str:
-        admin_diagnosis = "🔑 Проблема с API-ключом Claude"
-        admin_action = "Проверь CLAUDE_API_KEY в Railway Variables."
-    elif "rate_limit" in err_str or "rate limit" in err_str:
-        admin_diagnosis = "⏳ Rate limit на Anthropic API"
-        admin_action = "Временное ограничение, само пройдёт через минуту."
-    elif "billing" in err_str or "credit balance is too low" in err_str or "insufficient" in err_str:
-        admin_diagnosis = "💳 Кончились средства на Anthropic API"
-        admin_action = "Пополни баланс: https://console.anthropic.com/ → Billing"
-    elif "not found" in err_str or "model" in err_str and "does not exist" in err_str:
-        admin_diagnosis = "🤖 Модель недоступна на твоём tier"
-        admin_action = "Нужно обновить tier или переключить модель."
-    elif "connection" in err_str or "timeout" in err_str:
-        admin_diagnosis = "🌐 Проблема с сетью (timeout/connection)"
-        admin_action = "Обычно восстанавливается сама. Если часто - проверь Railway."
-
-    # Шлём админу диагностику, но не чаще чем раз в 10 минут (чтобы не спамить)
-    try:
-        now_ts = _time_module.time()
-        last_alert = getattr(claude_with_search, "_last_admin_alert", 0)
-        if now_ts - last_alert > 600:  # 10 минут
-            setattr(claude_with_search, "_last_admin_alert", now_ts)
-            err_snippet = str(last_error)[:300] if last_error else "(no error message)"
-            await bot.send_message(
-                ADMIN_ID,
-                f"🚨 <b>AI-Консультант упал</b>\n\n"
-                f"<b>Диагноз:</b> {admin_diagnosis}\n"
-                f"<b>Что делать:</b> {admin_action}\n\n"
-                f"<b>Юзер:</b> {await _who_user(uid)}\n"
-                f"<b>Ошибка:</b> <code>{err_snippet}</code>\n\n"
-                f"<i>Алерты приходят не чаще раза в 10 минут. Подробности - в Railway Logs.</i>",
-                parse_mode="HTML"
-            )
-    except Exception as alert_err:
-        logging.warning(f"Не удалось отправить админ-алерт: {alert_err}")
-
-    # КЛИЕНТУ - только нейтральное сообщение без технических деталей
-    return (
-        "⚠️ Консультант временно недоступен - у нас небольшие технические работы.\n\n"
-        "Попробуй через пару минут 🙏\n"
-        "Если срочно - напиши @neirosetkaalex, он поможет напрямую."
-    )
 
 
 # ══════════════════════════════════════════════════════════
@@ -17638,6 +17427,8 @@ async def setup_webhook_server():
     app.router.add_post("/api/gen/video-status", api_gen_video_status_handler)
     app.router.add_post("/api/gen/edit", api_gen_edit_handler)
     app.router.add_post("/api/gen/anim", api_gen_anim_handler)
+    import gen_webapp_api
+    gen_webapp_api.register_routes(app)
     for action in ("directions", "plans", "check", "pay", "my", "card", "status",
                    "topup/plans", "topup/check", "topup/pay"):
         app.router.add_post("/api/tg/esim/" + action, gift_shop.tg_api)
@@ -24402,13 +24193,16 @@ async def api_gen_image_handler(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": "prompt"}, status=400)
         _cost = int(m.get("credits", 0))
         from db import get_credits as _get_cr, log_gen as _log_gen
+        _wjob, _dup = await _webgen_dup(int(uid), body)
+        _dup = _dup or _webgen_price_err(body, _cost)
+        if _dup is not None:
+            return _dup
         _cr = await _get_cr(int(uid))
         if _cr < _cost:
             return web.json_response({"ok": False, "error": "credits", "need": _cost, "have": _cr})
         _g_ok, _g_err, _g_ck = await _webgen_guard(int(uid), "photo")
         if not _g_ok:
             return _webgen_err_resp(_g_err)
-        _wjob = _new_webgen_id()
         try:
             if not await webgen_job_start(
                     _wjob, int(uid), "photo", _key, _cost,
@@ -24444,16 +24238,18 @@ async def api_gen_image_handler(request: web.Request) -> web.Response:
             await _log_gen(int(uid), "image", _key, _cost)
         except Exception:
             pass
+        _fid = None   # оригинал в Telegram: по нему альбом мини-аппа достаёт полный размер
         try:
-            await bot.send_photo(int(uid), BufferedInputFile(_img, "image.png"),
-                                 caption=f"🎨 {m.get('name','')} · −{_cost} кр")
+            _sent = await bot.send_photo(int(uid), BufferedInputFile(_img, "image.png"),
+                                         caption=f"🎨 {m.get('name','')} · −{_cost} кр")
+            _fid = _sent.photo[-1].file_id if _sent and _sent.photo else None
         except Exception:
             pass
         _mime = "image/jpeg" if (len(_img) > 2 and _img[0] == 0xFF and _img[1] == 0xD8) else "image/png"
         import base64 as _b64
         _uri = "data:" + _mime + ";base64," + _b64.b64encode(_img).decode()
         _tok = _genimg_put(_img, _mime)
-        return web.json_response({"ok": True, "img": _uri, "token": _tok, "credits": await _get_cr(int(uid))})
+        return web.json_response({"ok": True, "img": _uri, "token": _tok, "fid": _fid, "credits": await _get_cr(int(uid))})
     except Exception as _e:
         logging.error(f"api_gen_image: {_e}")
         return web.json_response({"ok": False, "error": "server"}, status=500)
@@ -24583,13 +24379,16 @@ async def api_gen_video_handler(request: web.Request) -> web.Response:
             _dur = int(m.get("duration") or 8)
             _cost = int(m.get("credits", 0))
         from db import get_credits as _get_cr
+        _job, _dup = await _webgen_dup(int(uid), body)
+        _dup = _dup or _webgen_price_err(body, _cost)
+        if _dup is not None:
+            return _dup
         _cr = await _get_cr(int(uid))
         if _cr < _cost:
             return web.json_response({"ok": False, "error": "credits", "need": _cost, "have": _cr})
         _g_ok, _g_err, _g_ck = await _webgen_guard(int(uid), "video")
         if not _g_ok:
             return _webgen_err_resp(_g_err)
-        _job = _new_webgen_id()
         try:
             if not await webgen_job_start(
                     _job, int(uid), "video", _key, _cost,
@@ -24601,7 +24400,7 @@ async def api_gen_video_handler(request: web.Request) -> web.Response:
             raise
         import time as _t
         _genvid_gc()
-        _GENVID_JOBS[_job] = {"status": "pending", "ts": _t.time()}
+        _GENVID_JOBS[_job] = {"status": "pending", "ts": _t.time(), "uid": int(uid)}
         asyncio.create_task(_run_video_job(_job, int(uid), _key, m, _prompt, _aspect, _dur, _cost))
         return web.json_response({"ok": True, "job": _job, "cost": _cost, "credits": await _get_cr(int(uid))})
     except Exception as _e:
@@ -24620,7 +24419,7 @@ async def api_gen_video_status_handler(request: web.Request) -> web.Response:
         if not uid:
             return web.json_response({"ok": False, "error": "auth"}, status=403)
         _it = _GENVID_JOBS.get(str(body.get("job", "")))
-        if not _it:
+        if not _it or _it.get("uid") != int(uid):
             return web.json_response({"ok": False, "error": "notfound"}, status=404)
         return web.json_response({"ok": True, "status": _it.get("status"),
                                   "token": _it.get("token"), "url": _it.get("url"),
@@ -24679,13 +24478,16 @@ async def api_gen_edit_handler(request: web.Request) -> web.Response:
             return web.json_response({"ok": False, "error": "image"}, status=400)
         _cost = int(m.get("credits", 10))
         from db import get_credits as _get_cr, log_gen as _log_gen
+        _wjob, _dup = await _webgen_dup(int(uid), body)
+        _dup = _dup or _webgen_price_err(body, _cost)
+        if _dup is not None:
+            return _dup
         _cr = await _get_cr(int(uid))
         if _cr < _cost:
             return web.json_response({"ok": False, "error": "credits", "need": _cost, "have": _cr})
         _g_ok, _g_err, _g_ck = await _webgen_guard(int(uid), "photo")
         if not _g_ok:
             return _webgen_err_resp(_g_err)
-        _wjob = _new_webgen_id()
         try:
             if not await webgen_job_start(
                     _wjob, int(uid), "edit", _key, _cost,
@@ -24718,16 +24520,18 @@ async def api_gen_edit_handler(request: web.Request) -> web.Response:
             await _log_gen(int(uid), "edit", _key, _cost)
         except Exception:
             pass
+        _fid = None   # оригинал в Telegram: по нему альбом мини-аппа достаёт полный размер
         try:
-            await bot.send_photo(int(uid), BufferedInputFile(_out, "edited.png"),
-                                 caption=f"🖌 {m.get('name','')} · −{_cost} кр")
+            _sent = await bot.send_photo(int(uid), BufferedInputFile(_out, "edited.png"),
+                                         caption=f"🖌 {m.get('name','')} · −{_cost} кр")
+            _fid = _sent.photo[-1].file_id if _sent and _sent.photo else None
         except Exception:
             pass
         _mime = "image/jpeg" if (len(_out) > 2 and _out[0] == 0xFF and _out[1] == 0xD8) else "image/png"
         import base64 as _b64
         _uri = "data:" + _mime + ";base64," + _b64.b64encode(_out).decode()
         _tok = _genimg_put(_out, _mime)
-        return web.json_response({"ok": True, "img": _uri, "token": _tok, "credits": await _get_cr(int(uid))})
+        return web.json_response({"ok": True, "img": _uri, "token": _tok, "fid": _fid, "credits": await _get_cr(int(uid))})
     except Exception as _e:
         logging.error(f"api_gen_edit: {_e}")
         return web.json_response({"ok": False, "error": "server"}, status=500)
@@ -24837,13 +24641,16 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
             _aspect = (m.get("aspects") or ("16:9",))[0]
         _cost = int(m.get("credits", 249))
         from db import get_credits as _get_cr
+        _job, _dup = await _webgen_dup(int(uid), body)
+        _dup = _dup or _webgen_price_err(body, _cost)
+        if _dup is not None:
+            return _dup
         _cr = await _get_cr(int(uid))
         if _cr < _cost:
             return web.json_response({"ok": False, "error": "credits", "need": _cost, "have": _cr})
         _g_ok, _g_err, _g_ck = await _webgen_guard(int(uid), "anim")
         if not _g_ok:
             return _webgen_err_resp(_g_err)
-        _job = _new_webgen_id()
         try:
             if not await webgen_job_start(
                     _job, int(uid), "anim", _key, _cost,
@@ -24855,7 +24662,7 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
             raise
         import time as _t
         _genvid_gc()
-        _GENVID_JOBS[_job] = {"status": "pending", "ts": _t.time()}
+        _GENVID_JOBS[_job] = {"status": "pending", "ts": _t.time(), "uid": int(uid)}
         asyncio.create_task(_run_anim_job(_job, int(uid), _key, m, _prompt, _img_in, _aspect, _cost))
         return web.json_response({"ok": True, "job": _job, "cost": _cost, "credits": await _get_cr(int(uid))})
     except Exception as _e:

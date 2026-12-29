@@ -297,6 +297,12 @@ async def cmd_start(message: Message, state: FSMContext):
                 await message.answer(_t, reply_markup=_kb, parse_mode="HTML")
         except Exception as _e:
             logging.error(f"deep-link shop_{_svc_key}: {_e}")
+    # Кнопка «Пополнить» в Фотобудке: /start credits
+    elif len(parts) > 1 and parts[1] == "credits":
+        await message.answer(
+            "Кредиты нужны для фото и видео. Выбери пакет, и можно возвращаться в Фотобудку.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Купить кредиты", callback_data="menu_buy")]]))
     # Deep-link App Store / iCloud из мини-аппки → выбор региона (NS Gifts)
     elif len(parts) > 1 and parts[1] == "nsgapple":
         try:

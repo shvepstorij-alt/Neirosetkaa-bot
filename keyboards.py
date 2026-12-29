@@ -203,6 +203,8 @@ def kb_generations(uid: int = 0):
     с теми же callback_data — дальше всё работает как прежде."""
     _tools = _gen_tools_row(uid)
     return InlineKeyboardMarkup(inline_keyboard=[
+        *([[InlineKeyboardButton(text="📸 Открыть Фотобудку", style="success",
+                                 web_app=WebAppInfo(url=webapp_url("/webapp/gen")))]] if WEBAPP_BASE_URL else []),
         *([_tools] if _tools else []),
         [_eib("Изображение",        "menu_image"), _eib("Видео",          "menu_video")],
         [_eib("Редактировать фото", "menu_edit"),  _eib("Анимировать фото", "menu_anim")],
@@ -435,62 +437,6 @@ def kb_cancel():
     return InlineKeyboardMarkup(inline_keyboard=[
         [_eib("Главное меню", "back_main")]
     ])
-
-
-def kb_chat_presets():
-    """Быстрые пресеты при входе в консультанта - типичные вопросы одним кликом."""
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [_eib("Помоги с промтом для фото",      "chat_preset:prompt_img", "chat_prompt_img")],
-        [_eib("Помоги с промтом для видео",     "chat_preset:prompt_vid", "chat_prompt_vid")],
-        [_eib("Настройка VPN",                  "chat_preset:vpn",        "chat_vpn")],
-        [_eib("Как зарегистрироваться в нейросети", "chat_preset:register", "chat_register")],
-        [_eib("Сравнить нейросети",             "chat_preset:compare",    "chat_compare")],
-        [_eib("Другой вопрос",                  "chat_free_question",     "chat_other")],
-        [_eib("Главное меню",                   "back_main")],
-    ])
-
-
-def kb_chat_ongoing():
-    """Клавиатура во время активного диалога - чтобы можно было вернуться к пресетам."""
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📋 Быстрые пресеты", callback_data="chat_presets_again")],
-        [_eib("Главное меню", "back_main")],
-    ])
-
-
-def kb_after_consultant_reply(intent: str | None = None, model_hint: str | None = None):
-    """Умная клавиатура под ответом консультанта.
-
-    Всегда ведёт на МЕНЮ ВЫБОРА МОДЕЛИ, не на конкретную - клиент должен
-    сам выбрать что использовать. model_hint игнорируется (оставлен в сигнатуре
-    для обратной совместимости).
-
-    intent: 'image' | 'video' | 'edit' | 'animate' | None
-    """
-    rows = []
-    if intent == "image":
-        rows.append([InlineKeyboardButton(
-            text="🎨 Создать фото",
-            callback_data="menu_image"
-        )])
-    elif intent == "video":
-        rows.append([InlineKeyboardButton(
-            text="🎬 Создать видео",
-            callback_data="menu_video"
-        )])
-    elif intent == "edit":
-        rows.append([InlineKeyboardButton(
-            text="✏️ Изменить фото",
-            callback_data="menu_edit"
-        )])
-    elif intent == "animate":
-        rows.append([InlineKeyboardButton(
-            text="🏃 Анимировать фото",
-            callback_data="menu_anim"
-        )])
-    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="menu_chat"),
-                 _eib("Главное меню", "back_main")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def kb_aspect_image(model_key: str):
