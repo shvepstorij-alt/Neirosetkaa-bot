@@ -368,7 +368,7 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
           if(path.endsWith('/status')&&power==='stopping'&&++checks===2)power='stopped';
           if(path.endsWith('/vnc'))return {ok:true,url:'https://example.test/vnc',expires_in:600};
           if(path.endsWith('/backups'))return {ok:true,status:'submitting',pending:true,monthly:109,retention:7};
-          return {ok:true,server:{server_id:83,status:'active',location:'nl',login:'root',power_status:power}};
+          return {ok:true,server:{server_id:83,status:'active',location:'nl',login:'root',ip:'192.0.2.7',port:22,protocol:'ssh',power_status:power}};
         }
         async function tick(){const t=timers.shift();assert.equal(t.ms,3000);await t.fn()}
         (async()=>{
@@ -393,6 +393,7 @@ class VpsTests(unittest.IsolatedAsyncioTestCase):
           view.actions['Открыть консоль ↗']();
           assert.equal(opened,'https://example.test/vnc');
           assert(view.actions['Получить ссылку']);
+          assert(view.html.includes('Консоль не открывается?')&&view.html.includes('ssh root@192.0.2.7'));
         })().catch(e=>{console.error(e);process.exitCode=1});
         """
         result = subprocess.run(["node", "-"], input=script, encoding="utf8", capture_output=True, timeout=10)

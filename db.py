@@ -22,7 +22,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from config import (
     ANIM_MODELS, CREDIT_PACKS, CUSTOM_EMOJI_IDS, DATABASE_URL, DISABLED_MODELS, EDIT_MODELS,
-    RETIRED_MODELS, gen_sections, set_model_credits, PACK_DESC_V36,
+    RETIRED_MODELS, gen_sections, set_model_credits, PACK_DESC_V36, PACK_DESC_V41,
     FREE_CREDITS, IMAGE_MODELS, REF_BONUS, REF_WELCOME_CREDITS, SHOP_CATALOG, VIDEO_MODELS, _pool,
     GPT_CODE_ROUTES,
 )
@@ -2078,6 +2078,21 @@ async def load_prices_from_db():
                     "ON CONFLICT (key) DO UPDATE SET value='1'")
         except Exception as _e40:
             logging.warning(f"gen_prices_v40 skipped: {_e40}")
+
+        # Часть 41: в описаниях пакетов — число роликов по новым ценам. Текст, который
+        # поправил админ, не совпадёт со старым и останется как есть.
+        try:
+            if await conn.fetchval("SELECT value FROM settings WHERE key='pack_desc_v41'") != "1":
+                for _old41, _new41 in PACK_DESC_V41.items():
+                    await conn.execute("UPDATE bot_credit_packs SET description=$1 WHERE description=$2",
+                                       _new41, _old41)
+                await conn.execute(
+                    "INSERT INTO settings (key, value) VALUES ('pack_desc_v41','1') "
+                    "ON CONFLICT (key) DO UPDATE SET value='1'")
+                for _pk41 in CREDIT_PACKS.values():  # пакеты уже прочитаны выше
+                    _pk41["desc"] = PACK_DESC_V41.get(_pk41.get("desc"), _pk41.get("desc"))
+        except Exception as _e41:
+            logging.warning(f"pack_desc_v41 skipped: {_e41}")
 
         # Цены на генерации + список отключённых моделей
         rows_gen = await conn.fetch("SELECT * FROM bot_gen_prices")

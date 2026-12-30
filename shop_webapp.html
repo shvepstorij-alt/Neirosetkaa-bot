@@ -3853,9 +3853,9 @@ function openVps(tab='',id=0){
     }
     const tile=(icon,name,fn)=>v.button(studioIcon(icon,18)+name,fn,'ghost');
     const protocol=String(s.protocol).toLowerCase();
-    let guide='';
+    let guide='',ssh='';
     if(s.ip&&s.login&&s.port){
-      if(protocol==='ssh')guide=value('Терминал','ssh '+(Number(s.port)===22?'':'-p '+s.port+' ')+s.login+'@'+s.ip);
+      if(protocol==='ssh'){ssh='ssh '+(Number(s.port)===22?'':'-p '+s.port+' ')+s.login+'@'+s.ip;guide=value('Терминал',ssh);}
       if(protocol==='rdp')guide=value('Адрес',s.ip+':'+s.port)+note('Открой «Удалённый рабочий стол», введи адрес и войди как '+_h(s.login)+'.');
     }
     let controls='';
@@ -3974,11 +3974,13 @@ function openVps(tab='',id=0){
       if(action==='vnc'){
         const duration=d.expires_in===600?'10 минут':Number(d.expires_in)+' сек.';
         const expires=Date.now()+d.expires_in*1000;
-        const renew=()=>w.render(note('Запроси новую одноразовую ссылку.')+buttons(w.button('Получить ссылку',()=>run('vnc'))));
+        const direct=()=>ssh?'<div class="es-h">Консоль не открывается?</div>'+note('Экран пустой или связь обрывается, а сервер при этом может работать. Подключись по SSH: нажми на команду, чтобы скопировать, вставь её в терминал и введи пароль из карточки сервера. При вводе он не виден.')+
+          '<div class="es-man"><div class="r"><span>Терминал</span><code '+w.tap(copy)+'>'+_h(ssh)+'</code></div></div>':'';
+        const renew=()=>w.render(note('Запроси новую одноразовую ссылку.')+buttons(w.button('Получить ссылку',()=>run('vnc')))+direct());
         w.render(note('Консоль · ссылка действует '+duration+', одноразовая.')+buttons(w.button('Открыть консоль ↗',()=>{
           if(Date.now()<expires)_openUrl(d.url);
           renew();
-        })));
+        }))+direct());
         setTimeout(()=>{if(w.live())renew();},d.expires_in*1000);
         return;
       }

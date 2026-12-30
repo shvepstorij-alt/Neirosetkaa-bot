@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 
 from aiogram import F
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import FSInputFile, InlineKeyboardButton as Button, InlineKeyboardMarkup, WebAppInfo
+from aiogram.types import CopyTextButton, FSInputFile, InlineKeyboardButton as Button, InlineKeyboardMarkup, WebAppInfo
 
 import gift_shop
 import gift_vps as vps
@@ -66,7 +66,7 @@ def server_card(s, notice="", *, password=None, url=None, expires_in=600):
         text += f"\nОграничение скорости · {int(s['limit'])} Мбит/с"
     if notice:
         text = escape(notice) + "\n\n" + text
-    rows = []
+    rows, command = [], ""
     if s["status"] == "provisioning":
         rows.append([btn("Обновить", f"status:{sid}")])
     if s["status"] not in ("deleted", "pending_delete", "provisioning"):
@@ -77,7 +77,8 @@ def server_card(s, notice="", *, password=None, url=None, expires_in=600):
             ip, login, port = escape(s["ip"]), escape(s["login"]), int(s["port"])
             if s["protocol"].lower() == "ssh":
                 flag = "" if port == 22 else f"-p {port} "
-                text += f"\nТерминал · <code>ssh {flag}{login}@{ip}</code>"
+                command = f"ssh {flag}{s['login']}@{s['ip']}"
+                text += f"\nТерминал · <code>{escape(command)}</code>"
             elif s["protocol"].lower() == "rdp":
                 text += f"\nУдалённый рабочий стол · <code>{ip}:{port}</code> · войди как {login}"
         if password:
@@ -86,6 +87,10 @@ def server_card(s, notice="", *, password=None, url=None, expires_in=600):
             duration = "10 минут" if expires_in == 600 else f"{expires_in} сек."
             text += f"\nКонсоль · ссылка действует {duration}, одноразовая."
             rows.append([Button(text="Открыть консоль ↗", url=url)])
+            if command:
+                text += ("\n\nЭкран пустой или связь обрывается? Сервер при этом может работать. Подключись по SSH: "
+                         "вставь команду в терминал и введи пароль (он не виден при вводе).")
+                rows.append([Button(text="Скопировать команду SSH", copy_text=CopyTextButton(text=command))])
         controls = []
         if s["status"] == "active" and state not in vps.TRANSITIONS:
             if state != "running":
