@@ -666,10 +666,15 @@ VIDEO_MODELS = {
         "resolution": "720p",
         "fallback_model_id": "veo-3.1-lite-generate-preview",
         "aspects": ["16:9", "9:16"],
-        "credits": 169,
-        "price": "90₽",
+        "credits": 109,
+        "price": "58₽",
         "res": "720p + аудио",
         "desc": "Google Omni 1.2 — недорого, со звуком",
+        "durations": {
+            5: (109, "58₽"),
+            10: (219, "117₽"),
+            15: (319, "170₽"),
+        },
     },
     "wan_22": {
         # Часть 37: Wan 3.0 (Alibaba), 720p + звук, $0.10/с; резерв — Wan 2.2
@@ -684,6 +689,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (139, "74₽"),
             10: (269, "143₽"),
+            15: (399, "213₽"),
         },
     },
     "kling_turbo": {
@@ -701,6 +707,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (129, "69₽"),
             10: (249, "133₽"),
+            15: (379, "202₽"),
         },
     },
     "kling_4": {
@@ -718,6 +725,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (209, "111₽"),
             10: (419, "223₽"),
+            15: (629, "335₽"),
         },
     },
     "seedance_15": {
@@ -741,10 +749,15 @@ VIDEO_MODELS = {
         "resolution": "1080p",
         "fallback_model_id": "veo-3.1-fast-generate-preview",
         "aspects": ["16:9", "9:16"],
-        "credits": 259,
-        "price": "138₽",
+        "credits": 159,
+        "price": "85₽",
         "res": "1080p + аудио",
         "desc": "Google Omni 1.2 — баланс цены и качества",
+        "durations": {
+            5: (159, "85₽"),
+            10: (319, "170₽"),
+            15: (479, "255₽"),
+        },
     },
     "kling_pro": {
         # Часть 38: Kling 4.0 в 1080p (вместо 3.0 Pro), $0.235/с. Ключ прежний.
@@ -761,6 +774,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (309, "165₽"),
             10: (619, "330₽"),
+            15: (929, "495₽"),
         },
     },
     "grok_vid": {
@@ -770,13 +784,14 @@ VIDEO_MODELS = {
         "model_id": "xai/grok-imagine-video/v1.5/lite/text-to-video",
         # Резерва нет: Grok v1 стоит $0.07/с — дороже цены 1.5 Lite.
         "api": "fal",
-        "credits": 49,
-        "price": "26₽",
+        "credits": 45,
+        "price": "24₽",
         "res": "720p + аудио",
         "desc": "xAI — быстро и дёшево, со звуком",
         "durations": {
-            6:  (49, "26₽"),
+            5: (45, "24₽"),
             10: (79, "42₽"),
+            15: (119, "63₽"),
         },
     },
     "seedance_20": {
@@ -817,10 +832,15 @@ VIDEO_MODELS = {
         "resolution": "4k",
         "fallback_model_id": "veo-3.1-generate-preview",
         "aspects": ["16:9", "9:16"],
-        "credits": 519,
-        "price": "277₽",
+        "credits": 329,
+        "price": "175₽",
         "res": "4K + аудио",
         "desc": "Google Omni 1.2 в 4K — максимум детализации",
+        "durations": {
+            5: (329, "175₽"),
+            10: (649, "346₽"),
+            15: (969, "516₽"),
+        },
     },
     # ── MiniMax H3 / Hailuo 3 (через fal.ai), часть 38 ─────
     # 768P — родное разрешение ($0.06/с), 2K — апскейл ($0.13/с). Звук есть.
@@ -836,6 +856,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (79, "42₽"),
             10: (159, "85₽"),
+            15: (239, "127₽"),
         },
     },
     "minimax_h3_2k": {
@@ -850,6 +871,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (169, "90₽"),
             10: (349, "186₽"),
+            15: (519, "277₽"),
         },
     },
     # ── FLUX 3 Max (fal Research + Black Forest Labs), часть 38 ──
@@ -867,6 +889,7 @@ VIDEO_MODELS = {
         "durations": {
             5:  (229, "122₽"),
             10: (449, "239₽"),
+            15: (679, "362₽"),
         },
     },
     # ── Часть 39 (30.12.2026): новинки ─────────────────────
@@ -946,6 +969,7 @@ VIDEO_MODELS = {
         "durations": {
             5: (329, "175₽"),
             10: (659, "351₽"),
+            15: (989, "527₽"),
         },
     },
     "mischief_2": {
@@ -1519,9 +1543,7 @@ def build_system_prompt() -> str:
     for key, m in VIDEO_MODELS.items():
         if key in DISABLED_MODELS:
             continue
-        dur = m.get('duration', '')
-        dur_str = f", {dur} сек" if dur else ""
-        vid_lines.append(f"• <b>{m['name']}</b> — {m.get('credits', '?')} кр{dur_str} — {m.get('desc', '')}")
+        vid_lines.append(f"• <b>{m['name']}</b> — {duration_prices(m) or str(m.get('credits', '?')) + ' кр'} — {m.get('desc', '')}")
     vid_block = "\n".join(vid_lines) if vid_lines else "• (нет доступных моделей)"
 
     # ── Редактирование (только включённые) ───────────────
@@ -1537,7 +1559,7 @@ def build_system_prompt() -> str:
     for key, m in ANIM_MODELS.items():
         if key in DISABLED_MODELS:
             continue
-        anim_lines.append(f"• <b>{m['name']}</b> — {m.get('credits', '?')} кр — {m.get('desc', '')}")
+        anim_lines.append(f"• <b>{m['name']}</b> — {duration_prices(m) or str(m.get('credits', '?')) + ' кр'} — {m.get('desc', '')}")
     anim_block = "\n".join(anim_lines) if anim_lines else "• (нет доступных моделей)"
 
     # ── Готовые функции (только включённые для клиентов) ──
@@ -2385,7 +2407,7 @@ EDIT_MODELS = {
         "desc": "Black Forest Labs — новее и дешевле Flux 3",
     },
 }
-ANIM_CREDIT_COST  = 259  # анимация по умолчанию (Gemini Omni 1.2, 1080p), часть 38
+ANIM_CREDIT_COST  = 159  # анимация по умолчанию (Gemini Omni 1.2, 1080p), 5 сек
 
 # Модели для анимации фото (image-to-video)
 ANIM_MODELS = {
@@ -2402,17 +2424,18 @@ ANIM_MODELS = {
         "fallback_model_id": "veo-3.1-fast-generate-preview",
         "aspects": ["16:9", "9:16"],
         "two_frames": True,
-        "credits": 259,
-        "desc": "Google Omni 1.2 — сложные сцены и движение камеры, 8 сек, 1080p + звук",
-        "duration": 8,
+        "two_frames_max": 10,  # с конечным кадром модель снимает не длиннее
+        "credits": 159,
+        "desc": "Google Omni 1.2 — сложные сцены и движение камеры, 5–15 сек, 1080p + звук",
+        "duration": 5,
     },
     "anim_grok": {
         "name": "⚡ Grok Imagine 1.5",
         "api": "fal",
         "model_id": "xai/grok-imagine-video/v1.5/lite/image-to-video",
         "credits": 49,
-        "desc": "xAI — быстро и дёшево, 6 сек, 720p + звук",
-        "duration": 6,
+        "desc": "xAI — быстро и дёшево, 5–15 сек, 720p + звук",
+        "duration": 5,
     },
     "anim_kling": {
         # Часть 38: Kling 4.0 Flash ($0.094/с, 720p + звук). У Flash нет
@@ -2423,7 +2446,7 @@ ANIM_MODELS = {
         "fal_fallback_id": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
         "resolution": "720p",
         "credits": 129,
-        "desc": "Kling 4.0 Flash — недорого, 5 сек, 720p + звук",
+        "desc": "Kling 4.0 Flash — недорого, 5–15 сек, 720p + звук",
         "duration": 5,
     },
     "anim_kling_hd": {
@@ -2436,7 +2459,7 @@ ANIM_MODELS = {
         "resolution": "1080p",
         "two_frames": True,
         "credits": 309,
-        "desc": "Флагман Kling, первый и последний кадр, 5 сек, 1080p + звук",
+        "desc": "Флагман Kling, первый и последний кадр, 5–15 сек, 1080p + звук",
         "duration": 5,
     },
     "anim_wan": {
@@ -2446,7 +2469,7 @@ ANIM_MODELS = {
         "fal_fallback_id": "fal-ai/wan/v2.2-a14b/image-to-video",
         "two_frames": True,
         "credits": 139,
-        "desc": "Alibaba, первый и последний кадр, 5 сек, 720p + звук",
+        "desc": "Alibaba, первый и последний кадр, 5–15 сек, 720p + звук",
         "duration": 5,
     },
     "anim_minimax": {
@@ -2457,7 +2480,7 @@ ANIM_MODELS = {
         "resolution": "768P",
         "two_frames": True,
         "credits": 79,
-        "desc": "Hailuo 3 — живая мимика, дешевле всех, 5 сек, 768p + звук",
+        "desc": "Hailuo 3 — живая мимика, недорого, 5–15 сек, 768p + звук",
         "duration": 5,
     },
     "anim_flux3max": {
@@ -2469,7 +2492,7 @@ ANIM_MODELS = {
         "resolution": "720p",
         "two_frames": True,
         "credits": 229,
-        "desc": "Среди лучших по качеству оживления и самая быстрая, 5 сек, 720p + звук",
+        "desc": "Среди лучших по качеству оживления и самая быстрая, 5–15 сек, 720p + звук",
         "duration": 5,
     },
     # Часть 39 (30.12.2026)
@@ -2478,7 +2501,7 @@ ANIM_MODELS = {
         "api": "fal",
         "model_id": "meta/muse-video-2/image-to-video",
         "credits": 109,
-        "desc": "Meta — речь и звук, 5 сек, 720p",
+        "desc": "Meta — речь и звук, 5–15 сек, 720p",
         "duration": 5,
     },
     "anim_seedance": {
@@ -2489,7 +2512,7 @@ ANIM_MODELS = {
         "resolution": "720p",
         "two_frames": True,
         "credits": 269,
-        "desc": "Для рисунков, предметов и пейзажей, 5 сек, 720p + звук. Фото людей не принимает",
+        "desc": "Для рисунков, предметов и пейзажей, 5–15 сек, 720p + звук. Фото людей не принимает",
         "duration": 5,
     },
     "anim_magi": {
@@ -2498,7 +2521,7 @@ ANIM_MODELS = {
         "model_id": "sand-ai/magi-2/image-to-video",
         "two_frames": True,
         "credits": 139,
-        "desc": "Sand AI — Full HD недорого, первый и последний кадр, 5 сек, 1080p + звук",
+        "desc": "Sand AI — Full HD недорого, первый и последний кадр, 5–15 сек, 1080p + звук",
         "duration": 5,
     },
     "anim_happywan": {
@@ -2508,7 +2531,7 @@ ANIM_MODELS = {
         "resolution": "720p",
         "two_frames": True,
         "credits": 139,
-        "desc": "Alibaba, новинка — первый и последний кадр, 5 сек, 720p + звук",
+        "desc": "Alibaba, новинка — первый и последний кадр, 5–15 сек, 720p + звук",
         "duration": 5,
     },
     "anim_kling45": {
@@ -2519,7 +2542,7 @@ ANIM_MODELS = {
         "resolution": "1080p",
         "two_frames": True,
         "credits": 329,
-        "desc": "Новейший Kling, первый и последний кадр, 5 сек, 1080p + звук",
+        "desc": "Новейший Kling, первый и последний кадр, 5–15 сек, 1080p + звук",
         "duration": 5,
     },
     "anim_mischief": {
@@ -2529,10 +2552,27 @@ ANIM_MODELS = {
         "aspects": ["16:9", "9:16"],
         "two_frames": True,
         "credits": 29,
-        "desc": "Самое дешёвое оживление, 5 сек, 768p + звук",
+        "desc": "Самое дешёвое оживление, 5–15 сек, 768p + звук",
         "duration": 5,
     },
 }
+
+# Длина ролика и цена: у оживления те же модели и тот же закуп, что у видео по тексту.
+_ANIM_AS_VIDEO = {
+    "anim_veo": "vid_fast", "anim_kling": "kling_turbo", "anim_kling_hd": "kling_pro",
+    "anim_wan": "wan_22", "anim_minimax": "minimax_h3", "anim_flux3max": "flux3_max",
+    "anim_muse": "muse_vid", "anim_seedance": "seedance_26f", "anim_magi": "magi_2",
+    "anim_happywan": "happywan", "anim_kling45": "kling_45", "anim_mischief": "mischief_2",
+}
+for _k, _v in _ANIM_AS_VIDEO.items():
+    ANIM_MODELS[_k]["durations"] = {_s: VIDEO_MODELS[_v]["durations"][_s] for _s in (5, 10, 15)}
+# У Grok оживление дороже текста: $0.01 за входное фото
+ANIM_MODELS["anim_grok"]["durations"] = {5: (49, "26₽"), 10: (89, "47₽"), 15: (129, "69₽")}
+
+
+def duration_prices(m: dict) -> str:
+    """«5 сек — 139 кр, 10 сек — 269 кр»; пусто, если длина у модели одна."""
+    return ", ".join(f"{_s} сек — {_p[0]} кр" for _s, _p in sorted((m.get("durations") or {}).items()))
 
 # Папки «Анимировать фото» (часть 38): несколько моделей бренда — папка с
 # выбором, одна — кнопка сразу ведёт к модели. Порядок = порядок в меню.
@@ -2568,8 +2608,8 @@ DISABLED_MODELS.update(RETIRED_MODELS)
 
 # Таблицы цен по длительности — как в коде. Если Александр меняет базовую цену
 # модели в админке, вся таблица масштабируется пропорционально (db.load_prices).
-VIDEO_DURATIONS_DEFAULT = {k: dict(_m["durations"]) for k, _m in VIDEO_MODELS.items()
-                           if _m.get("durations")}
+VIDEO_DURATIONS_DEFAULT = {k: dict(_m["durations"]) for _d in (VIDEO_MODELS, ANIM_MODELS)
+                           for k, _m in _d.items() if _m.get("durations")}
 
 
 def brand_min_credits(kind: str, brand: str) -> int:
@@ -2603,11 +2643,12 @@ def set_model_credits(key: str, credits: int) -> None:
     if key.startswith("motion_") and key in SERVICE_PRICES:
         MOTION_PRICES[int(key.split("_")[1])] = credits
     _dflt = VIDEO_DURATIONS_DEFAULT.get(key)
-    if not _dflt or key not in VIDEO_MODELS:
+    _models = VIDEO_MODELS if key in VIDEO_MODELS else ANIM_MODELS
+    if not _dflt or key not in _models:
         return
     _base = _dflt[min(_dflt)][0]
     if not _base or not credits or credits == _base:
-        VIDEO_MODELS[key]["durations"] = dict(_dflt)
+        _models[key]["durations"] = dict(_dflt)
         return
     _k = credits / _base
     _new = {}
@@ -2617,7 +2658,7 @@ def set_model_credits(key: str, credits: int) -> None:
         except Exception:
             _nr = _rub
         _new[_sec] = (max(1, int(round(_c * _k))), _nr)
-    VIDEO_MODELS[key]["durations"] = _new
+    _models[key]["durations"] = _new
 
 
 # ─── Kling Motion Control: цены по длительности ────────────

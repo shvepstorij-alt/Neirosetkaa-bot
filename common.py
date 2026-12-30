@@ -2884,6 +2884,8 @@ async def _inject_recs_build(html: str, exclude_key: str) -> str:
             from config import ANIM_MODELS as _AM
             _animmodels = [{"key": _k, "name": _v.get("name", _k), "credits": _v.get("credits", 0),
                             "desc": _v.get("desc", ""), "duration": _v.get("duration", 5),
+                            "durations": [{"d": _d, "credits": _t[0]}
+                                          for _d, _t in sorted((_v.get("durations") or {}).items())],
                             "aspects": _v.get("aspects") or ["16:9", "9:16", "1:1"]}
                            for _k, _v in _AM.items() if _k not in DISABLED_MODELS]
         except Exception:
@@ -17356,10 +17358,11 @@ async def setup_webhook_server():
         # Live in-memory state: packs and model credits are reloaded from the DB
         # and changed by the admin panel; disabled and retired models are skipped.
         from config import (CREDIT_PACKS, IMAGE_MODELS, VIDEO_MODELS, EDIT_MODELS,
-                            ANIM_MODELS, DISABLED_MODELS, GEN_TOOLS, RETIRED_MODELS)
+                            ANIM_MODELS, DISABLED_MODELS, GEN_TOOLS, RETIRED_MODELS, duration_prices)
         def _models(d):
             return [{'name':m.get('name',k),'credits':m.get('credits',0),
-                     'desc':('Цена за каждую секунду результата. ' if m.get('unit')=='sec' else '')+m.get('desc',''),
+                     'desc':('Цена за каждую секунду результата. ' if m.get('unit')=='sec' else '')+m.get('desc','')
+                            +(f'. Цена по длине: {duration_prices(m)}' if m.get('durations') else ''),
                      'quality':m.get('res') or m.get('resolution') or ''}
                     for k,m in d.items()
                     if k not in DISABLED_MODELS and k not in RETIRED_MODELS and not m.get('retired')]
@@ -24537,12 +24540,12 @@ async def api_gen_edit_handler(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "server"}, status=500)
 
 
-async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost):
+async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, duration=0):
     """Фоновая анимация фото (Veo или fal image-to-video)."""
     from db import add_credits as _add_cr, get_credits as _get_cr, log_gen as _log_gen
     try:
         from generation_api import api_animate_by_model as _anim_m
-        vid = await _anim_m(m, img_bytes, prompt, aspect)
+        vid = await _anim_m(m, img_bytes, prompt, aspect, duration=duration)
         if not vid or len(vid) < 1000:
             raise Exception("empty")
         size_mb = len(vid) / 1024 / 1024
@@ -24639,7 +24642,18 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
         _aspect = str(body.get("aspect", "16:9")).strip() or "16:9"
         if _aspect not in (m.get("aspects") or ("16:9", "9:16", "1:1")):
             _aspect = (m.get("aspects") or ("16:9",))[0]
-        _cost = int(m.get("credits", 249))
+        _durs = m.get("durations") or {}
+        try:
+            _dur = int(body.get("duration", 0))
+        except Exception:
+            _dur = 0
+        if _durs:
+            if _dur not in _durs:
+                _dur = min(_durs)
+            _cost = int(_durs[_dur][0])
+        else:
+            _dur = int(m.get("duration") or 5)
+            _cost = int(m.get("credits", 249))
         from db import get_credits as _get_cr
         _job, _dup = await _webgen_dup(int(uid), body)
         _dup = _dup or _webgen_price_err(body, _cost)
@@ -24654,7 +24668,7 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
         try:
             if not await webgen_job_start(
                     _job, int(uid), "anim", _key, _cost,
-                    params=f"{_prompt[:160]} | {_aspect}", worker=_WORKER_ID):
+                    params=f"{_prompt[:160]} | {_aspect} | {_dur}с", worker=_WORKER_ID):
                 await _webgen_done(int(uid), _g_ck)
                 return web.json_response({"ok": False, "error": "credits", "have": _cr})
         except Exception:
@@ -24663,7 +24677,7 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
         import time as _t
         _genvid_gc()
         _GENVID_JOBS[_job] = {"status": "pending", "ts": _t.time(), "uid": int(uid)}
-        asyncio.create_task(_run_anim_job(_job, int(uid), _key, m, _prompt, _img_in, _aspect, _cost))
+        asyncio.create_task(_run_anim_job(_job, int(uid), _key, m, _prompt, _img_in, _aspect, _cost, _dur))
         return web.json_response({"ok": True, "job": _job, "cost": _cost, "credits": await _get_cr(int(uid))})
     except Exception as _e:
         logging.error(f"api_gen_anim: {_e}")

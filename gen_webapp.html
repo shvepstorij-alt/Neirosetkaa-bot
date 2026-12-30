@@ -113,7 +113,15 @@ dialog[open]{animation:up .26s cubic-bezier(.2,.8,.3,1)}@keyframes up{from{trans
 dialog h2{margin:0;padding:20px 0 12px;position:sticky;top:0;background:var(--c);z-index:2}
 dialog h3{margin:20px 0 4px}
 .mdl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;padding:11px 12px;border-radius:14px}
-.mdl b{font-weight:500}.mdl small{grid-column:1;font-size:14px;line-height:1.3;color:var(--s)}.mdl.on{background:var(--k)}.mdl.on b{font-weight:600}
+.mdl b{font-weight:500}.mdl small{grid-column:1;font-size:14px;line-height:1.3;color:var(--s)}
+/* Рамка: модель, которая снимает сейчас. Серая: та, что была до неё */
+.mdl.prv{background:var(--k)}.mdl.on{box-shadow:inset 0 0 0 2px var(--i)}.mdl.on b{font-weight:700}
+.mdl em{font-style:normal;font-size:13px;font-weight:400;color:var(--s);margin-left:8px;white-space:nowrap}
+.opt.len{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}.opt.len button{text-align:center;padding:8px 4px}.opt.len small{display:block;font-size:13px;opacity:.85;margin-top:2px}
+dialog:focus{outline:0}
+#kbh{position:fixed;z-index:60;right:14px;display:grid;place-items:center;width:44px;height:36px;border-radius:12px;background:var(--i);color:var(--c);box-shadow:0 2px 10px #0004}
+#kbh svg{width:22px;height:22px}
+.typing nav{display:none}
 dialog .big{max-height:52vh;margin:0 auto;border-radius:18px}
 /* жёлтые значки на жёлтом фоне обводим */
 .sun .zh,.sun nav .px,.sun .ps .px{filter:drop-shadow(1px 0 0 #241a02) drop-shadow(-1px 0 0 #241a02) drop-shadow(0 1px 0 #241a02) drop-shadow(0 -1px 0 #241a02)}.sun .go .zh{filter:none}
@@ -125,7 +133,8 @@ dialog .big{max-height:52vh;margin:0 auto;border-radius:18px}
 <header><h1 id="ttl"></h1><button class="coin xc" data-a="buy" aria-label="Кредиты, пополнить"><span class="zh"></span><span id="cr">…</span></button></header>
 <main id="v" class="wrap"></main>
 <nav><section id="tray" style="all:unset;display:block"></section><div><button class="t" data-tab="home"><img class="px" src="/webapp/assets/200fd8673fb9.png" alt="">Будка</button><button class="t" data-tab="make"><img class="px" src="/webapp/assets/fb8c4b9ce44f.png" alt="">Своя идея</button><button class="t" data-tab="album"><img class="px" src="/webapp/assets/edc46631449e.png" alt="">Альбом</button></div></nav>
-<dialog id="dlg"></dialog>
+<dialog id="dlg" tabindex="-1"></dialog>
+<button id="kbh" type="button" hidden aria-label="Скрыть клавиатуру"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
 <input type="file" id="file" hidden>
 <script>
 'use strict';
@@ -224,7 +233,7 @@ const TOOLS={
 
 /* ── Состояние ── */
 let B={credits:0,image:[],video:[],edit:[],anim:[],tools:[],trends:[],styles:[]}, cur={s:'home'}, trail=[], jobs=[], albumF='all', H=null, F=null;
-const mk=store.get('make',{mode:'image',text:{},model:{},asp:{},dur:{}}); mk.photo=null;
+const mk=store.get('make',{mode:'image',text:{},model:{},asp:{},dur:{}}); mk.photo=null; mk.prev=mk.prev||{};
 const tool=k=>k==='upscale'?{key:k,name:'Улучшить фото 4x',desc:'Больше деталей и размер до 4 раз',credits:B.upscale,unit:''}:B.tools.find(t=>t.key===k);
 const setCr=n=>{if(n==null)return;B.credits=n;$('#cr').textContent=n};
 
@@ -289,10 +298,10 @@ function mdl(){const l=B[mk.mode]||[];return l.find(m=>m.key===mk.model[mk.mode]
 function aspects(m){const a=mk.mode==='image'?['1:1','3:4','4:3','9:16','16:9']:mk.mode==='edit'?[]:(m?.aspects||[]);return a.filter(x=>x!=='auto')}
 function curAsp(m){const a=aspects(m);return a.includes(mk.asp[mk.mode])?mk.asp[mk.mode]:a[0]||'auto'}
 function curDur(m){const d=m?.durations||[];return d.find(x=>x.d===mk.dur[m.key])||d[0]}
-const priceOf=m=>mk.mode==='video'&&curDur(m)?curDur(m).credits:m?.credits||0;
-const saveMk=()=>store.set('make',{mode:mk.mode,text:mk.text,model:mk.model,asp:mk.asp,dur:mk.dur});
+const priceOf=m=>curDur(m)?curDur(m).credits:m?.credits||0;
+const saveMk=()=>store.set('make',{mode:mk.mode,text:mk.text,model:mk.model,prev:mk.prev,asp:mk.asp,dur:mk.dur});
 function make(){
-  const m=mdl(),need=mk.mode==='edit'||mk.mode==='anim',as=aspects(m),ds=mk.mode==='video'?m?.durations||[]:[];
+  const m=mdl(),need=mk.mode==='edit'||mk.mode==='anim',as=aspects(m),ds=m?.durations||[];
   if(!m)return head('Своя идея')+sw()+'<p>Этот раздел сейчас на настройке. Выбери другой режим.</p>';
   return head('Своя идея')+sw()+
   (need?`<div class="pho" style="margin:0 0 12px">${slot(mk.photo,0)}<p><b>${mk.photo?"Фото добавлено":"Твоё фото"}</b><span class="soft">${mk.mode==="anim"?"Этот кадр превратим в ролик":"Изменим только то, что попросишь"}</span></p></div>`:'')+
@@ -301,7 +310,7 @@ function make(){
   ${ideaOf(mk.text[mk.mode])?`<div class="fld"><b>Обстановка</b><div class="opt">${ideaOf(mk.text[mk.mode]).map((x,i)=>`<button data-var="${i}" class="${x[1]===mk.text[mk.mode]?'on':''}">${x[0]}</button>`).join('')}</div></div>`:''}
   <button class="pick" data-a="models">${px("palette")}<span><b>${esc(nm(m.name))}</b><span class="small soft">${esc(plain(m.desc).slice(0,110))}</span></span><span class="ln">Сменить</span></button>
   ${as.length>1?`<div class="fld"><b>Формат</b><div class="asp">${as.map(x=>`<button data-asp="${x}" class="${x===curAsp(m)?'on':''}">${x}</button>`).join('')}</div></div>`:''}
-  ${ds.length>1?`<div class="fld"><b>Длина</b><div class="opt">${ds.map(x=>`<button data-dur="${x.d}" class="${x===curDur(m)?'on':''}">${x.d} сек, ${x.credits} кр</button>`).join('')}</div></div>`:''}
+  ${ds.length>1?`<div class="fld"><b>Длина</b><div class="opt len">${ds.map(x=>`<button data-dur="${x.d}" class="${x===curDur(m)?'on':''}">${x.d} сек<small>${x.credits} кр</small></button>`).join('')}</div></div>`:''}
   <div id="er"></div><button class="go" data-a="shoot">${{image:'Снять',video:'Снять видео',anim:'Оживить',edit:'Изменить'}[mk.mode]}${cost(priceOf(m))}</button>
   <p class="small soft" style="margin-top:18px">Готовое придёт и сюда, и в чат с ботом. Если снимок не получится, кредиты вернутся.</p>`;
 }
@@ -437,8 +446,8 @@ function shoot(btn){
   if(need&&!mk.photo)return fail('Сначала выбери фото.');
   if(t.length<2)return fail(why({error:'prompt'}));
   const mode=mk.mode,d=curDur(m),b={model:m.key,prompt:t,aspect:curAsp(m)};
-  if(mode==='video'&&d)b.duration=d.d; if(need)b.image=mk.photo;
-  start({title:MODES[mode]+', '+nm(m.name),cap:t,mode,kind:mode==='video'||mode==='anim'?'video':'image',path:'/api/gen/'+mode,route:'/api/gen/video-status',body:b,price:priceOf(m),src:need?mk.photo:null,est:{image:25,edit:25,video:150,anim:120}[mode]},btn);
+  if(d)b.duration=d.d; if(need)b.image=mk.photo;
+  start({title:MODES[mode]+', '+nm(m.name),cap:t,mode,kind:mode==='video'||mode==='anim'?'video':'image',path:'/api/gen/'+mode,route:'/api/gen/video-status',body:b,price:priceOf(m),src:need?mk.photo:null,est:{image:25,edit:25,video:150,anim:120}[mode]*(d&&d.d>5?d.d/15+.67:1)},btn);
 }
 function run(btn){
   const t=tool(F.key),c=TOOLS[F.key]||{min:1,max:1},tr=F.trend&&B.trends.find(x=>x.id===F.trend),p=fCost();
@@ -478,7 +487,14 @@ function openPh(i){
   D.innerHTML=`<h2>${x.kind==='video'?'Ролик':'Снимок'}</h2>${x.kind==='video'?`<video class="big" src="/genvidf?fid=${encodeURIComponent(x.fid||'')}" poster="${esc(x.uri||'')}" controls playsinline></video>`:`<img class="big" src="${esc(x.uri)}" alt="">`}
   <p style="margin-top:12px">${esc(x.prompt||'')}</p><div id="der"></div>
   <div class="row">${x.kind==='image'&&!x.fav?'<button class="kb" data-ph-next="anim">Оживить</button><button class="kb" data-ph-next="edit">Поправить словами</button><button class="kb" data-ph-next="upscale">Улучшить 4x</button>':''}${x.prompt&&!x.fav?'<button class="kb" data-a="reuse">Взять описание</button>':''}<button class="kb" data-a="del">${x.fav?'Убрать из любимых':'Удалить из альбома'}</button><button class="kb" data-a="close">Закрыть</button></div>`;
-  D.showModal();
+  openDlg();
+}
+/* Дубль платный и снимается заново: сначала говорим, что именно будет */
+function askAgain(j){
+  const v=j.kind==='video',by=j.mode?'той же моделью и по тому же описанию':j.form?.trend?'той же моделью, с тем же фото и в той же обстановке':'той же моделью, с тем же фото и настройками';
+  D.innerHTML=`<h2>Снять ещё дубль?</h2><p>${v?'Видео будет переделано':'Фото будет переделано'} ${by}. Результат выйдет немного другим.</p><p class="soft" style="margin-top:10px">${v?'Этот ролик':'Этот снимок'} останется. Спишется ${j.price} кр, на счету ${B.credits} кр.</p>
+  <button class="go" data-a="again-yes">Снять дубль${cost(j.price)}</button><div class="row" style="margin-top:12px"><button class="kb" data-a="close">Не надо</button></div>`;
+  openDlg();
 }
 async function nextWith(k,uri){
   if(D.open)D.close();
@@ -490,9 +506,11 @@ async function nextWith(k,uri){
 const GR=[[/nano|banana|^nb_/i,'Nano Banana'],[/gpt/i,'GPT Image'],[/muse/i,'Muse (Meta)'],[/kling/i,'Kling'],[/seed/i,'Seedance и Seedream'],[/flux/i,'Flux'],[/grok/i,'Grok'],[/ideo/i,'Ideogram'],[/wan/i,'Wan'],[/veo|omni|gemini|^vid_/i,'Google']];
 function models(cb){
   const l=B[mk.mode],g={};l.forEach(m=>{const k=(GR.find(r=>r[0].test(m.key)||r[0].test(nm(m.name)))||[0,'Другие'])[1];(g[k]=g[k]||[]).push(m)});
-  D.innerHTML='<h2>Чем снимаем</h2>'+Object.entries(g).map(([k,a])=>`<h3>${k}</h3>`+a.map(m=>`<button class="mdl ${m===mdl()?'on':''}" data-mdl="${m.key}"><b>${esc(nm(m.name))}</b><span class="xc">${mk.mode==='video'&&m.durations?.length>1?'от ':''}${m.durations?Math.min(...m.durations.map(d=>d.credits)):m.credits} кр</span><small>${esc(plain(m.desc))}</small></button>`).join('')).join('');
-  D._cb=cb;D.showModal();
+  D.innerHTML='<h2>Чем снимаем</h2>'+Object.entries(g).map(([k,a])=>`<h3>${k}</h3>`+a.map(m=>`<button class="mdl ${m===mdl()?'on':m.key===mk.prev[mk.mode]?'prv':''}" data-mdl="${m.key}"${m===mdl()?' aria-current="true"':''}><b>${esc(nm(m.name))}${m===mdl()?'<em>выбрана</em>':m.key===mk.prev[mk.mode]?'<em>была до этого</em>':''}</b><span class="xc">${m.durations?.length>1?'от ':''}${m.durations?Math.min(...m.durations.map(d=>d.credits)):m.credits} кр</span><small>${esc(plain(m.desc))}</small></button>`).join('')).join('');
+  D._cb=cb;openDlg();$('.mdl.on',D)?.scrollIntoView({block:'center'});
 }
+/* Браузер сам обводит первую кнопку окна, и она выглядит выбранной: фокус отдаём самому окну */
+function openDlg(){D.showModal();D.focus();D.scrollTop=0}
 
 /* ── Запись голоса ── */
 let rec=null;
@@ -549,7 +567,7 @@ document.addEventListener('click',async e=>{
   if(d.take){j.sel=+d.take;return render()}
   if(d.af){albumF=d.af;return render()}
   if(d.ph)return openPh(+d.ph);
-  if(d.mdl){mk.model[mk.mode]=d.mdl;saveMk();D.close();return D._cb?D._cb():render()}
+  if(d.mdl){const was=mdl().key;if(was!==d.mdl)mk.prev[mk.mode]=was;mk.model[mk.mode]=d.mdl;saveMk();D.close();return D._cb?D._cb():render()}
   if(d.next){b.textContent='Переношу кадр';try{return nextWith(d.next,await asPhoto(j.takes[j.sel]))}catch(x){b.textContent='Кадр уже убран с сервера, возьми его из чата';return}}
   if(d.phNext){b.textContent='Достаю оригинал';const r=await api('/api/gen/hist-src',{id:D._x.id});if(!r.ok){$('#der').innerHTML='<div class="err">Оригинал остался в чате с ботом. Сохрани его в галерею и выбери как обычное фото.</div>';b.remove();return}
     return nextWith(d.phNext,await asPhoto({url:'/genimg?t='+r.token}))}
@@ -561,7 +579,8 @@ document.addEventListener('click',async e=>{
     case'run':return run(b);
     case'rec':return record();
     case'media':return media();
-    case'again':{const n={...j,takes:j.takes,job:null,msg:null,items:null};if(j.st!=='done')jobs=jobs.filter(x=>x!==j);if(j.price>B.credits)return buy();trail.pop();return start(n,b)}
+    case'again':if(j.st==='done')return askAgain(j);
+    case'again-yes':{if(D.open)D.close();const n={...j,takes:j.takes,job:null,msg:null,items:null};if(j.st!=='done')jobs=jobs.filter(x=>x!==j);if(j.price>B.credits)return buy();trail.pop();return start(n,d.a==='again'?b:null)}
     case'edit':if(j.form){F={...j.form};return show('tool')}return show('make');
     case'other':mk.mode=j.mode;mk.text[j.mode]=j.cap;if(j.src)mk.photo=j.src;return models(()=>show('make'));
     case'save':return save(j.takes[j.sel],j.takes[j.sel].kind==='video');
@@ -581,6 +600,18 @@ async function keepDraft(){const j=cur.s==='job'&&jobs.find(x=>x.id===cur.id);if
   if(s!=='tool'&&s!=='make')return;try{await idb('readwrite',o=>o.put({t:Date.now(),s,F,photo:mk.photo},who()))}catch(e){}}
 async function takeDraft(){try{const d=await idb('readonly',o=>o.get(who()));if(!d)return;await idb('readwrite',o=>o.delete(who()));if(Date.now()-d.t<36e5){mk.photo=d.photo;if(d.F)F=d.F;return d.s==='tool'&&!(F&&tool(F.key))?null:d.s}}catch(e){}}
 async function buy(){await keepDraft();try{tg.openTelegramLink('https://t.me/'+(B.bot||'neirosetkaa_bot')+'?start=credits');tg.close()}catch(e){}}
+
+/* ── Кнопка «скрыть клавиатуру»: лежит прямо над ней, пока человек печатает ── */
+(()=>{
+  const k=$('#kbh'),vv=window.visualViewport,field=e=>!!e&&(e.tagName==='TEXTAREA'||e.tagName==='INPUT'&&!['file','checkbox','radio','range'].includes(e.type));
+  const touch=matchMedia('(pointer:coarse)').matches;let t;
+  const place=()=>{k.style.bottom=(vv?Math.max(0,innerHeight-vv.height-vv.offsetTop):0)+10+'px'};
+  const on=v=>{k.hidden=!v;document.body.classList.toggle('typing',v);if(v)place()};
+  document.addEventListener('focusin',e=>{if(touch&&field(e.target)){clearTimeout(t);on(true)}});
+  document.addEventListener('focusout',()=>{clearTimeout(t);t=setTimeout(()=>{if(!field(document.activeElement))on(false)},120)});
+  k.addEventListener('pointerdown',e=>{e.preventDefault();document.activeElement?.blur();on(false)});
+  if(vv){vv.addEventListener('resize',place);vv.addEventListener('scroll',place)}
+})();
 
 /* ── Запуск ── */
 async function boot(){const d=await api('/api/gen/boot');if(d.ok){B={...B,...d};setCr(d.credits)}return d}

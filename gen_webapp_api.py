@@ -97,10 +97,9 @@ def _models(kind, models):
         if kind in ("video", "anim"):
             card["aspects"] = model.get("aspects") or _ASPECTS
             duration = model.get("duration") or 8
-            if kind == "video":
-                prices = model.get("durations") or {duration: (card["credits"],)}
-                card["durations"] = [dict(d=d, credits=int(p[0])) for d, p in sorted(prices.items())]
-            else:
+            prices = model.get("durations") or {duration: (card["credits"],)}
+            card["durations"] = [dict(d=d, credits=int(p[0])) for d, p in sorted(prices.items())]
+            if kind == "anim":
                 card.update(duration=duration, two_frames=bool(model.get("two_frames")))
         cards.append(card)
     return cards

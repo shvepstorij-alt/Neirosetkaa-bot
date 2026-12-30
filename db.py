@@ -2065,6 +2065,20 @@ async def load_prices_from_db():
         except Exception as _e39:
             logging.warning(f"gen_prices_v39 skipped: {_e39}")
 
+        # Часть 40 (30.12.2026): у Gemini Omni и Grok появился выбор 5/10/15 сек, базовая
+        # цена теперь за 5 секунд (была за 8 и 6). Цену, которую поставил админ, не трогаем.
+        try:
+            if await conn.fetchval("SELECT value FROM settings WHERE key='gen_prices_v40'") != "1":
+                for _k40, _was40, _now40 in (("vid_lite", 169, 109), ("vid_fast", 259, 159), ("vid_pro", 519, 329),
+                                             ("anim_veo", 259, 159), ("grok_vid", 49, 45)):
+                    await conn.execute("UPDATE bot_gen_prices SET credits=$1 WHERE model_key=$2 AND credits=$3",
+                                       _now40, _k40, _was40)
+                await conn.execute(
+                    "INSERT INTO settings (key, value) VALUES ('gen_prices_v40','1') "
+                    "ON CONFLICT (key) DO UPDATE SET value='1'")
+        except Exception as _e40:
+            logging.warning(f"gen_prices_v40 skipped: {_e40}")
+
         # Цены на генерации + список отключённых моделей
         rows_gen = await conn.fetch("SELECT * FROM bot_gen_prices")
         if rows_gen:

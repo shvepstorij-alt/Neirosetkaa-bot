@@ -822,13 +822,24 @@ def _fal_video_payload(model_id: str, prompt: str, aspect_ratio: str, duration: 
     return {"prompt": prompt, "aspect_ratio": aspect_ratio}
 
 
+def _fallback_fits(fallback_id: str, duration: int) -> bool:
+    """Прежние версии снимают не длиннее 10 секунд: за 15 оплаченных отдать 10 нельзя."""
+    return int(duration or 0) <= 10 or not any(
+        x in fallback_id for x in ("v2.5-turbo", "wan/v2.2", "gemini-omni-flash/v1.1"))
+
+
+def _video_polls(duration: int) -> int:
+    """Сколько раз спрашивать готовность: длинные ролики считаются дольше (потолок 30 минут)."""
+    return 165 if int(duration or 0) >= 15 else 150
+
+
 async def api_generate_fal_video(prompt: str, model_id: str, aspect_ratio: str = "16:9",
                                   duration: int = 5, resolution: str = "",
                                   model_name: str = "", _no_fallback: bool = False) -> bytes:
     """Генерация видео через fal.ai queue API (submit → status → result → скачивание)."""
     _name = model_name or _model_name(model_id)
     _fb = "" if _no_fallback else _fal_fallback_for(model_id)
-    if _fb:
+    if _fb and _fallback_fits(_fb, duration):
         try:
             return await api_generate_fal_video(prompt, model_id, aspect_ratio, duration, resolution,
                                                 model_name=_name, _no_fallback=True)
@@ -842,7 +853,7 @@ async def api_generate_fal_video(prompt: str, model_id: str, aspect_ratio: str =
     logging.info(f"fal.ai video START: model={model_id} duration={duration}s aspect={aspect_ratio} "
                  f"res={resolution or '-'} prompt_len={len(prompt)}")
     # Kling Pro реально долгий — до 25 минут на 10 секунд видео.
-    result = await _fal_queue_run(model_id, payload, poll_max=150, model_name=_name, prompt=prompt,
+    result = await _fal_queue_run(model_id, payload, poll_max=_video_polls(duration), model_name=_name, prompt=prompt,
                                   interval=10, first_wait=15, queue_limit_sec=360,
                                   log_tag="fal video")
     request_id = result.get("_request_id", "")
@@ -1200,6 +1211,8 @@ async def api_fal_animate_image(image_bytes: bytes, prompt: str, model_id: str,
     _fb = "" if _no_fallback else _fal_fallback_for(model_id)
     if _fb and last_bytes and "wan/v2.2" in _fb:
         _fb = ""  # Wan 2.2 не умеет конечный кадр — резерв выдал бы не то, за что заплатили
+    if _fb and not _fallback_fits(_fb, duration):
+        _fb = ""
     if _fb:
         try:
             return await api_fal_animate_image(image_bytes, prompt, model_id, duration, aspect_ratio,
@@ -1214,7 +1227,7 @@ async def api_fal_animate_image(image_bytes: bytes, prompt: str, model_id: str,
     last = _fal_image_ref(last_bytes, model_id) if last_bytes else ""
     try:
         payload = _fal_anim_payload(model_id, first, prompt, duration, aspect_ratio, last, resolution)
-        result = await _fal_queue_run(model_id, payload, poll_max=150, model_name=_name, prompt=prompt,
+        result = await _fal_queue_run(model_id, payload, poll_max=_video_polls(duration), model_name=_name, prompt=prompt,
                                       interval=8, first_wait=10, queue_limit_sec=360,
                                       log_tag="fal anim")
     finally:
@@ -1347,7 +1360,7 @@ def _clean_name(m: dict) -> str:
 
 async def api_animate_by_model(m: dict, first_bytes: bytes, prompt: str,
                                aspect_ratio: str = "16:9",
-                               last_bytes: bytes | None = None) -> bytes:
+                               last_bytes: bytes | None = None, duration: int = 0) -> bytes:
     """Анимация фото по описанию модели из ANIM_MODELS (бот и мини-апп — один путь).
 
     Для Gemini Omni при сбое НОВОГО эндпоинта (не при отказе по содержанию)
@@ -1361,7 +1374,7 @@ async def api_animate_by_model(m: dict, first_bytes: bytes, prompt: str,
                                        resolution=m.get("resolution") or "720p", model_name=_name)
     try:
         return await api_fal_animate_image(first_bytes, prompt, m["model_id"],
-                                           duration=int(m.get("duration", 5) or 5),
+                                           duration=int(duration or m.get("duration") or 5),
                                            aspect_ratio=aspect_ratio, last_bytes=_last,
                                            resolution=m.get("resolution", ""), model_name=_name)
     except GenError as ge:
