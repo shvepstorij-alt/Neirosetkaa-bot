@@ -127,6 +127,9 @@ def _media_duration(path: str) -> float:
     return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0.0
 
 
+TELEGRAM_VIDEO_MAX = 48 * 1024 * 1024
+
+
 async def compress_video(vid_bytes: bytes, target_mb: float = 45.0) -> bytes:
     """Сжимает видео через ffmpeg чтобы уложиться в лимит Telegram (50 МБ).
     Уменьшает битрейт пропорционально целевому размеру.
@@ -145,7 +148,8 @@ async def compress_video(vid_bytes: bytes, target_mb: float = 45.0) -> bytes:
         target_kbps = max(500, target_kbps)  # минимум 500 kbps для приемлемого качества
         result = await asyncio.to_thread(subprocess.run, [
             ffmpeg_bin(), "-y", "-i", fin_path,
-            "-c:v", "libx264", "-b:v", f"{target_kbps}k",
+            "-c:v", "libx264", "-preset", "veryfast", "-b:v", f"{target_kbps}k",
+            "-maxrate", f"{target_kbps}k", "-bufsize", f"{target_kbps}k",
             "-c:a", "aac", "-b:a", "128k",
             "-movflags", "+faststart",
             fout_path
@@ -300,6 +304,14 @@ async def _fal_download(url: str, *, model_name: str, model_id: str, kind: str =
                     else:
                         _b = await _r.read()
                         if len(_b) >= min_bytes:
+                            if kind == "video":
+                                import gen_files
+                                gen_files.note(url)
+                            if kind == "video" and len(_b) > TELEGRAM_VIDEO_MAX:
+                                # Длинный ролик в 1080p: лучше чуть сжать и прислать в чат,
+                                # чем давать ссылку стороннего хостинга на 24 часа.
+                                _small = await compress_video(_b)
+                                return _small if min_bytes <= len(_small) < len(_b) else _b
                             return _b
                         _last = f"слишком маленький файл ({len(_b)} байт)"
         except asyncio.TimeoutError:

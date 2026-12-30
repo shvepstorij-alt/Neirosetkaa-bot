@@ -471,13 +471,25 @@ function run(btn){
   start({title:tr?tr.title:name,cap:name,kind:v?'video':'image',path:F.key==='upscale'?'/api/gen/upscale':'/api/gen/tool',route:'/api/gen/job',body,price:p,src:F.photos[0],est:v?(c.est||150):(c.est||25),form:{...F}},btn);
 }
 async function asPhoto(x){return fit(await(await fetch(x.url)).blob())}
-function save(x,vid){
-  const url=x.ext?x.url:new URL(x.url,location.origin).href;
-  try{if(!x.ext&&tg.isVersionAtLeast('8.0')&&tg.downloadFile){tg.downloadFile({url,file_name:vid?'fotobudka.mp4':'fotobudka.png'});return}}catch(e){}
+async function save(x,vid,b){ // x: свежий снимок {url,fid} или запись альбома {id,fid}
+  const was=b&&b.textContent;if(b){b.disabled=true;b.textContent='Готовлю файл'}
+  let url=x.url||'',name=vid?'neirosetka.mp4':'neirosetka.png',msg='';
+  if(url&&!x.ext){try{const r=await fetch(url,{method:'HEAD'});if(!r.ok)url='';else if((r.headers.get('content-type')||'').includes('jpeg'))name='neirosetka.jpg'}catch(e){url=''}}
+  if(!url){const r=await api('/api/gen/file',x.fid?{fid:x.fid}:{id:x.id});if(r.ok){url=r.url;name=r.name}else msg=plain(r.msg)||'Файл не открылся. Он есть в чате с ботом.'}
+  if(b){b.disabled=false;b.textContent=was}
+  if(!url)return toast(msg,5000);
+  if(!x.ext){const u=new URL(url,location.origin);u.searchParams.set('dl','1');url=u.href}
+  try{if(!x.ext&&tg.isVersionAtLeast('8.0')&&tg.downloadFile){tg.downloadFile({url,file_name:name});return}}catch(e){}
   try{tg.openLink(url);return}catch(e){}
   window.open(url,'_blank');
 }
-function toast(t){const n=$('#tray');const b=document.createElement('button');b.textContent=t;n.prepend(b);setTimeout(()=>b.remove(),2600)}
+async function toChat(x,b){
+  b.disabled=true;b.textContent='Отправляю';
+  const r=await api('/api/gen/to-chat',x.fid?{fid:x.fid}:{id:x.id});
+  b.textContent=r.ok?'Отправили в чат':'Прислать в чат';b.disabled=!!r.ok;
+  if(!r.ok)toast(plain(r.msg)||'Не получилось прислать. Попробуй ещё раз.',5000);
+}
+function toast(t,ms=2600){const w=D.open&&$('#der');if(w){w.innerHTML=`<div class="err ok">${esc(t)}</div>`;w.scrollIntoView({block:'center'});return}const n=$('#tray');const b=document.createElement('button');b.textContent=t;n.prepend(b);setTimeout(()=>b.remove(),ms)}
 
 /* ── Альбом ── */
 async function loadAlbum(){
@@ -490,13 +502,14 @@ function album(){
   const l=albumList();
   return head('Альбом')+`<div class="sw">${[['all','Все'],['image','Фото'],['video','Видео'],['fav','Любимые']].map(([k,t])=>`<button data-af="${k}" class="${k===albumF?'on':''}">${t}</button>`).join('')}</div>
   <div class="film">${!H?'<p class="empty">Достаём снимки</p>':H.bad?`<p class="empty">${esc(H.bad)}</p>`:l.length?l.map((x,i)=>`<button data-ph="${i}" aria-label="${esc(x.prompt||'Снимок')}">${x.uri?`<img src="${esc(x.uri)}" alt="" loading="lazy">`:`<span class="nv">${esc((x.prompt||'ролик').slice(0,40))}</span>`}${x.kind==='video'?px('play'):''}</button>`).join(''):`<p class="empty">${albumF==='fav'?'Здесь будут снимки, которые ты отметишь кнопкой «В избранное».':'Плёнка пока чистая. Первый кадр появится здесь сразу после съёмки.'}</p>`}</div>
-  ${H&&!H.bad&&!l.length&&albumF!=='fav'?'<button class="go" data-tab="home">Снять первый кадр</button>':'<p class="small soft" style="margin-top:14px">Храним последние 40 снимков и 30 любимых. Файлы в полном размере лежат в чате с ботом.</p>'}`;
+  ${H&&!H.bad&&!l.length&&albumF!=='fav'?'<button class="go" data-tab="home">Снять первый кадр</button>':'<p class="small soft" style="margin-top:14px">Храним последние 40 снимков и 30 любимых. Открой снимок, чтобы скачать его в полном размере или прислать в чат.</p>'}`;
 }
 function openPh(i){
   const x=albumList()[i];if(!x)return;D._x=x;
   D.innerHTML=`<h2>${x.kind==='video'?'Ролик':'Снимок'}</h2>${x.kind==='video'?`<video class="big" src="/genvidf?fid=${encodeURIComponent(x.fid||'')}" poster="${esc(x.uri||'')}" controls playsinline></video>`:`<img class="big" src="${esc(x.uri)}" alt="">`}
   <p style="margin-top:12px">${esc(x.prompt||'')}</p><div id="der"></div>
-  <div class="row">${x.kind==='image'&&!x.fav?'<button class="kb" data-ph-next="anim">Оживить</button><button class="kb" data-ph-next="edit">Поправить словами</button><button class="kb" data-ph-next="upscale">Улучшить 4x</button>':''}${canRepeat(x)?'<button class="kb" data-a="repeat">Повторить</button>':x.prompt&&!x.fav?'<button class="kb" data-a="reuse">Взять описание</button>':''}<button class="kb" data-a="del">${x.fav?'Убрать из любимых':'Удалить из альбома'}</button><button class="kb" data-a="close">Закрыть</button></div>`;
+  ${x.fid?'<button class="go" data-a="ph-save">Скачать</button>':''}
+  <div class="row">${x.fid?'<button class="kb" data-a="ph-chat">Прислать в чат</button>':''}${x.kind==='image'&&!x.fav?'<button class="kb" data-ph-next="anim">Оживить</button><button class="kb" data-ph-next="edit">Поправить словами</button><button class="kb" data-ph-next="upscale">Улучшить 4x</button>':''}${canRepeat(x)?'<button class="kb" data-a="repeat">Повторить</button>':x.prompt&&!x.fav?'<button class="kb" data-a="reuse">Взять описание</button>':''}<button class="kb" data-a="del">${x.fav?'Убрать из любимых':'Удалить из альбома'}</button><button class="kb" data-a="close">Закрыть</button></div>`;
   openDlg();
 }
 function askPay(j){
@@ -625,7 +638,9 @@ document.addEventListener('click',async e=>{
     case'pay-yes':{const p=D._pay;D._pay=null;D.close();return p&&start(p,null,true)}
     case'edit':if(j.form){F={...j.form};return show('tool')}return show('make');
     case'other':mk.mode=j.mode;mk.text[j.mode]=j.cap;if(j.src){mk.photo=j.src;mk.last=j.last||null}return models(()=>show('make'));
-    case'save':return save(j.takes[j.sel],j.takes[j.sel].kind==='video');
+    case'save':return save(j.takes[j.sel],j.takes[j.sel].kind==='video',b);
+    case'ph-save':return save({id:D._x.id,fid:D._x.fid},D._x.kind==='video',b);
+    case'ph-chat':return toChat(D._x,b);
     case'fav':{b.disabled=true;let r;try{r=await api('/api/gen/fav-add',{uri:await thumb(j.takes[j.sel].url)})}catch(x){r={}}b.textContent=r.ok?'В избранном':'Не сохранилось, нажми ещё раз';b.disabled=!!r.ok;H=null;return}
     case'story':try{tg.shareToStory(new URL(j.takes[j.sel].url,location.origin).href)}catch(x){}return;
     case'repeat':return repeat(D._x.repeat);

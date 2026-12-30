@@ -1733,18 +1733,36 @@ function _histOpen(id){
       +(it.prompt?'<div class="o-s" style="margin:8px 0">'+_h(it.prompt)+'</div>':'')
       +'<div style="display:flex;gap:8px;margin-top:8px">'
       +'<div class="plan-buy" style="flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text)" onclick="_histClose()">Закрыть</div>'
-      +'<div class="plan-buy" style="flex:1" onclick="_openUrl(\''+src+'\')">⬇️ Скачать</div></div></div>';
+      +'<div class="plan-buy" style="flex:1" onclick="_histDl(\''+it.id+'\',this)">⬇️ Скачать</div></div></div>';
   } else {
     window._lastGenUri=it.uri; window._lastGenToken='';
     m.innerHTML='<div class="pm-card"><div class="gen-img"><img src="'+it.uri+'"></div>'
       +(it.prompt?'<div class="o-s" style="margin:8px 0">'+_h(it.prompt)+'</div>':'')
       +'<div style="display:flex;gap:8px;margin-top:8px">'
       +'<div class="plan-buy" style="flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text)" onclick="_histClose()">Закрыть</div>'
-      +'<div class="plan-buy" style="flex:1" onclick="_dlUri()">⬇️ Скачать</div></div></div>';
+      +'<div class="plan-buy" style="flex:1" onclick="_histDl(\''+it.id+'\',this)">⬇️ Скачать</div></div></div>';
   }
   m.style.display='flex';
 }
 function _histClose(){ var m=document.getElementById('gen-modal'); if(m) m.style.display='none'; }
+function _saveFile(url,fn){
+  var u=new URL(url,location.origin); u.searchParams.set('dl','1');
+  try{ if(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('8.0')&&tg.downloadFile){ tg.downloadFile({url:u.href,file_name:fn}); return; } }catch(e){}
+  _openUrl(u.href);
+}
+// Полный размер: фото из Telegram, большое видео с сервера поставщика
+function _histDl(id,btn){
+  var it=(window._histMap||{})[id]; if(!it) return;
+  if(!it.fid){ _dlUri(); return; }
+  if(btn) btn.textContent='Готовлю файл…';
+  var back=function(){ if(btn) btn.textContent='⬇️ Скачать'; };
+  _api('/api/gen/file',{id:it.id}).then(function(d){
+    if(d&&d.ok){ back(); _saveFile(d.url,d.name); return; }
+    if(d&&(d.error==='big'||d.error==='nosrc')) return _api('/api/gen/to-chat',{id:it.id}).then(function(r){
+      if(btn) btn.textContent=(r&&r.ok)?'Отправили в чат бота':'Файл в чате бота'; });
+    back();
+  }).catch(back);
+}
 function _dlUri(){
   var uri=window._lastGenUri; if(!uri) return;
   try{ var a=document.createElement('a'); a.href=uri; a.download='neirosetka.jpg'; document.body.appendChild(a); a.click(); a.remove(); return; }catch(e){}
@@ -1987,7 +2005,7 @@ function doGenEdit(){
     if(d&&d.ok&&d.img){
       window._lastGenUri=d.img; window._lastGenToken=d.token||'';
       _setLast('edit',{kind:'image',img:d.img,token:(d.token||''),credits:d.credits,prompt:p});
-      _histSave(d.img,p);
+      _histSave(d.img,p,d.fid);
       window._editBusy=false; renderGen(); return;
     } else if(d&&d.error==='credits'){ res.innerHTML='<div class="pm-err">Не хватает кредитов (нужно '+(d.need||'')+', есть '+(d.have||0)+'). Пополни в «Каталоге».</div>'; }
     else if(d&&String(d.error||'').indexOf('auth')===0){ res.innerHTML=_authFixHtml(); }
@@ -2066,7 +2084,7 @@ function doGen(){
     if(d&&d.ok&&d.img){
       window._lastGenUri=d.img; window._lastGenToken=d.token||'';
       _setLast('photo',{kind:'image',img:d.img,token:(d.token||''),credits:d.credits,prompt:p});
-      _histSave(d.img,p);
+      _histSave(d.img,p,d.fid);
       window._genBusy=false; renderGen(); return;
     } else if(d&&d.error==='credits'){
       res.innerHTML='<div class="pm-err">Не хватает кредитов (нужно '+(d.need||'')+', есть '+(d.have||0)+'). Пополни в «Каталоге».</div>';
@@ -2080,13 +2098,13 @@ function doGen(){
     _done();
   }).catch(function(){ var r2=document.getElementById('gen-result'); if(r2) r2.innerHTML='<div class="pm-err">Ошибка сети. Кредиты не списаны, попробуй ещё раз.</div>'; _done(); });
 }
-function _histSave(uri,prompt){
+function _histSave(uri,prompt,fid){
   try{
     var img=new Image();
     img.onload=function(){
       var mx=320, sc=Math.min(1,mx/img.width), w=Math.round(img.width*sc), h=Math.round(img.height*sc);
       var c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
-      _api('/api/gen/hist-add',{uri:c.toDataURL('image/jpeg',0.82),prompt:prompt||''});
+      _api('/api/gen/hist-add',{uri:c.toDataURL('image/jpeg',0.82),prompt:prompt||'',fid:fid||''});
     };
     img.src=uri;
   }catch(e){}
@@ -2095,11 +2113,7 @@ function _histSave(uri,prompt){
 function _dl(kind){
   var t=window._lastGenToken;
   var fn=(kind==='video')?'neirosetka.mp4':'neirosetka.png';
-  if(t){ var url=location.origin+'/genimg?t='+t;
-    try{ if(tg&&tg.downloadFile){ tg.downloadFile({url:url, file_name:fn}); return; } }catch(e){}
-    try{ if(tg&&tg.openLink){ tg.openLink(url); return; } }catch(e){}
-    try{ window.open(url,'_blank'); return; }catch(e){}
-  }
+  if(t){ _saveFile('/genimg?t='+t,fn); return; }
   // запас: картинка уже в чате бота
 }
 function _favAdd(){

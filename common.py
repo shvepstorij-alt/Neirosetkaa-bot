@@ -24058,6 +24058,13 @@ def _genimg_put(_b: bytes, _mime: str) -> str:
     import time as _t, secrets as _sec
     _tok = _sec.token_urlsafe(10)
     _GENIMG_CACHE[_tok] = (_b, _mime, _t.time())
+    # Ролики на 30 секунд весят десятки МБ: держим в памяти не больше 400 МБ, старые убираем.
+    # Скачать их можно и потом: из Telegram или у поставщика (gen_files).
+    _size = sum(len(_v[0]) for _v in _GENIMG_CACHE.values())
+    for _k in list(_GENIMG_CACHE):
+        if _size <= 400 * 1024 * 1024 or _k == _tok:
+            break
+        _size -= len(_GENIMG_CACHE.pop(_k)[0])
     if len(_GENIMG_CACHE) > 300:
         _now = _t.time()
         for _k in list(_GENIMG_CACHE.keys()):
@@ -24090,7 +24097,8 @@ async def tg_file_proxy_url(file_id: str, mime: str = "image/jpeg") -> str:
 def _bytes_response(data: bytes, mime: str, filename: str, request: web.Request) -> web.Response:
     """Отдача байтов с поддержкой Range (нужно для inline-видео на iOS)."""
     total = len(data)
-    _base_h = {"Accept-Ranges": "bytes", "Content-Disposition": 'inline; filename="' + filename + '"'}
+    import gen_files
+    _base_h = {"Accept-Ranges": "bytes", **gen_files.download_headers(request, filename)}
     rng = request.headers.get("Range", "")
     if rng.startswith("bytes="):
         try:
@@ -24132,14 +24140,20 @@ async def genvidf_handler(request: web.Request) -> web.Response:
         if _c and (_t.time() - _c[1] < 3600):
             _data = _c[0]
         else:
-            _f = await bot.get_file(_fid)
+            try:
+                _f = await bot.get_file(_fid)
+            except Exception:
+                # Больше 20 МБ Telegram боту не отдаёт: берём оригинал у поставщика.
+                import gen_files
+                _src = await gen_files.source(_fid)
+                if not _src:
+                    raise
+                return await gen_files.stream(_src, request)
             _buf = await bot.download_file(_f.file_path)
             _data = _buf.read() if hasattr(_buf, "read") else _buf
             _GENVIDF_CACHE[_fid] = (_data, _t.time())
-            if len(_GENVIDF_CACHE) > 60:
-                for _k in list(_GENVIDF_CACHE.keys()):
-                    if _t.time() - _GENVIDF_CACHE[_k][1] > 3600:
-                        _GENVIDF_CACHE.pop(_k, None)
+            while len(_GENVIDF_CACHE) > 12:
+                _GENVIDF_CACHE.pop(next(iter(_GENVIDF_CACHE)))
         return _bytes_response(_data, "video/mp4", "video.mp4", request)
     except Exception as _e:
         logging.error(f"genvidf: {_e}")
@@ -24249,6 +24263,7 @@ async def api_gen_image_handler(request: web.Request) -> web.Response:
             _fid = _sent.photo[-1].file_id if _sent and _sent.photo else None
         except Exception:
             pass
+        _fid = await _send_original(uid, _img) or _fid
         _mime = "image/jpeg" if (len(_img) > 2 and _img[0] == 0xFF and _img[1] == 0xD8) else "image/png"
         import base64 as _b64
         _uri = "data:" + _mime + ";base64," + _b64.b64encode(_img).decode()
@@ -24257,6 +24272,18 @@ async def api_gen_image_handler(request: web.Request) -> web.Response:
     except Exception as _e:
         logging.error(f"api_gen_image: {_e}")
         return web.json_response({"ok": False, "error": "server"}, status=500)
+
+
+async def _send_original(uid, data: bytes) -> str:
+    """Фото файлом: обычное фото Telegram ужимает, а скачать нужен полный размер."""
+    try:
+        _jpg = data[:2] == b"\xff\xd8"
+        _doc = await bot.send_document(int(uid), BufferedInputFile(data, "neirosetka." + ("jpg" if _jpg else "png")),
+                                       caption="📎 Оригинал без сжатия", disable_content_type_detection=True)
+        return _doc.document.file_id if _doc and _doc.document else ""
+    except Exception as _e:
+        logging.warning(f"webgen original: {type(_e).__name__}")
+        return ""
 
 
 _GENVID_JOBS = {}  # job_id -> {status, token, url, err, credits, size_mb, ts}
@@ -24275,6 +24302,8 @@ async def _run_video_job(job_id, uid, key, m, prompt, aspect, duration, cost):
     from db import add_credits as _add_cr, get_credits as _get_cr, log_gen as _log_gen
     try:
         from generation_api import api_generate_video as _gv
+        import gen_files
+        _box = gen_files.track()
         try:
             from generation_api import upload_large_file as _upl
         except Exception:
@@ -24310,6 +24339,7 @@ async def _run_video_job(job_id, uid, key, m, prompt, aspect, duration, cost):
                                              caption=_cap, supports_streaming=True)
                 try:
                     _fid = _sent.video.file_id if _sent and _sent.video else None
+                    await gen_files.remember(_fid, _box)
                 except Exception:
                     _fid = None
             except Exception as _se:
@@ -24531,6 +24561,7 @@ async def api_gen_edit_handler(request: web.Request) -> web.Response:
             _fid = _sent.photo[-1].file_id if _sent and _sent.photo else None
         except Exception:
             pass
+        _fid = await _send_original(uid, _out) or _fid
         _mime = "image/jpeg" if (len(_out) > 2 and _out[0] == 0xFF and _out[1] == 0xD8) else "image/png"
         import base64 as _b64
         _uri = "data:" + _mime + ";base64," + _b64.b64encode(_out).decode()
@@ -24546,6 +24577,8 @@ async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, du
     from db import add_credits as _add_cr, get_credits as _get_cr, log_gen as _log_gen
     try:
         from generation_api import api_animate_by_model as _anim_m
+        import gen_files
+        _box = gen_files.track()
         vid = await _anim_m(m, img_bytes, prompt, aspect, last_bytes, duration=duration)
         if not vid or len(vid) < 1000:
             raise Exception("empty")
@@ -24577,6 +24610,7 @@ async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, du
                                              caption=_cap, supports_streaming=True)
                 try:
                     _fid = _sent.video.file_id if _sent and _sent.video else None
+                    await gen_files.remember(_fid, _box)
                 except Exception:
                     _fid = None
             except Exception as _se:

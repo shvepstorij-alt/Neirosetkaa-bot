@@ -11,6 +11,7 @@ import tempfile
 import time
 from functools import wraps
 from pathlib import Path
+from urllib.parse import quote
 
 from aiohttp import web
 from aiogram.types import BufferedInputFile, InputMediaDocument
@@ -19,6 +20,7 @@ from PIL import Image, ImageOps
 import common
 import config
 import db
+import gen_files
 import gen_tools as tools
 import generation_api as api
 import handlers_tools as chat
@@ -34,7 +36,7 @@ def register_routes(app):
     app.router.add_get("/webapp/gen", page)
     for path, handler in (
         ("boot", boot), ("tool", tool), ("upscale", upscale), ("job", job_status),
-        ("hist-del", hist_del), ("hist-src", hist_src),
+        ("hist-del", hist_del), ("hist-src", hist_src), ("file", file_link), ("to-chat", to_chat),
     ):
         app.router.add_post("/api/gen/" + path, handler)
 
@@ -427,6 +429,7 @@ async def _run_job(job, state, cost, data, images, media):
     key = data["key"]
     video = state["kind"] == "video"
     try:
+        box = gen_files.track()
         title = "Улучшить фото 4x" if key == "clarity_4x" else chat._name(data)
         result = await _generate(data, images, media)
         files = result if isinstance(result, list) else [result]
@@ -447,6 +450,8 @@ async def _run_job(job, state, cost, data, images, media):
     state["items"] = items
     try:
         await _complete(job, state, cost, key, files, title)
+        if video:
+            await gen_files.remember(items[0]["fid"], box)
     finally:
         state["status"] = "done"
 
@@ -592,6 +597,56 @@ async def hist_del(uid, body):
     return {}
 
 
+async def _history_file(uid, body):
+    """Файл из альбома самого клиента: по номеру записи или по file_id."""
+    pool = await db.get_pool()
+    fid = body.get("fid")
+    if isinstance(fid, str) and 0 < len(fid) <= 400:
+        row = await pool.fetchrow("SELECT fid, kind FROM gen_history WHERE fid=$1 AND user_id=$2 LIMIT 1", fid, uid)
+    else:
+        row = await pool.fetchrow("SELECT fid, kind FROM gen_history WHERE id=$1 AND user_id=$2", _history_id(body), uid)
+    if not row or not row["fid"]:
+        raise Invalid("nosrc", "Полного файла здесь уже нет. Он остался в чате с ботом.", 200)
+    return row["fid"], row["kind"] == "video"
+
+
+@_post
+async def file_link(uid, body):
+    """Ссылка на скачивание в полном размере."""
+    fid, video = await _history_file(uid, body)
+    if not video:
+        raw = await _original(fid)
+        mime = api._mime_of(raw)
+        return dict(url="/genimg?t=" + common._genimg_put(raw, mime),
+                    name="neirosetka." + ("jpg" if "jpeg" in mime else "png"))
+    try:
+        await common.bot.get_file(fid)
+    except Exception as exc:   # больше 20 МБ: нужен оригинал у поставщика
+        url = await gen_files.source(fid)
+        if not url or not await gen_files.alive(url):
+            raise Invalid("big", "Ролик большой и хранится только в Telegram. Нажми «Прислать в чат» и сохрани его оттуда.",
+                          200) from exc
+    return dict(url="/genvidf?fid=" + quote(fid, safe=""), name="neirosetka.mp4")
+
+
+@_post
+async def to_chat(uid, body):
+    """Ещё раз прислать работу из альбома в чат. Размер не важен: файл уже в Telegram."""
+    fid, video = await _history_file(uid, body)
+    try:
+        if video:
+            await common.bot.send_video(uid, fid, supports_streaming=True)
+        else:
+            try:
+                await common.bot.send_document(uid, fid)
+            except Exception:      # у старых записей сохранено фото, а не файл
+                await common.bot.send_photo(uid, fid)
+    except Exception as exc:
+        logging.warning("Фотобудка: повтор в чат uid=%s: %s", uid, type(exc).__name__)
+        raise Invalid("send", "Не получилось прислать. Открой чат с ботом, нажми «Старт» и попробуй ещё раз.", 200) from exc
+    return {}
+
+
 @_post
 async def hist_src(uid, body):
     record = _history_id(body)
@@ -600,6 +655,11 @@ async def hist_src(uid, body):
                               record, uid)
     if not fid:
         raise Invalid("nosrc", "Оригинал фото недоступен.", 200)
+    raw = await _original(fid)
+    return dict(token=common._genimg_put(raw, api._mime_of(raw)))
+
+
+async def _original(fid):
     try:
         file = await common.bot.get_file(fid)
         buf = await common.bot.download_file(file.file_path)
@@ -608,5 +668,5 @@ async def hist_src(uid, body):
         await asyncio.to_thread(_check_image, raw)
     except Exception as exc:
         raise Invalid("nosrc", "Не удалось загрузить оригинал фото.", 200) from exc
-    return dict(token=common._genimg_put(raw, api._mime_of(raw)))
+    return raw
 

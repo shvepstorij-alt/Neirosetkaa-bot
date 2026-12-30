@@ -647,7 +647,7 @@ async def menu_video(cb: CallbackQuery, state: FSMContext):
         f'{tg_emoji_ui("vband_muse", "♾")} <b>Muse Video 2</b> - Meta, до 30 сек с речью, от {brand_min_credits("video", "muse")} кр\n'
         f'{tg_emoji_ui("vband_magi", "🎥")} <b>MAGI-2</b> - Full HD недорого, от {brand_min_credits("video", "magi")} кр\n'
         f'{tg_emoji_ui("vband_mischief", "😈")} <b>Mischief 2</b> - самое дешёвое, от {brand_min_credits("video", "mischief")} кр\n\n'
-        f"⏱ <i>Время генерации: 1–10 минут</i>"
+        f"⏱ <i>Время генерации: 1–10 минут, ролики от 20 секунд до 20 минут</i>"
     )
     await show_text(cb.message, text, reply_markup=kb_video_brands())
     await cb.answer()
@@ -2159,7 +2159,7 @@ def _anim_menu_view(cr: int, back_row=None):
         f"🏃 <b>Анимировать фото</b>\n\n"
         f"💵 Баланс: <b>{cr} кр</b>\n\n"
         + "\n\n".join(lines) +
-        f"\n\n⏱ <i>Время генерации: 1–6 минут</i>"
+        f"\n\n⏱ <i>Время генерации: 1–6 минут, ролики от 20 секунд до 20 минут</i>"
     )
     rows = _anim_brand_rows()
     rows.append(back_row or kb_gen_back_row())

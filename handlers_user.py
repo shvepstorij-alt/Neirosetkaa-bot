@@ -678,7 +678,7 @@ async def reply_create_video(message: Message, state: FSMContext):
         f'{tg_emoji_ui("vband_seedance", "🎬")} <b>Seedance</b> - нативное аудио, от {brand_min_credits("video", "seedance")} кр\n'
         f'{tg_emoji_ui("vband_wan", "🌊")} <b>Wan</b> - топ open-source, от {brand_min_credits("video", "wan")} кр\n'
         f'{tg_emoji_ui("vband_grok", "⚡")} <b>Grok</b> - xAI, нативное аудио, от {brand_min_credits("video", "grok")} кр\n\n'
-        f"⏱ <i>Время генерации: 1–10 минут</i>",
+        f"⏱ <i>Время генерации: 1–10 минут, ролики от 20 секунд до 20 минут</i>",
         reply_markup=kb_video_brands(), parse_mode="HTML"
     )
 
