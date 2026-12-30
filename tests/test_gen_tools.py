@@ -25,7 +25,7 @@ def catalog():
     }
 
 
-cfg = NS(GEN_TOOLS=catalog(), DISABLED_MODELS=set(), ADMIN_ID=42, dp=Dispatcher(),
+cfg = NS(WEBAPP_BASE_URL="https://bot.test", GEN_TOOLS=catalog(), DISABLED_MODELS=set(), ADMIN_ID=42, dp=Dispatcher(),
          BOT_TOKEN="", EVOLINK_API_KEY="", FAL_API_KEY="", GEMINI_API_KEY="", MOTION_MODEL_ID="",
          _RETRY_STATUSES=set(), bot=Mock(), _photo_history={}, _video_history={},
          client_error_text=lambda e: "Ошибка", validate_gen_prompt=lambda text: (bool(text), "Нет промта"))
@@ -69,15 +69,30 @@ class CatalogTests(unittest.TestCase):
             self.assertFalse(gen.tool_visible("unknown", 42))
             self.assertTrue(gen.tool_visible("tool_multi", 5))
 
+    def test_video_trends_hidden_without_public_url(self):
+        with patch.object(cfg, "WEBAPP_BASE_URL", ""):
+            self.assertFalse(gen.tool_visible("tool_trend_video", 42))
+            self.assertTrue(gen.tool_visible("tool_trend_photo", 42))
+
     def test_trends(self):
-        self.assertEqual(len(gen.TRENDS), 12)
-        self.assertEqual(len({t["id"] for t in gen.TRENDS}), 12)
-        self.assertEqual(sum(t["kind"] == "photo" for t in gen.TRENDS), 7)
+        self.assertEqual(len(gen.TRENDS), 26)
+        self.assertEqual(len({t["id"] for t in gen.TRENDS}), 26)
+        self.assertEqual(sum(t["kind"] == "photo" for t in gen.TRENDS), 21)
         self.assertEqual(len(gen.PHOTOSHOOT_STYLES), 6)
         for t in gen.TRENDS:
             self.assertRegex(t["id"], r"^[a-z0-9_]+$")
+            if t["kind"] == "video":
+                self.assertEqual(len(t["scenes"]), 4)
+                self.assertEqual(t["scene"], t["scenes"][0][0])
+                self.assertIn("{scene}", t["template"])
+                self.assertTrue(t["motion"])
+                for code, _, text in t["scenes"]:
+                    selected = gen.with_scene(t, code)
+                    self.assertEqual(selected["scene"], code)
+                    self.assertEqual(selected["frame"], t["template"].replace("{scene}", text))
+                    self.assertNotIn("{scene}", str(selected["motion"]))
             for word in ("face", "features", "age"):
-                self.assertIn(word, t["prompt"])
+                self.assertIn(word, t["frame"] if t["kind"] == "video" else t["prompt"])
 
     def check_screen(self, text, kb):
         self.assertLessEqual(len(text), 1024)
@@ -110,18 +125,112 @@ class CatalogTests(unittest.TestCase):
 
 class Providers(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.enterContext(patch.dict(sys.modules, common=NS(WEBAPP_BASE_URL="https://bot.test")))
+        self.enterContext(patch.object(api, "FAL_API_KEY", "test"))
         self.queue = self.enterContext(patch.object(api, "_fal_queue_run", new_callable=AsyncMock))
         self.download = self.enterContext(patch.object(api, "_fal_download", new_callable=AsyncMock))
         self.queue.return_value = {"video": {"url": "https://test/video"}}
         self.download.return_value = b"video"
 
     async def test_trend_video(self):
-        trend = gen.TRENDS[-1]
-        await gen.run_trend_video(b"a", trend, "9:16")
-        self.assertEqual(self.queue.await_args.args, ("meta/muse-video-2/image-to-video", {
-            "image_url": api._data_uri(b"a"), "duration": 5, "resolution": "720p",
-            "prompt": trend["prompt"], "aspect_ratio": "9:16",
+        trend = gen.with_scene(h._TRENDS["alive"], "sea")
+        frame = png() + bytes(3 * 1024**2)
+        put = Mock(return_value="token")
+        cache = {"token": "кадр", "other": "чужое"}
+        common = NS(WEBAPP_BASE_URL="https://bot.test", _genimg_put=put, _GENIMG_CACHE=cache)
+        with patch.dict(sys.modules, common=common), patch.object(gen, "_gemini", return_value=frame) as gemini:
+            result = await gen.run_trend_video(b"photo", trend, "1:1")
+        self.assertEqual(result, b"video")
+        gemini.assert_awaited_once_with([b"photo"], trend["frame"], "9:16", "1K")
+        put.assert_called_once_with(gen._shrink(frame), "image/jpeg")
+        self.assertEqual(cache, {"other": "чужое"})  # ссылка на фото клиента закрыта
+        self.queue.assert_awaited_once()
+        self.assertEqual(self.queue.await_args.args, ("tbc/mischief/mischief-2/image-to-video", {
+            "image_url": "https://bot.test/genimg?t=token", "duration": 5, "audio": True,
+            "prompt": trend["motion"][5], "aspect_ratio": "9:16",
         }))
+
+    async def test_trend_video_length(self):
+        for seconds, extra in gen.TREND_SECONDS.items():
+            trend = gen.with_scene(h._TRENDS["runway"], "bridge")
+            with self.subTest(seconds=seconds), patch.object(gen, "_gemini", return_value=png()), \
+                    patch.object(api, "_fal_image_ref", return_value="https://x"):
+                await gen.run_trend_video(b"photo", trend, "9:16", seconds)
+            payload = self.queue.await_args.args[1]
+            self.assertEqual((payload["duration"], payload["prompt"]), (seconds, trend["motion"][seconds]))
+            self.assertEqual(gen.tool_cost("tool_trend_video", seconds), gen.tool_cost("tool_trend_video") + extra)
+
+    def test_every_video_scene_has_all_lengths(self):
+        for trend in (t for t in gen.TRENDS if t["kind"] == "video"):
+            for code, *_ in trend["scenes"]:
+                motion = gen.with_scene(trend, code)["motion"]
+                self.assertEqual(set(motion), set(gen.TREND_SECONDS), (trend["id"], code))
+                self.assertEqual(len(set(motion.values())), 3, (trend["id"], code))
+
+    async def test_trend_own_crops_from_top_and_horizontal_center(self):
+        trend = h._TRENDS["alive"]
+        for scene, size, aspect, canvas in (("", (300, 400), "16:9", (1344, 768)),
+                                             ("own", (400, 400), "9:16", (768, 1344))):
+            with self.subTest(aspect=aspect):
+                image = Image.new("RGB", size, "black")
+                image.paste("white", (size[0] // 2 - 10, 0, size[0] // 2 + 10, 20))
+                buf = io.BytesIO()
+                image.save(buf, "PNG")
+                with patch.object(gen, "_gemini") as gemini, patch.object(api, "api_fal_animate_image") as animate:
+                    await gen.run_trend_video(buf.getvalue(), gen.with_scene(trend, scene), aspect)
+                gemini.assert_not_awaited()
+                animate.assert_awaited_once()
+                self.assertEqual(animate.await_args.kwargs["aspect_ratio"], aspect)
+                self.assertTrue(animate.await_args.kwargs["_no_fallback"])
+                with Image.open(io.BytesIO(animate.await_args.args[0])) as cropped:
+                    self.assertEqual(cropped.size, canvas)
+                    self.assertGreater(cropped.getpixel((canvas[0] // 2, 1))[0], 240)
+
+    async def test_trend_frame_failure_stops_animation(self):
+        error = GenError("safety", "Отказ")
+        with patch.object(gen, "_gemini", side_effect=error) as gemini, \
+                patch.object(api, "api_fal_animate_image") as animate, self.assertRaises(GenError) as raised:
+            await gen.run_trend_video(b"photo", h._TRENDS["snow"], "16:9")
+        self.assertIs(raised.exception, error)
+        gemini.assert_awaited_once_with([b"photo"], h._TRENDS["snow"]["frame"], "16:9", "1K")
+        animate.assert_not_awaited()
+
+    async def test_trend_without_public_url_costs_nothing(self):
+        with patch.dict(sys.modules, common=NS(WEBAPP_BASE_URL="")), patch.object(gen, "_gemini") as gemini, \
+                self.assertRaises(GenError):
+            await gen.run_trend_video(b"photo", h._TRENDS["snow"], "9:16")
+        gemini.assert_not_awaited()
+        self.queue.assert_not_awaited()
+
+    async def test_trend_without_fal_key_costs_nothing(self):
+        with patch.object(api, "FAL_API_KEY", ""), patch.object(gen, "_gemini") as gemini, \
+                self.assertRaises(GenError):
+            await gen.run_trend_video(b"photo", h._TRENDS["snow"], "9:16")
+        gemini.assert_not_awaited()
+
+    def test_transparent_portrait_gets_white_background(self):
+        buf = io.BytesIO()
+        Image.new("RGBA", (90, 160), (0, 0, 0, 0)).save(buf, "PNG")
+        with Image.open(io.BytesIO(gen._portrait_frame(buf.getvalue(), "9:16"))) as frame:
+            self.assertGreater(min(frame.getpixel((50, 50))), 245)
+
+    def test_landscape_keeps_whole_vertical_portrait(self):
+        photo = Image.new("RGB", (900, 1600), "blue")
+        photo.paste("red", (0, 1500, 900, 1600))
+        buf = io.BytesIO()
+        photo.save(buf, "JPEG")
+        with Image.open(io.BytesIO(gen._portrait_frame(buf.getvalue(), "16:9"))) as frame:
+            self.assertEqual(frame.size, (1344, 768))
+            red, _, blue = frame.getpixel((672, 755))
+            self.assertGreater(red, 200)
+            self.assertLess(blue, 60)
+
+    async def test_trend_timeout(self):
+        with patch.object(gen, "_gemini", return_value=b"frame"), \
+                patch.object(api, "api_fal_animate_image", side_effect=asyncio.TimeoutError), \
+                self.assertRaises(GenError) as raised:
+            await gen.run_trend_video(b"photo", h._TRENDS["snow"], "9:16")
+        self.assertEqual(raised.exception.kind, "timeout")
 
     async def test_photoshoot(self):
         # Четыре отдельных запроса с разным планом: одним запросом кадры выходят почти одинаковыми.
@@ -235,6 +344,7 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(cfg, "GEN_TOOLS", catalog()))
         self.enterContext(patch.object(cfg, "_record_generation", Mock(), create=True))
         self.download = self.enterContext(patch.object(h, "_download", AsyncMock(return_value=b"photo")))
+        self.real_generate = h._generate
         self.generate = self.enterContext(patch.object(h, "_generate", AsyncMock(return_value=b"image")))
 
     async def ready(self):
@@ -252,6 +362,23 @@ class Flow(unittest.IsolatedAsyncioTestCase):
         self.common.release_click.assert_called_once()
         self.common.unmark_generation_active.assert_awaited_once_with(5)
         self.common.notify_admin_error.assert_awaited_once()
+
+    async def test_trend_animation_failure_refunds_once_without_recreating_frame(self):
+        self.data.update(key="tool_trend_video", trend="snow", aspect="9:16")
+        await self.ready()
+        self.generate.side_effect = self.real_generate
+        error = GenError("provider", "Ошибка видео")
+        with patch.dict(sys.modules, common=NS(WEBAPP_BASE_URL="https://bot.test")), \
+                patch.object(api, "FAL_API_KEY", "test"), \
+                patch.object(gen, "_gemini", return_value=b"frame") as gemini, \
+                patch.object(api, "api_fal_animate_image", side_effect=error) as animate:
+            await h.run_confirmed(self.cb, self.state)
+        gemini.assert_awaited_once()
+        animate.assert_awaited_once()
+        self.assertIs(self.common.notify_admin_error.await_args.args[1], error)
+        self.db.webgen_job_start.assert_awaited_once()
+        self.db.webgen_job_finish_refund.assert_awaited_once()
+        self.db.webgen_job_finish.assert_not_awaited()
 
     async def test_refused_slot(self):
         await self.ready()
@@ -426,5 +553,12 @@ class Flow(unittest.IsolatedAsyncioTestCase):
                 for btn in row:
                     self.assertLessEqual(len(btn.callback_data.encode()), 64)
             await h.tool_step(callback(rows[0][0].callback_data, self.msg), self.state)
+            if code == "greeting":
+                self.assertEqual(await self.state.get_state(), h.ToolState.length)
+                rows = self.msg.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
+                await h.tool_step(callback(rows[2][0].callback_data, self.msg), self.state)
+                data = await self.state.get_data()
+                self.assertEqual((data["seconds"], data["price"]), (15, gen.tool_cost("tool_trend_video", 15)))
+                self.assertIn("15 сек", self.msg.edit_text.await_args.args[0])
             self.assertEqual(await self.state.get_state(), h.ToolState.confirm)
         self.db.webgen_job_start.assert_not_awaited()

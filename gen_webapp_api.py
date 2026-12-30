@@ -118,6 +118,8 @@ async def boot(uid, body):
                      scenes=[dict(id=code, title=title) for code, title, _ in t["scenes"]])
                 for t in tools.TRENDS
                 if tools.tool_visible("tool_trend_" + t["kind"], uid)],
+        trend_seconds=[dict(s=s, credits=tools.tool_cost("tool_trend_video", s)) for s in tools.TREND_SECONDS
+                       if tools.tool_visible("tool_trend_video", uid)],
         styles=[dict(id=k, title=v[0]) for k, v in tools.PHOTOSHOOT_STYLES.items()],
         upscale=config.upscale_cost(),
     )
@@ -236,8 +238,11 @@ def _tool_data(uid, body):
             raise Invalid("scene", "Выбери место из списка.")
         if key == "tool_trend_video":
             data["aspect"] = _text(body, "aspect")
-            if data["aspect"] not in _ASPECTS:
+            if data["aspect"] not in ("9:16", "16:9"):  # Mischief не снимает квадрат
                 raise Invalid("aspect", "Выбери формат видео.")
+            data["seconds"] = body.get("seconds", 5)
+            if type(data["seconds"]) is not int or data["seconds"] not in tools.TREND_SECONDS:
+                raise Invalid("seconds", "Выбери длину ролика.")
     elif key == "tool_photoshoot":
         data["style"] = _text(body, "style")
         if data["style"] not in tools.PHOTOSHOOT_STYLES:
@@ -269,7 +274,7 @@ async def tool(uid, body):
     if not isinstance(photos, list) or not low <= len(photos) <= high:
         count = str(low) if low == high else f"от {low} до {high}"
         raise Invalid("photos", f"Пришли {count} фото.")
-    seconds, media = 0, None
+    seconds, media = data.get("seconds", 0), None
     if key in chat._CONSENT:
         seconds, media = await _media(key, body)
     images = [await asyncio.to_thread(_photo, uri) for uri in photos]

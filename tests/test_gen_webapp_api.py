@@ -174,8 +174,10 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(catalog["anim"][0]["two_frames"])
         self.assertTrue(all(t["kind"] == "photo" for t in catalog["trends"]))
         self.assertNotIn("tool_trend_video", str(catalog))
+        self.assertEqual(catalog["trend_seconds"], [])
         admin = await self.post("boot", auth="admin")
         self.assertTrue(admin["admin"])
+        self.assertEqual([x["credits"] for x in admin["trend_seconds"]], [7, 33, 57])
         self.assertEqual([m["key"] for m in admin["tools"] if m["test"]], ["tool_trend_video"])
         for word in ("prompt", "закупка", gen.tools.PHOTOSHOOT_STYLES["studio"][1]):
             self.assertNotIn(word, str(admin))
@@ -185,7 +187,12 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.post(**TREND, auth="admin"))["ok"])
         await self.drain()
         self.providers["trend_video"].assert_awaited_once()
-        common._webgen_done.assert_awaited_once_with(42, "click")
+        self.assertEqual(self.providers["trend_video"].await_args.args[-1], 5)
+        self.assertEqual((await self.post(**dict(TREND, seconds=15), auth="admin"))["error"], "price")
+        self.assertTrue((await self.post(**dict(TREND, seconds=15, price=57), auth="admin"))["ok"])
+        await self.drain()
+        self.assertEqual(self.providers["trend_video"].await_args.args[-1], 15)
+        common._webgen_done.assert_awaited_with(42, "click")
 
     async def test_invalid_before_charge(self):
         for params, error in [
@@ -196,6 +203,9 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
             (dict(tool="tool_photoshoot", style="нет"), "style"),
             (dict(TREND, scene="нет такого"), "scene"),
             (dict(TREND, trend="card"), "trend"), (dict(TREND, aspect="ошибка"), "aspect"),
+            (dict(TREND, aspect="1:1"), "aspect"),
+            (dict(TREND, seconds=7), "seconds"), (dict(TREND, seconds="10"), "seconds"),
+            (dict(TREND, seconds=True), "seconds"),
             (dict(tool="tool_trend_photo", trend="snow"), "trend"),
             (dict(tool="tool_multi", prompt="нельзя", photos=[IMAGE] * 2), "prompt"),
             (dict(tool="tool_product", title="нельзя"), "prompt"),

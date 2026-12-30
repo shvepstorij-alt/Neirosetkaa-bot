@@ -17,7 +17,7 @@ HTML = open(os.path.join(ROOT, "gen_webapp.html"), encoding="utf-8").read()
 
 
 def test_assets_exist():
-    names = set(re.findall(r"\b[a-f0-9]{12}\.(?:webp|png|woff2)\b", HTML))
+    names = set(re.findall(r"\b[a-f0-9]{12}\.(?:webp|png|woff2|mp4)\b", HTML))
     assert len(names) > 30
     for name in names:
         assert os.path.isfile(os.path.join(ROOT, "webapp_assets", name)), name
@@ -96,8 +96,9 @@ def test_entry_button(monkeypatch):
 def test_every_trend_has_places():
     for trend in gen_tools.TRENDS:
         assert len(trend["scenes"]) >= 3, trend["id"]
-        prompts = {gen_tools.with_scene(trend, code)["prompt"] for code, *_ in trend["scenes"]}
+        field = "frame" if trend["kind"] == "video" else "prompt"
+        prompts = {gen_tools.with_scene(trend, code)[field] for code, *_ in trend["scenes"]}
         assert len(prompts) == len(trend["scenes"]) and not any("{scene}" in p for p in prompts)
-        assert gen_tools.with_scene(trend)["prompt"] == trend["prompt"] in prompts
+        assert gen_tools.with_scene(trend)[field] == trend[field] in prompts
         for code, *_ in trend["scenes"][1:]:
             assert f'"{trend["id"]}_{code}"' in HTML, (trend["id"], code)

@@ -30,6 +30,7 @@ class ToolState(StatesGroup):
     photos = State()
     style = State()
     aspect = State()
+    length = State()
     prompt = State()
     title = State()
     benefits = State()
@@ -77,7 +78,7 @@ def _after(data):
 def _price(key):
     unit = config.GEN_TOOLS[key]["unit"]
     cost = tools.tool_cost(key, 1)
-    price = f"от {cost} кр/сек" if unit == "sec" else f"{cost} кр"
+    price = f"от {cost} кр/сек" if unit == "sec" else f"от {cost} кр" if key == "tool_trend_video" else f"{cost} кр"
     return price + (" · тест" if key in config.DISABLED_MODELS else "")
 
 
@@ -87,7 +88,7 @@ def _menu(section, uid, balance):
     lines = [f"<b>{title}</b> · баланс: <b>{balance} кр</b>"]
     rows = []
     if trends:
-        for kind, label in (("photo", "📷 Фото"), ("video", "🎬 Видео · 5 сек")):
+        for kind, label in (("photo", "📷 Фото"), ("video", "🎬 Видео · 5, 10 или 15 сек")):
             key = "tool_trend_" + kind
             if tools.tool_visible(key, uid):
                 lines.append(f"{label} — {_price(key)}")
@@ -173,8 +174,8 @@ def _confirmation(data, cost):
     if "style" in data:
         lines.append(f"Стиль: {tools.PHOTOSHOOT_STYLES[data['style']][0]} · 4 кадра")
     if "aspect" in data:
-        lines.append(f"Формат: {data['aspect']} · 5 сек")
-    if "seconds" in data:
+        lines.append(f"Формат: {data['aspect']} · {data.get('seconds', 5)} сек")
+    elif "seconds" in data:
         lines.append(f"{math.ceil(data['seconds'])} сек × {tools.tool_cost(key, 1)} кр")
     if "title" in data:
         lines.append(escape(data["title"], quote=False))
@@ -233,7 +234,7 @@ async def _photo(msg, state, data):
 
     if key == "tool_trend_video":
         await state.set_state(ToolState.aspect)
-        kb = _kb([_btn(a, f"tl:aspect:{data['id']}:{a}") for a in ("9:16", "16:9", "1:1")])
+        kb = _kb([_btn(a, f"tl:aspect:{data['id']}:{a}") for a in ("9:16", "16:9")])
         return await msg.answer("🎬 Выбери формат видео", reply_markup=kb)
     next_steps = {
         "tool_product": (ToolState.title, "Напиши заголовок карточки до 60 символов."),
@@ -247,7 +248,7 @@ async def _photo(msg, state, data):
     await _confirm(msg, state)
 
 
-@dp.callback_query(StateFilter(ToolState), F.data.regexp(r"^tl:(done|style|aspect|skip|consent):"))
+@dp.callback_query(StateFilter(ToolState), F.data.regexp(r"^tl:(done|style|aspect|length|skip|consent):"))
 async def tool_step(cb: CallbackQuery, state: FSMContext):
     _, action, rest = cb.data.split(":", 2)
     token, _, value = rest.partition(":")
@@ -270,8 +271,15 @@ async def tool_step(cb: CallbackQuery, state: FSMContext):
             return await show_text(cb.message, "📸 Выбери стиль фотосессии", reply_markup=_kb(*_pairs(buttons)))
         if action == "style" and step == ToolState.style and value in tools.PHOTOSHOOT_STYLES:
             await state.update_data(style=value)
-        elif action == "aspect" and step == ToolState.aspect and value in ("9:16", "16:9", "1:1"):
+        elif action == "aspect" and step == ToolState.aspect and value in ("9:16", "16:9"):
             await state.update_data(aspect=value)
+            await state.set_state(ToolState.length)
+            await cb.answer()
+            return await show_text(cb.message, "⏱ Выбери длину ролика", edit=True, reply_markup=_kb(*[
+                [_btn(f"{s} секунд · {tools.tool_cost(key, s)} кр", f"tl:length:{token}:{s}")]
+                for s in tools.TREND_SECONDS]))
+        elif action == "length" and step == ToolState.length and value in map(str, tools.TREND_SECONDS):
+            await state.update_data(seconds=int(value))
         elif action == "skip" and step == ToolState.benefits:
             await state.update_data(benefits=[])
         elif action == "consent" and step == ToolState.consent and key in _CONSENT:
@@ -363,7 +371,8 @@ async def _generate(data, photos, media_url):
     if key == "tool_trend_photo":
         return await tools.run_trend_photo(photo, tools.with_scene(_TRENDS[data["trend"]], data.get("scene")))
     if key == "tool_trend_video":
-        return await tools.run_trend_video(photo, tools.with_scene(_TRENDS[data["trend"]], data.get("scene")), data["aspect"])
+        return await tools.run_trend_video(photo, tools.with_scene(_TRENDS[data["trend"]], data.get("scene")),
+                                           data["aspect"], data.get("seconds", 5))
     if key == "tool_multi":
         return await tools.run_multi(photos, data["prompt"])
     if key == "tool_product":

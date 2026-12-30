@@ -2053,6 +2053,18 @@ async def load_prices_from_db():
         except Exception as _e38:
             logging.warning(f"gen_prices_v38 skipped: {_e38}")
 
+        # Часть 39 (30.12.2026): видео-тренды перешли на Mischief 2, закупка втрое ниже.
+        # Меняем только прежнюю цену из кода; цену, которую поставил админ, не трогаем.
+        try:
+            if await conn.fetchval("SELECT value FROM settings WHERE key='gen_prices_v39'") != "1":
+                await conn.execute(
+                    "UPDATE bot_gen_prices SET credits=39 WHERE model_key='tool_trend_video' AND credits=109")
+                await conn.execute(
+                    "INSERT INTO settings (key, value) VALUES ('gen_prices_v39','1') "
+                    "ON CONFLICT (key) DO UPDATE SET value='1'")
+        except Exception as _e39:
+            logging.warning(f"gen_prices_v39 skipped: {_e39}")
+
         # Цены на генерации + список отключённых моделей
         rows_gen = await conn.fetch("SELECT * FROM bot_gen_prices")
         if rows_gen:

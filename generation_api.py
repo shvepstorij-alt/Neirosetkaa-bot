@@ -1185,6 +1185,12 @@ def _fal_image_ref(image_bytes: bytes, model_id: str) -> str:
     return f"{WEBAPP_BASE_URL.rstrip('/')}/genimg?t={_genimg_put(image_bytes, _mime_of(image_bytes))}"
 
 
+def _fal_forget_ref(ref: str) -> None:
+    if "/genimg?t=" in ref:
+        from common import _GENIMG_CACHE
+        _GENIMG_CACHE.pop(ref.rsplit("t=", 1)[1], None)
+
+
 async def api_fal_animate_image(image_bytes: bytes, prompt: str, model_id: str,
                                  duration: int = 5, aspect_ratio: str = "16:9",
                                  last_bytes: bytes | None = None, resolution: str = "",
@@ -1204,12 +1210,17 @@ async def api_fal_animate_image(image_bytes: bytes, prompt: str, model_id: str,
             await _note_fallback(model_id, _fb, _ge)
             return await api_fal_animate_image(image_bytes, prompt, _fb, duration, aspect_ratio,
                                                last_bytes, resolution, _name, True)
-    payload = _fal_anim_payload(model_id, _fal_image_ref(image_bytes, model_id), prompt, duration,
-                                aspect_ratio,
-                                _fal_image_ref(last_bytes, model_id) if last_bytes else "", resolution)
-    result = await _fal_queue_run(model_id, payload, poll_max=150, model_name=_name, prompt=prompt,
-                                  interval=8, first_wait=10, queue_limit_sec=360,
-                                  log_tag="fal anim")
+    first = _fal_image_ref(image_bytes, model_id)
+    last = _fal_image_ref(last_bytes, model_id) if last_bytes else ""
+    try:
+        payload = _fal_anim_payload(model_id, first, prompt, duration, aspect_ratio, last, resolution)
+        result = await _fal_queue_run(model_id, payload, poll_max=150, model_name=_name, prompt=prompt,
+                                      interval=8, first_wait=10, queue_limit_sec=360,
+                                      log_tag="fal anim")
+    finally:
+        # Фото клиента открыто по ссылке только на время запроса
+        _fal_forget_ref(first)
+        _fal_forget_ref(last)
     video_url = _fal_extract_url(result, "video")
     if not video_url:
         raise _fal_no_result_error(result, "video", _name, model_id, prompt,

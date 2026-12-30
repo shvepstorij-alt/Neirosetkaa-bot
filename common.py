@@ -2994,9 +2994,9 @@ async def webapp_admin_handler(request: web.Request) -> web.Response:
 # поэтому файл можно кэшировать «навсегда». Отдаём только из этой папки и
 # только по белому списку расширений — никаких путей с / и .. не пропускаем.
 _WEBAPP_ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webapp_assets")
-_WEBAPP_ASSET_RE = re.compile(r"^[a-f0-9]{12}\.(webp|png|woff|woff2|webm)$")
+_WEBAPP_ASSET_RE = re.compile(r"^[a-f0-9]{12}\.(webp|png|woff|woff2|webm|mp4)$")
 _WEBAPP_ASSET_TYPES = {"webp": "image/webp", "png": "image/png", "woff": "font/woff",
-                       "woff2": "font/woff2", "webm": "video/webm"}
+                       "woff2": "font/woff2", "webm": "video/webm", "mp4": "video/mp4"}
 
 
 async def webapp_asset_handler(request: web.Request) -> web.StreamResponse:

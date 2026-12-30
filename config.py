@@ -2634,8 +2634,8 @@ MOTION_PRICES = {
 GEN_TOOLS = {
     "tool_trend_photo": {"name": "🔥 Тренды: фото", "credits": 11, "unit": "",
                          "desc": "Твоё фото в готовом образе — промт не нужен"},
-    "tool_trend_video": {"name": "🎬 Тренды: видео", "credits": 109, "unit": "",
-                         "desc": "Ролик 5 сек со звуком по твоему фото"},
+    "tool_trend_video": {"name": "🎬 Тренды: видео", "credits": 39, "unit": "",
+                         "desc": "Ролик со звуком по твоему фото: 5 сек, 10 сек (+26 кр) или 15 сек (+50 кр)"},
     "tool_photoshoot": {"name": "📸 Нейрофотосессия", "credits": 15, "unit": "",
                         "desc": "4 кадра в выбранном стиле по 1–3 фото"},
     "tool_multi": {"name": "🧩 Соединить фото", "credits": 11, "unit": "",
