@@ -60,6 +60,27 @@ class FaqTexts(unittest.TestCase):
             self.assertIn(topic, [r["id"] for r in relevant_faq(faq, {"burst": burst})], burst)
 
 
+class BenchFindings(unittest.TestCase):
+    """Первый /bench по новым темам, 30.12.2026."""
+    VPS = {"shop_services": {"vps": {"status": "available", "locations": [
+        {"name": "Швейцария", "plans": [{"cpu": 1, "ram_gb": 1, "disk_gb": 10, "price_rub": 308}]}]}}}
+
+    def test_where_the_server_stands_is_not_a_price_question(self):
+        from support_agent.shop_services import vps_price
+        fact = usable_answer("vps_locations")
+        for burst in ("сервер в швейцарии реально стоит в швейцарии?", "vps в швейцарии где стоит?"):
+            self.assertEqual(vps_price(fact, dict(self.VPS, burst=burst)), fact, burst)
+        for burst in ("vps в швейцарии сколько стоит?", "сколько стоит в швейцарии vps", "vps швейцария цена"):
+            self.assertIn("308 ₽", vps_price("Есть.", dict(self.VPS, burst=burst)), burst)
+
+    def test_copies_question_always_names_the_deletion(self):
+        from support_agent.completeness import complete
+        ask = {"burst": "хранятся ли копии отдельно от основного сервера?"}
+        reply = complete({"reply": "Где лежат копии сервера, поставщик не сообщает.", "handoff": False}, ask)["reply"]
+        self.assertIn("удаляются и его копии", reply)
+        self.assertNotIn("удаляются", complete({"reply": "До 7 копий.", "handoff": False}, {"burst": "сколько копий сервера?"})["reply"])
+
+
 class EsimChatFaq(unittest.IsolatedAsyncioTestCase):
     async def test_list_and_answer(self):
         text, rows = await esim_chat.screen(1, {}, "faq")

@@ -310,6 +310,10 @@ def google_http_error(status: int, body: str, model_name: str, model_id: str,
         return GenError("provider", f"⚠️ <b>{_who}</b> сейчас недоступна у Google.\n\n"
                         "💡 Выбери другую модель — Александр уже получил отчёт.",
                         raw=_raw, provider="Google", model=model_id)
+    if status == 402 or "credits are depleted" in _low:
+        # Кончились деньги на нашем счёте Google: «подожди минуту» клиенту не поможет.
+        return GenError("balance", "⚙️ Модель временно недоступна — уже разбираемся. Попробуй "
+                        "другую модель.", raw=_raw, provider="Google", model=model_id)
     if status == 429 or "resource_exhausted" in _low or "quota" in _low:
         return GenError("rate", "⏳ Сейчас слишком много запросов к модели. Подожди минуту и "
                         "попробуй снова.", raw=_raw, provider="Google", model=model_id)

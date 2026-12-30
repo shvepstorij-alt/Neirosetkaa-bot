@@ -106,6 +106,11 @@ def _rules(context=None):
         # VPN: the way to the bot's «VPN-подборка» (owner 30.12.2026) whenever a client asks about getting one (not about fixing one).
         ('vpn', lambda b, r: bool(_VPN_ASK.search(b)) and not _VPN_TROUBLE.search(b),
          lambda r: 'VPN-подборк' in r, lambda: _faq('vpn_help', 2)),
+        # Where VPS copies live: the one fact the client must not miss (owner 30.12.2026).
+        ('vps_copies_deleted', lambda b, r: bool(re.search(r'(?i)копи|б[эе]кап|backup', b)) and bool(re.search(r'(?i)отдельн|где\s+(?:\w+\s+)?(?:хран|леж)|удал', b))
+         and bool(re.search(r'(?i)(?<![a-z])v[pd]s(?![a-z])|впс|вдс|сервер', b + ' ' + r)),
+         lambda r: bool(re.search(r'(?i)удал', r)),
+         lambda: 'При удалении сервера удаляются и его копии, поэтому важные данные храните ещё и у себя.'),
         # Claude verification: always which documents work.
         ('claude_documents', lambda b, r: bool(_KYC.search(b)) and not _KYC_BY_US.search(b)
          and bool(re.search(r'(?i)клод|claude|верификац|паспорт', b + ' ' + r)),

@@ -197,9 +197,14 @@ def right_way_to_pay(reply, burst):
     return (rest + '\n\nОформить: @neirosetkaa_bot → ' + _WHERE[section] + ', оплата по СБП или картой «Мир».').strip()
 
 
+_STANDS = re.compile(r'(?i)(?:где\s+|реально\s+|физически\s+|действительно\s+|точно\s+|сам\w*\s+)?сто[ия]т(?=\s+(?:в|во|на|там|именно|реально|физически|действительно|точно)(?![а-яё])|\s*[?.!]|\s*$)')
+
+
 def vps_price(reply, context):
     """«Сервер в Польше, 4 ГБ, сколько?» always gets the live monthly price, whatever the draft said."""
     burst = str((context or {}).get('burst') or '')
+    # «сервер реально стоит в Швейцарии?» is about the place, not about the price
+    burst = _STANDS.sub(' ', burst) if not re.search(r'(?i)сколько|поч[её]м|₽|руб', burst) else burst
     vps = ((context or {}).get('shop_services') or {}).get('vps') or {}
     if vps.get('status') != 'available' or not _VPS.search(burst) or not re.search(r'(?i)сколько|цен[аыу]|сто[ия]т|поч[её]м', burst):
         return reply

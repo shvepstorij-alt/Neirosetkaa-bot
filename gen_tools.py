@@ -4,6 +4,7 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import math
 import subprocess
 import tempfile
@@ -40,6 +41,25 @@ _IDENTITY = (
     "of the person in the reference photo. Keep the styling age-appropriate and fully clothed. "
     "No other recognizable people, existing characters, trademarks or logos. "
 )
+
+# Реалистичные тренды: вторым снимком идёт крупный план лица с того же фото. На фото
+# «с телефона» лицо мелкое, и модель додумывала черты. Замер 30.12.2026 (SFace, 6 пар,
+# 2 человека): 0,765 вместо 0,696 в среднем, на мелком лице 0,745 вместо 0,657.
+# Первую фразу концовки уточнили после замера (поза и мимика из сцены), отдельно не снимали.
+_LIKENESS = (
+    "Image 1 shows the person. Image 2 is a close-up of the same face, cut from image 1: use it as "
+    "the exact reference for the face. This must be the same real individual, instantly recognizable "
+    "to their family. Copy the face shape, jaw, cheeks, forehead and hairline, the size, shape and "
+    "spacing of the eyes, eyelids, brows, nose, lips, ears, natural asymmetry, moles, freckles, "
+    "wrinkles, facial hair and glasses. Keep the same age, weight, skin tone and hair. Do not "
+    "beautify, slim, smooth, rejuvenate or average the face. Keep the styling age-appropriate and "
+    "fully clothed. No other recognizable people, existing characters, trademarks or logos. "
+)
+_LIKENESS_END = (" Follow the scene for the pose, expression, clothes, light and camera style. Before "
+                 "finishing, compare the face with image 2 and correct every difference in the features.")
+# Рисованным стилям точная копия черт мешает: там остаётся прежний промт.
+_DRAWN = {"pixel", "anime", "clay", "stickers", "cartoon", "figure", "oil"}
+_FACE_MODEL = str(Path(__file__).with_name("models") / "yunet.onnx")
 
 
 def _trend(code, title, emoji, kind, prompt, scenes):
@@ -758,8 +778,48 @@ async def _gemini(photos, prompt, aspect="", size=""):
         )
 
 
+def _face_crop(photo):
+    """Крупный план лица с фото. None: лица нет, их несколько или OpenCV недоступен."""
+    try:
+        import cv2
+        import numpy as np
+        image = cv2.imdecode(np.frombuffer(photo, np.uint8), cv2.IMREAD_COLOR)  # EXIF учтён
+        if image is None:
+            return None
+        height, width = image.shape[:2]
+        scale = min(1.0, 1600 / max(height, width))
+        small = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else image
+        found = cv2.FaceDetectorYN.create(_FACE_MODEL, "", (small.shape[1], small.shape[0]), 0.7).detect(small)[1]
+        boxes = sorted((row[:4] / scale for row in (found if found is not None else [])),
+                       key=lambda b: b[2] * b[3], reverse=True)
+        # Второе лицо сравнимого размера: чьё копировать, неизвестно. Прохожие вдали не мешают.
+        if not boxes or len(boxes) > 1 and boxes[1][3] > boxes[0][3] / 2:
+            return None
+        x, y, w, h = map(float, boxes[0])
+        if h < 40:  # из такого пятна черт не восстановить
+            return None
+        half, cx, cy = max(w, h) * 0.95, x + w / 2, y + h * 0.45
+        crop = image[max(0, int(cy - half)):min(height, int(cy + half)),
+                     max(0, int(cx - half)):min(width, int(cx + half))]
+        zoom = 768 / max(crop.shape[:2])
+        crop = cv2.resize(crop, None, fx=zoom, fy=zoom,
+                          interpolation=cv2.INTER_LANCZOS4 if zoom > 1 else cv2.INTER_AREA)
+        return cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 94])[1].tobytes()
+    except Exception as exc:  # съёмка важнее: без крупного плана работаем по-старому
+        logging.warning("Крупный план лица не получен: %s", type(exc).__name__)
+        return None
+
+
+async def _portrait(photo, trend, prompt, aspect, *size):
+    """Кадр тренда; у реалистичных к фото добавляется крупный план лица."""
+    face = None if trend["id"] in _DRAWN else await asyncio.to_thread(_face_crop, photo)
+    if face is None:
+        return await _gemini([photo], prompt, aspect, *size)
+    return await _gemini([photo, face], _LIKENESS + prompt.replace(_IDENTITY, "") + _LIKENESS_END, aspect, *size)
+
+
 async def run_trend_photo(photo, trend):
-    return await _gemini([photo], trend["prompt"], "3:4")
+    return await _portrait(photo, trend, trend["prompt"], "3:4")
 
 
 async def run_multi(photos, prompt):
@@ -815,7 +875,7 @@ async def _animate_trend(photo, trend, aspect, seconds):
     if trend["id"] == "alive" and trend["scene"] == "own":
         frame = await asyncio.to_thread(_portrait_frame, photo, aspect)
     else:
-        frame = await _gemini([photo], trend["frame"], aspect, "1K")
+        frame = await _portrait(photo, trend, trend["frame"], aspect, "1K")
         if not frame:
             raise GenError("no_output", "Не удалось получить первый кадр.")
         frame = await asyncio.to_thread(_shrink, frame)
