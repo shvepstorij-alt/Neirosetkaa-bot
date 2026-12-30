@@ -14,6 +14,7 @@ from aiogram.types import (BufferedInputFile, FSInputFile, InlineKeyboardButton 
 
 import gift_esim as esim
 import gift_shop
+import service_faq
 from config import dp, webapp_url
 import config as _cfg
 from db import fk_get_order, get_coins, get_pool, is_blocked
@@ -210,6 +211,14 @@ async def screen(uid, d, action):
     key, _, arg = action.partition(":")
     step, title = 1, _E() + " eSIM для поездки"
     rows, back = [], "menu"
+    if key == "faq":
+        if arg:
+            question, answer = service_faq.ESIM[int(arg)]
+            text, rows = f"<b>{escape(question)}</b>\n\n{escape(answer)}", [[("‹ Все вопросы", "faq")]]
+        else:
+            text = f"<b>{_E()} eSIM · вопросы и ответы</b>\nВыбери вопрос."
+            rows = [[(q, f"faq:{i}")] for i, (q, _) in enumerate(service_faq.ESIM)]
+        return text, rows + [[("‹ К выбору страны", "home")]]
     if key in ("home", "search", "regions", "find"):
         data = await gift_shop.esim_api(uid, "directions", {"voice": True, "q": d.get("q", "") if key == "find" else ""})
         def tile(x):
@@ -219,6 +228,7 @@ async def screen(uid, d, action):
             rows = chunks([tile(x) for x in popular if x["scope"] == "country"][:6], 3)
             rows += chunks([tile(x) for x in popular if x["scope"] != "country"][:2])
             rows.append([("🔎 Найти страну", "search"), ("🌐 Регионы", "regions")])
+            rows.append([("❓ Вопросы и ответы", "faq")])
             text = "Интернет за границей без роуминга. QR-код сразу после оплаты.\n\nКуда едешь? Выбери страну или напиши её название."
         else:
             back = "home"

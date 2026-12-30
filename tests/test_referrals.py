@@ -163,10 +163,15 @@ class MoneyTests(unittest.IsolatedAsyncioTestCase):
             send.assert_not_awaited()
             await self.c.execute("UPDATE users SET referred_by=1 WHERE user_id=2")
             await self.order("a", 1000)
+            await self.c.execute("UPDATE users SET username='friend_two' WHERE user_id=2")
+            await self.c.execute("UPDATE users SET username=NULL, full_name='<Аня>' WHERE user_id=3")
             await referrals.touch(1, 3, "old")
             await referrals.watch_once()
-            self.assertIn("<code>2</code>", send.await_args.args[1])
-            self.assertIn("<b>1</b>", send.await_args.args[1])
+            text = send.await_args.args[1]
+            self.assertIn("@friend_two (<code>2</code>)", text)
+            self.assertIn("&lt;Аня&gt; (<code>3</code>)", text)
+            self.assertIn("(<code>1</code>): " + referrals.RESULTS["old"], text)
+            self.assertIn("<b>1</b>", text)
             await referrals.watch_once()
             self.assertEqual(send.await_count, 1)
 

@@ -18,6 +18,7 @@ import gift_cards as cards
 import gift_esim as esim
 import gift_vps as vps
 import ns_topup
+import service_faq
 from esim_countries import NAMES, POPULAR
 
 SETTINGS = {
@@ -749,7 +750,8 @@ async def esim_api(uid, action, body):
         query = str(body.get("q", "")).strip()
         matches = esim.directions(data, query) if query else all_dirs.values()
         return dict(ok=True, directions=[all_dirs[d["dest"]] for d in matches],
-                    popular=[all_dirs[k] for k in cfg["esimPopular"].split(",") if k in all_dirs])
+                    popular=[all_dirs[k] for k in cfg["esimPopular"].split(",") if k in all_dirs],
+                    faq=service_faq.public(service_faq.ESIM))
     if action in ("plans", "topup/plans"):
         dest = str(body.get("dest", "")).upper()
         sim = None

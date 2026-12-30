@@ -14,6 +14,7 @@ from aiogram.types import FSInputFile, InlineKeyboardButton as Button, InlineKey
 
 import gift_shop
 import gift_vps as vps
+import service_faq
 from config import bot, dp, WEBAPP_BASE_URL, webapp_url
 from db import fk_get_order, get_coins, get_pool, is_blocked
 from section_cover import ASSETS, show_section
@@ -287,7 +288,15 @@ async def screen(cb, state, *, update=None):
     if action == "home":
         return await show("<b>🖥 Аренда серверов VPS</b>\nВыбери конфигурацию и срок аренды.",
                           [[btn("Арендовать", "locations")], [btn("Мои серверы", "my")],
+                           [step("❓ Вопросы и ответы", "faq")],
                            [Button(text="‹ Главное меню", callback_data="back_main")]])
+    if action == "faq":
+        if args:
+            question, answer = service_faq.VPS[args[0]]
+            return await show(f"<b>{escape(question)}</b>\n\n{escape(answer)}",
+                              [[step("‹ Все вопросы", "faq")], home])
+        return await show("<b>❓ VPS · вопросы и ответы</b>\nВыбери вопрос.",
+                          [[step(q, "faq", i)] for i, (q, _) in enumerate(service_faq.VPS)] + [home])
     if action == "my":
         servers = (await vps.api(uid, "my", {}))["servers"]
         return await show("<b>Мои серверы</b>" if servers else "Серверов пока нет.",

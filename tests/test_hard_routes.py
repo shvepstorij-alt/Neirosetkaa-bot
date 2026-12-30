@@ -477,10 +477,10 @@ class Completeness21Nov(unittest.TestCase):
         return tidy({'reply': reply, 'handoff': False, 'evidence': {}}, {'burst': burst, 'tariffs': self.T})['reply']
 
     def test_vpn_question_gets_the_owner_recommendations(self):
-        self.assertIn('DureVpnBot', self._tidy('VPN / Есть в каталоге ? / Подскажите', 'VPN в каталоге нет — мы его не продаём.'))
+        self.assertIn('VPN-подборка', self._tidy('VPN / Есть в каталоге ? / Подскажите', 'VPN в каталоге нет — мы его не продаём.'))
 
     def test_vpn_trouble_is_not_padded(self):
-        self.assertNotIn('DureVpnBot', self._tidy('впн не работает', 'Попробуйте сменить страну.'))
+        self.assertNotIn('VPN-подборка', self._tidy('впн не работает', 'Попробуйте сменить страну.'))
 
     def test_passport_question_names_the_documents(self):
         out = self._tidy('а по российскому паспорту можно верификацию?', 'По внутреннему паспорту не стоит.')

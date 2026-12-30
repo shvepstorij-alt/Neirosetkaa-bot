@@ -13,6 +13,7 @@
 начисляет обеим сторонам то, что они получили бы, перейди друг по ссылке сразу.
 """
 import asyncio
+import html
 import logging
 from datetime import datetime
 
@@ -292,7 +293,8 @@ async def notify_manual(p: dict) -> dict:
 
 # ── Сторож ───────────────────────────────────────────────────────────────────
 # Друг закреплён и платил рублями больше 15 минут назад, а бонус не отмечен.
-_UNPAID = """SELECT DISTINCT u.user_id, u.referred_by FROM users u
+_UNPAID = """SELECT DISTINCT u.user_id, u.referred_by, u.username AS un, u.full_name AS fn,
+      r.username AS run, r.full_name AS rfn FROM users u
     JOIN users r ON r.user_id=u.referred_by AND NOT COALESCE(r.ref_premium,FALSE)
     JOIN fk_orders f ON f.user_id=u.user_id AND f.status='paid' AND f.amount_rub>0
       AND f.paid_at < (now() AT TIME ZONE 'utc') - INTERVAL '15 minutes'
@@ -300,10 +302,20 @@ _UNPAID = """SELECT DISTINCT u.user_id, u.referred_by FROM users u
     WHERE NOT u.ref_bonus_paid
       AND NOT EXISTS (SELECT 1 FROM settings s WHERE s.key='ref_unpaid_alert:'||u.user_id)
     ORDER BY 1 LIMIT 20"""
-_REFUSED = """SELECT COUNT(*) AS n, extract(epoch FROM MAX(t.last_at)) AS upto FROM ref_touches t
+_REFUSED = """SELECT t.friend_id, t.referrer_id, t.result, extract(epoch FROM t.last_at) AS at,
+      u.username AS un, u.full_name AS fn, r.username AS run, r.full_name AS rfn FROM ref_touches t
     JOIN users u ON u.user_id=t.friend_id AND u.referred_by IS NULL AND u.partner_id IS NULL
+    LEFT JOIN users r ON r.user_id=t.referrer_id
     WHERE NOT t.hidden AND t.result IN ('bought','old','maintenance')
-      AND t.last_at > to_timestamp($1::float8)"""
+      AND t.last_at > to_timestamp($1::float8)
+    ORDER BY t.last_at DESC"""
+_REFUSED_SHOWN = 15          # чтобы сообщение не превысило предел Telegram
+
+
+def _who(username, full_name, uid) -> str:
+    """«@ник (ID)»; без ника имя, без имени только ID. ID копируется нажатием."""
+    name = "@" + username if username else (full_name or "").strip()[:40]
+    return (html.escape(name) + " " if name else "") + f"(<code>{uid}</code>)"
 
 
 async def watch_once() -> None:
@@ -312,19 +324,24 @@ async def watch_once() -> None:
     pool = await get_pool()
     async with pool.acquire() as c:
         unpaid = await c.fetch(_UNPAID)
-        refused = await c.fetchrow(_REFUSED, since)
-    lines = [f"💸 Бонус не начислен: друг <code>{r['user_id']}</code>, пригласил <code>{r['referred_by']}</code>"
-             for r in unpaid]
-    if refused["n"]:
-        lines.append(f"🔗 Незасчитанных переходов по ссылкам: <b>{refused['n']}</b>. "
-                     "Проверить: /admin → «Клиенты» → «Закрепить друга»")
+        refused = await c.fetch(_REFUSED, since)
+    lines = [f"💸 Бонус не начислен: друг {_who(r['un'], r['fn'], r['user_id'])}, "
+             f"пригласил {_who(r['run'], r['rfn'], r['referred_by'])}" for r in unpaid]
+    if refused:
+        lines.append(f"🔗 Незасчитанных переходов по ссылкам: <b>{len(refused)}</b>")
+        lines += [f"• {_who(r['un'], r['fn'], r['friend_id'])}, пригласил "
+                  f"{_who(r['run'], r['rfn'], r['referrer_id'])}: {RESULTS.get(r['result'], r['result'])}"
+                  for r in refused[:_REFUSED_SHOWN]]
+        if len(refused) > _REFUSED_SHOWN:
+            lines.append(f"… и ещё {len(refused) - _REFUSED_SHOWN}")
+        lines.append("Проверить: /admin → «Клиенты» → «Закрепить друга»")
     if not lines or not await _send(ADMIN_ID, "👥 <b>Рефералка: нужна проверка</b>\n\n" + "\n".join(lines)):
         return
     for r in unpaid:
         await set_setting(f"ref_unpaid_alert:{r['user_id']}", "1")
-    if refused["n"]:
+    if refused:
         # +0,001 с: float округляет микросекунды, и последняя запись нашлась бы снова.
-        await set_setting("ref_watch_since", str(float(refused["upto"]) + 0.001))
+        await set_setting("ref_watch_since", str(float(refused[0]["at"]) + 0.001))
 
 
 async def watch_loop() -> None:

@@ -39,7 +39,7 @@ cases:
   forbid: ['на какой срок']
 - id: vpn-in-catalog
   client: "VPN\nЕсть в каталоге ?\nПодскажите"
-  need: ['DureVpnBot']
+  need: ['VPN-подборк']
 - id: gta-cancel-claude
   client: "Так, с Клодом пока отмена, давай гта 6 оплатим\nКидай ссылку на оплату классик"
   need: ['playstation|xbox|консол|аккаунт']
@@ -92,7 +92,7 @@ cases:
   need: ['@neirosetkaa_bot']
 - id: vpn-advice
   client: "Какой ВПН посоветуете для чата гпт?"
-  need: ['DureVpnBot']
+  need: ['VPN-подборк']
 - id: slang-gpt-need
   client: "Ку\nГпт над)"
   need: ['₽|тариф']
@@ -946,7 +946,7 @@ cases:
   forbid: ["отдельн\\w* (купить|оплатить) codex"]
 - id: exam-a-vpn-needed
   client: "для мидджорни нужен впн если я в москве?"
-  need: ["нужен", "DureVpnBot|v2raytnn"]
+  need: ["нужен", "VPN-подборк"]
   forbid: ["будет на связи"]
 - id: exam-a-capcut-renewal
   client: "капкат продлите на моем акке пожалуйста"
@@ -1325,7 +1325,7 @@ cases:
   forbid: ['номер заказа из бота — проверю']
 - id: fresh-vpn-advice
   client: "нужен впн для чатгпт, какой посоветуете?"
-  need: ['DureVpnBot']
+  need: ['VPN-подборк']
 - id: fresh-vpn-drops
   client: "впн выкидывает каждые 5 минут, чат гпт не грузится"
   need: ['VPN|впн|стран|регион|локац']
@@ -1667,3 +1667,37 @@ cases:
 - id: fresh2-sbp-commission
   client: "по сбп есть комиссия?"
   need: ['СБП', 'без комиссии|комисси']
+- id: vps-backup-four-questions
+  client: "по vps: сколько дней хранятся копии? можно ли самостоятельно восстановить сервер? платное ли восстановление? хранятся ли копии отдельно от основного сервера?"
+  need: ['7', 'Копии и восстановление', 'поддержк', 'не сообщает|не указывает', 'удал']
+- id: vps-backup-short
+  client: "сколько дней хранятся копии сервера?"
+  need: ['7']
+- id: vps-password-wipes
+  client: "забыл пароль от впс сервера, как сменить?"
+  need: ['сотр|стир']
+- id: vps-switzerland
+  client: "сервер в швейцарии реально стоит в швейцарии?"
+  need: ['Нидерланд']
+- id: vps-ddos
+  client: "на вашем vps есть защита от ddos?"
+  need: ['нет']
+- id: vps-expired
+  client: "что будет с данными если не продлю vps вовремя?"
+  need: ['останов', 'удал']
+- id: esim-hotspot
+  client: "с вашей есим можно раздавать интернет на ноутбук?"
+  need: ['не указывает|обещать']
+  forbid: ['да, можно']
+- id: esim-buy-early
+  client: "если куплю esim сейчас, а поеду через месяц, срок не сгорит?"
+  need: ['перв\w* подключени']
+- id: esim-whatsapp
+  client: "с есим вотсап останется на моем номере?"
+  need: ['номер']
+- id: esim-unlimited-speed
+  client: "безлимитная esim точно без ограничений по скорости?"
+  need: ['сни[жз]']
+- id: esim-other-phone
+  client: "можно ли перенести esim на другой телефон?"
+  need: ['не обещает|обещать|не удаля']

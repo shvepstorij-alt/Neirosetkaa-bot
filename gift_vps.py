@@ -10,6 +10,7 @@ from uuid import UUID
 
 from aiohttp import web
 
+import service_faq
 from astravps import AstraError, client, signature
 from db import get_pool
 
@@ -531,7 +532,8 @@ async def api(uid, action, body):
     sid = body.get("server_id")
     if action == "catalog":
         data = await _pricing(pool, catalog())
-        return dict(ok=True, backups=backups_available(data), **storefront(data, cfg))
+        return dict(ok=True, backups=backups_available(data), faq=service_faq.public(service_faq.VPS),
+                    **storefront(data, cfg))
     if action == "order":
         order = await pool.fetchrow(
             "SELECT g.status,COALESCE(s.server_id,(g.fields_json->>'server_id')::bigint) AS server_id,"

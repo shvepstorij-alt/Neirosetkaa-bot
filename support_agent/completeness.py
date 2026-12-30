@@ -103,9 +103,9 @@ def _rules(context=None):
         ('after_pay', lambda b, r: (GENERIC_AFTER in r or bool(_NEEDS.search(b))) and not re.search(r'(?i)оплатил|оплачен', b),
          lambda r: bool(re.search(r'(?i)после\s+оплаты\s+(?:пришлите|понадоб|нужн|потребу|готовый|бот|придёт|придет)', r)),
          lambda: _after_pay((context or {}).get('burst') or '', context)),
-        # VPN: the owner's recommended VPNs whenever a client asks about getting one (not about fixing one).
+        # VPN: the way to the bot's «VPN-подборка» (owner 30.12.2026) whenever a client asks about getting one (not about fixing one).
         ('vpn', lambda b, r: bool(_VPN_ASK.search(b)) and not _VPN_TROUBLE.search(b),
-         lambda r: 'DureVpnBot' in r, lambda: _faq('vpn_help', 2)),
+         lambda r: 'VPN-подборк' in r, lambda: _faq('vpn_help', 2)),
         # Claude verification: always which documents work.
         ('claude_documents', lambda b, r: bool(_KYC.search(b)) and not _KYC_BY_US.search(b)
          and bool(re.search(r'(?i)клод|claude|верификац|паспорт', b + ' ' + r)),

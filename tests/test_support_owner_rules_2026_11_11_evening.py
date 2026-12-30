@@ -20,13 +20,16 @@ def _turn(topic, reply, burst='', setup=None, state=None, service_id=''):
 
 
 class VpnTests(unittest.TestCase):
-    def test_two_vpn_links_reach_the_client_intact(self):
+    def test_vpn_question_leads_to_the_bot_collection(self):
         answer = _turn('vpn_help', 'Подберу и настрою вам VPN.')
         self.assertFalse(answer['handoff'], answer.get('evidence', {}).get('diagnostic'))
         shown, _ = present_outgoing({'reply': answer['reply'], 'evidence': {}}, {}, True)
         plain, _html = format_customer(shown['reply'])
-        self.assertIn('href="https://telegram.me/DureVpnBot?start=YYFpHPog9"', _html)  # owner 17.11: the link sits under the name
-        self.assertIn('https://t.me/v2raytnn_bot?start=facdaf71-69b8-4155-a3f7-bc245a6135fe', _html)
+        # Owner 30.12.2026: no particular VPNs, only the way to the collection in the shop bot.
+        self.assertIn('@neirosetkaa_bot', plain)
+        self.assertIn('«VPN-подборка»', plain)
+        self.assertNotIn('DureVpnBot', _html)
+        self.assertNotIn('v2raytnn', _html)
         self.assertIn('поддержку самого VPN', plain)
 
 
