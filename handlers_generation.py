@@ -21,7 +21,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
 from config import (
-    duration_prices,
+    any_second, duration_presets, duration_prices, typed_seconds,
     brand_min_credits,
     ANIM_BRAND_MODELS, ANIM_BRAND_TITLES, ANIM_MODELS, DISABLED_MODELS, EDIT_MODELS, EVOLINK_API_KEY, FAL_API_KEY, IMAGE_BRAND_MODELS,
     IMAGE_BRAND_TITLES, IMAGE_MODELS, MOTION_MODEL_ID, MOTION_PRICES, UI_EMOJI_IDS, upscale_cost,
@@ -603,6 +603,11 @@ async def after_gen_again(cb: CallbackQuery, state: FSMContext):
     await cb.answer()
 
 
+def _own_length(durs) -> str:
+    return (f"\n\n✏️ Нужна другая длина? Напиши число секунд от {min(durs)} до {max(durs)}."
+            if any_second(durs) else "")
+
+
 def _vid_cost_and_duration(m: dict, data: dict) -> tuple[int, int]:
     """Возвращает (цена_в_кредитах, длительность_сек), согласованные между собой.
 
@@ -726,7 +731,7 @@ async def choose_vid_model(cb: CallbackQuery, state: FSMContext):
         await state.update_data(model_key=key)
         await state.set_state(VidState.waiting_duration)
         lines = ["<b>⏱ Выбери длительность видео:</b>\n"]
-        for sec in sorted(m["durations"].keys()):
+        for sec in duration_presets(m["durations"]):
             credits, price = m["durations"][sec]
             icon = "🔹" if cr >= credits else "🔸"
             lines.append(f"{icon} <b>{sec} сек</b> - {credits} кр")
@@ -735,7 +740,8 @@ async def choose_vid_model(cb: CallbackQuery, state: FSMContext):
             f"📐 {m['res']}\n"
             f"💵 Баланс: <b>{cr} кр</b>\n\n"
             + "\n".join(lines) +
-            "\n\n<i>🔹 доступно · 🔸 нужно пополнить</i>",
+            "\n\n<i>🔹 доступно · 🔸 нужно пополнить</i>"
+            + _own_length(m["durations"]),
             reply_markup=kb_vid_duration(key), parse_mode="HTML"
         )
         await cb.answer()
@@ -782,17 +788,54 @@ async def choose_vid_duration(cb: CallbackQuery, state: FSMContext):
         await cb.answer(f"💸 Нужно {credits} кредитов, у тебя {cr}", show_alert=True)
         return
 
-    await state.update_data(model_key=key, duration_sec=duration, credits_override=credits)
-    await state.set_state(VidState.waiting_aspect)
     await cb.message.edit_text(
-        f"{model_title_n(m['name'])} ✅\n\n"
-        f"⏱ <b>{duration} секунд</b>\n"
-        f"💳 Спишется: <b>{credits} кредитов</b> ({price})\n"
-        f"📐 {m['res']}\n\n"
-        f"📐 <b>Выбери формат видео:</b>",
+        await _vid_length_chosen(state, key, m, duration),
         reply_markup=kb_aspect_video(key), parse_mode="HTML"
     )
     await cb.answer()
+
+
+async def _vid_length_chosen(state: FSMContext, key: str, m: dict, duration: int) -> str:
+    credits, price = m["durations"][duration]
+    await state.update_data(model_key=key, duration_sec=duration, credits_override=credits)
+    await state.set_state(VidState.waiting_aspect)
+    return (f"{model_title_n(m['name'])} ✅\n\n"
+            f"⏱ <b>{duration} сек</b>\n"
+            f"💳 Спишется: <b>{credits} кредитов</b> ({price})\n"
+            f"📐 {m['res']}\n\n"
+            f"📐 <b>Выбери формат видео:</b>")
+
+
+@dp.message(VidState.waiting_duration, F.text, ~F.text.startswith("/"))
+async def typed_vid_duration(message: Message, state: FSMContext):
+    """Своя длина числом, а не кнопкой."""
+    key = (await state.get_data()).get("model_key", "")
+    m = VIDEO_MODELS.get(key) or {}
+    durs = m.get("durations") or {}
+    if not durs or key in DISABLED_MODELS:
+        await state.clear()
+        await message.answer("Этот выбор устарел. Открой раздел «Видео» и выбери модель ещё раз.")
+        return
+    sec = typed_seconds(message.text, durs)
+    if not sec:
+        await message.answer(_bad_length(durs))
+        return
+    cost, have = durs[sec][0], await get_credits(message.from_user.id)
+    if have < cost:
+        await message.answer(_length_too_dear(sec, cost, have))
+        return
+    await message.answer(await _vid_length_chosen(state, key, m, sec),
+                         reply_markup=kb_aspect_video(key), parse_mode="HTML")
+
+
+def _bad_length(durs) -> str:
+    if any_second(durs):
+        return f"Напиши целое число секунд от {min(durs)} до {max(durs)}, например {min(durs) + 2}."
+    return "Эта модель снимает только " + ", ".join(map(str, sorted(durs))) + " сек. Выбери кнопкой выше."
+
+
+def _length_too_dear(sec: int, cost: int, have: int) -> str:
+    return f"💸 Ролик на {sec} сек стоит {cost} кр, у тебя {have}. Напиши число поменьше или пополни баланс."
 
 
 @dp.callback_query(F.data.startswith("alt_vid:"))
@@ -2181,9 +2224,9 @@ def _anim_next_step(data: dict) -> tuple[str, InlineKeyboardMarkup]:
     if len(durs) < 2:
         return "Выбери формат видео:", _anim_aspect_kb(key)
     rows = [[InlineKeyboardButton(text=f"⏱ {s} сек · {c} кр", callback_data=f"anim_dur:{key}:{s}")]
-            for s, c in durs.items()]
+            for s, c in durs.items() if s in duration_presets(durs)]
     rows.append([_eib("Главное меню", "back_main")])
-    return "Выбери длину видео:", InlineKeyboardMarkup(inline_keyboard=rows)
+    return "Выбери длину видео:" + _own_length(durs), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @dp.callback_query(F.data.startswith("anim_dur:"))
@@ -2207,6 +2250,30 @@ async def anim_duration(cb: CallbackQuery, state: FSMContext):
     except Exception:
         await cb.message.answer(text, reply_markup=_anim_aspect_kb(key), parse_mode="HTML")
     await cb.answer()
+
+
+@dp.message(AnimState.waiting_duration, F.text, ~F.text.startswith("/"))
+async def typed_anim_duration(message: Message, state: FSMContext):
+    """Своя длина числом, а не кнопкой."""
+    data = await state.get_data()
+    key = data.get("anim_model_key", "")
+    durs = _anim_durations(ANIM_MODELS.get(key) or {}, data.get("anim_mode", "one"))
+    if not durs or key in DISABLED_MODELS:
+        await state.clear()
+        await message.answer("Этот выбор устарел. Открой «Анимировать фото» и выбери модель ещё раз.")
+        return
+    sec = typed_seconds(message.text, durs)
+    if not sec:
+        await message.answer(_bad_length(durs))
+        return
+    have = await get_credits(message.from_user.id)
+    if have < durs[sec]:
+        await message.answer(_length_too_dear(sec, durs[sec], have))
+        return
+    await state.update_data(anim_seconds=sec)
+    await state.set_state(AnimState.waiting_aspect)
+    await message.answer(f"⏱ {sec} сек · <b>{durs[sec]} кр</b>\n\nВыбери формат видео:",
+                         reply_markup=_anim_aspect_kb(key), parse_mode="HTML")
 
 
 def _anim_aspect_kb(model_key: str) -> InlineKeyboardMarkup:
@@ -2315,7 +2382,7 @@ async def anim_first_photo(message: Message, state: FSMContext):
             reply_markup=kb_cancel(), parse_mode="HTML"
         )
     else:
-        await state.set_state(AnimState.waiting_aspect)
+        await state.set_state(AnimState.waiting_duration)
         _next, _kb = _anim_next_step(data)
         await message.answer(f"✅ Фото получено! {_next}", reply_markup=_kb)
 
@@ -2327,7 +2394,7 @@ async def anim_last_photo(message: Message, state: FSMContext):
         await message.answer("📷 Отправь изображение — фото или файлом (JPG/PNG до 20 МБ).")
         return
     await state.update_data(last_photo_id=_fid, last_photo=None)
-    await state.set_state(AnimState.waiting_aspect)
+    await state.set_state(AnimState.waiting_duration)
     _next, _kb = _anim_next_step(await state.get_data())
     await message.answer(f"✅ Оба кадра получены! {_next}", reply_markup=_kb)
 

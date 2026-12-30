@@ -26,7 +26,7 @@ class Table(unittest.TestCase):
                 want = {5, 10} if key in NO_15 else {5, 10, 15}
                 self.assertLessEqual(want, set(m["durations"]), key)
                 self.assertEqual(m["durations"][5][0], m["credits"], key)  # цена в админке = за 5 секунд
-                self.assertNotIn(6, m["durations"], key)
+                self.assertEqual(6 in m["durations"], key in config.VIDEO_MAX_SECONDS, key)
 
     def test_longer_is_never_cheaper_per_second_than_supplier_ratio(self):
         for models in (config.VIDEO_MODELS, config.ANIM_MODELS):
@@ -53,13 +53,13 @@ class Table(unittest.TestCase):
             for sec in h._anim_durations(m, "two"):
                 p = api._fal_anim_payload(m["model_id"], "https://x/a", "кот", sec, "16:9", "https://x/b", m.get("resolution", ""))
                 self.assertEqual(int(p["duration"]), sec, key)
-        self.assertEqual(list(h._anim_durations(config.ANIM_MODELS["anim_veo"], "two")), [5, 10])
+        self.assertEqual(list(h._anim_durations(config.ANIM_MODELS["anim_veo"], "two")), [5, 6, 7, 8, 9, 10])
 
     def test_admin_price_scales_animation_too(self):
         saved = copy.deepcopy(config.ANIM_MODELS["anim_magi"])
         self.addCleanup(lambda: config.ANIM_MODELS["anim_magi"].update(saved))
         config.set_model_credits("anim_magi", 278)
-        self.assertEqual([v[0] for _, v in sorted(config.ANIM_MODELS["anim_magi"]["durations"].items())], [278, 538, 798])
+        self.assertEqual([config.ANIM_MODELS["anim_magi"]["durations"][s][0] for s in (5, 10, 15, 30)], [278, 538, 798, 1598])
         self.assertEqual(config.VIDEO_MODELS["magi_2"]["durations"][5][0], 139)
 
 
@@ -119,6 +119,57 @@ class Chat(unittest.IsolatedAsyncioTestCase):
         m = config.ANIM_MODELS["anim_magi"]
         self.assertEqual(h._anim_cost_and_duration(m, None), (139, 5))
         self.assertEqual(h._anim_cost_and_duration(m, 15), (399, 15))
+
+
+class Repeat(unittest.TestCase):
+    def test_only_known_fields_are_kept(self):
+        import json
+        import common
+        good = {"mode": "anim", "model": "anim_magi", "text": "кот", "asp": "9:16", "dur": 15, "photo": "data:..."}
+        self.assertEqual(json.loads(common._gen_repeat(good)),
+                         {"mode": "anim", "model": "anim_magi", "text": "кот", "asp": "9:16", "dur": 15})
+        for bad in (None, "x", {}, dict(good, mode="x"), dict(good, model="<b>"), dict(good, text="я" * 1501), dict(good, text=5)):
+            self.assertIsNone(common._gen_repeat(bad))
+        self.assertNotIn("asp", json.loads(common._gen_repeat(dict(good, asp="<i>", dur=True))))
+        self.assertNotIn("dur", json.loads(common._gen_repeat(dict(good, dur=True))))
+
+    def test_tool_repeat_has_no_photos(self):
+        import json
+        import gen_webapp_api as web
+        got = json.loads(web._repeat({"key": "tool_trend_video", "trend": "snow", "scene": "rink", "seconds": 10,
+                                      "aspect": "9:16", "photos": ["data"], "media": b"x"}))
+        self.assertEqual(got, {"tool": "tool_trend_video", "trend": "snow", "scene": "rink", "seconds": 10, "aspect": "9:16"})
+
+
+class LastFrame(unittest.IsolatedAsyncioTestCase):
+    async def post(self, **body):
+        import base64
+        import json
+        import common
+        img = "data:image/jpeg;base64," + base64.b64encode(b"x" * 200).decode()
+        full = {"prompt": "кот идёт", "image": img, "image_last": img, "aspect": "16:9", **body}
+        run = AsyncMock()
+        with patch.object(common, "_verify_tg_init_data", return_value=5), \
+                patch.object(common, "_webgen_dup", AsyncMock(return_value=("j", None))), \
+                patch.object(common, "_webgen_guard", AsyncMock(return_value=(True, "", "c"))), \
+                patch.object(common, "webgen_job_start", AsyncMock(return_value=True)) as start, \
+                patch.object(common, "_run_anim_job", Mock(return_value=None)) as run, \
+                patch.object(common.asyncio, "create_task", Mock()), \
+                patch("db.get_credits", AsyncMock(return_value=5000)):
+            r = await common.api_gen_anim_handler(NS(json=AsyncMock(return_value=full)))
+        return json.loads(r.body), start, run
+
+    async def test_last_frame_reaches_the_model_with_the_paid_length(self):
+        body, start, run = await self.post(model="anim_magi", duration=15, price=399)
+        self.assertTrue(body["ok"], body)
+        self.assertEqual(start.await_args.args[4], 399)
+        self.assertEqual(run.call_args.args[-2:], (15, b"x" * 200))
+
+    async def test_refused_before_payment(self):
+        for args in (dict(model="anim_veo", duration=15), dict(model="anim_muse", duration=5), dict(model="anim_magi", image_last="мусор")):
+            body, start, _ = await self.post(**args)
+            self.assertFalse(body["ok"], args)
+            start.assert_not_awaited()
 
 
 class Page(unittest.TestCase):

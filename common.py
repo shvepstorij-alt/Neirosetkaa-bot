@@ -24540,12 +24540,12 @@ async def api_gen_edit_handler(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "server"}, status=500)
 
 
-async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, duration=0):
+async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, duration=0, last_bytes=None):
     """Фоновая анимация фото (Veo или fal image-to-video)."""
     from db import add_credits as _add_cr, get_credits as _get_cr, log_gen as _log_gen
     try:
         from generation_api import api_animate_by_model as _anim_m
-        vid = await _anim_m(m, img_bytes, prompt, aspect, duration=duration)
+        vid = await _anim_m(m, img_bytes, prompt, aspect, last_bytes, duration=duration)
         if not vid or len(vid) < 1000:
             raise Exception("empty")
         size_mb = len(vid) / 1024 / 1024
@@ -24639,6 +24639,14 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
         _img_in, _ = _decode_data_uri_image(str(body.get("image", "")))
         if not _img_in:
             return web.json_response({"ok": False, "error": "image"}, status=400)
+        _img_last = None
+        if body.get("image_last"):
+            if not m.get("two_frames"):
+                return web.json_response({"ok": False, "error": "frames",
+                                          "msg": "Эта модель не умеет последний кадр. Убери его или выбери другую."}, status=400)
+            _img_last, _ = _decode_data_uri_image(str(body["image_last"]))
+            if not _img_last:
+                return web.json_response({"ok": False, "error": "image"}, status=400)
         _aspect = str(body.get("aspect", "16:9")).strip() or "16:9"
         if _aspect not in (m.get("aspects") or ("16:9", "9:16", "1:1")):
             _aspect = (m.get("aspects") or ("16:9",))[0]
@@ -24654,6 +24662,9 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
         else:
             _dur = int(m.get("duration") or 5)
             _cost = int(m.get("credits", 249))
+        if _img_last and _dur > int(m.get("two_frames_max") or 60):
+            return web.json_response({"ok": False, "error": "seconds",
+                                      "msg": f"С последним кадром эта модель снимает до {m['two_frames_max']} сек. Выбери длину короче."}, status=400)
         from db import get_credits as _get_cr
         _job, _dup = await _webgen_dup(int(uid), body)
         _dup = _dup or _webgen_price_err(body, _cost)
@@ -24677,7 +24688,7 @@ async def api_gen_anim_handler(request: web.Request) -> web.Response:
         import time as _t
         _genvid_gc()
         _GENVID_JOBS[_job] = {"status": "pending", "ts": _t.time(), "uid": int(uid)}
-        asyncio.create_task(_run_anim_job(_job, int(uid), _key, m, _prompt, _img_in, _aspect, _cost, _dur))
+        asyncio.create_task(_run_anim_job(_job, int(uid), _key, m, _prompt, _img_in, _aspect, _cost, _dur, _img_last))
         return web.json_response({"ok": True, "job": _job, "cost": _cost, "credits": await _get_cr(int(uid))})
     except Exception as _e:
         logging.error(f"api_gen_anim: {_e}")
@@ -24759,6 +24770,22 @@ async def api_gen_fav_del_handler(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "server"}, status=500)
 
 
+def _gen_repeat(raw) -> str | None:
+    """Настройки снимка для кнопки «Повторить»: только известные поля, остальное не храним."""
+    if not isinstance(raw, dict) or raw.get("mode") not in ("image", "video", "anim", "edit"):
+        return None
+    _model, _text, _asp, _dur = (raw.get(k) for k in ("model", "text", "asp", "dur"))
+    if not (isinstance(_model, str) and re.fullmatch(r"[a-z0-9_]{2,40}", _model)
+            and isinstance(_text, str) and len(_text) <= 1500):
+        return None
+    _out = {"mode": raw["mode"], "model": _model, "text": _text}
+    if isinstance(_asp, str) and re.fullmatch(r"\d{1,2}:\d{1,2}|auto", _asp):
+        _out["asp"] = _asp
+    if type(_dur) is int and 0 < _dur <= 60:
+        _out["dur"] = _dur
+    return json.dumps(_out, ensure_ascii=False)
+
+
 async def api_gen_hist_add_handler(request: web.Request) -> web.Response:
     """Добавить генерацию в историю (миниатюра + промпт). Авто после генерации."""
     try:
@@ -24790,10 +24817,11 @@ async def api_gen_hist_add_handler(request: web.Request) -> web.Response:
             try:
                 await conn.execute("ALTER TABLE gen_history ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'image'")
                 await conn.execute("ALTER TABLE gen_history ADD COLUMN IF NOT EXISTS fid TEXT")
+                await conn.execute("ALTER TABLE gen_history ADD COLUMN IF NOT EXISTS repeat TEXT")
             except Exception:
                 pass
-            await conn.execute("INSERT INTO gen_history (user_id, uri, prompt, kind, fid) VALUES ($1,$2,$3,$4,$5)",
-                               int(uid), _uri, _pr, _kind, _fid or None)
+            await conn.execute("INSERT INTO gen_history (user_id, uri, prompt, kind, fid, repeat) VALUES ($1,$2,$3,$4,$5,$6)",
+                               int(uid), _uri, _pr, _kind, _fid or None, _gen_repeat(body.get("repeat")))
             await conn.execute(
                 "DELETE FROM gen_history WHERE user_id=$1 AND id NOT IN "
                 "(SELECT id FROM gen_history WHERE user_id=$1 ORDER BY id DESC LIMIT 40)", int(uid))
@@ -24817,15 +24845,14 @@ async def api_gen_hist_handler(request: web.Request) -> web.Response:
         try:
             pool = await get_pool()
             async with pool.acquire() as conn:
-                try:
-                    _rows = await conn.fetch(
-                        "SELECT id, uri, prompt, kind, fid FROM gen_history WHERE user_id=$1 ORDER BY id DESC LIMIT 40", int(uid))
-                except Exception:
-                    _rows = await conn.fetch(
-                        "SELECT id, uri, prompt FROM gen_history WHERE user_id=$1 ORDER BY id DESC LIMIT 40", int(uid))
+                # «*»: у старых установок части столбцов ещё нет
+                _rows = await conn.fetch(
+                    "SELECT * FROM gen_history WHERE user_id=$1 ORDER BY id DESC LIMIT 40", int(uid))
             _hist = [{"id": _r["id"], "uri": _r["uri"] or "", "prompt": _r["prompt"] or "",
                       "kind": (_r["kind"] if "kind" in _r.keys() and _r["kind"] else "image"),
-                      "fid": (_r["fid"] if "fid" in _r.keys() else None)} for _r in _rows]
+                      "fid": (_r["fid"] if "fid" in _r.keys() else None),
+                      "repeat": (json.loads(_r["repeat"]) if "repeat" in _r.keys() and _r["repeat"] else None)}
+                     for _r in _rows]
         except Exception:
             _hist = []
         return web.json_response({"ok": True, "history": _hist})

@@ -6,11 +6,12 @@ import logging
 import time
 from decimal import Decimal
 from html import escape
+from urllib.parse import quote
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiohttp import web
-from config import ADMIN_ID, bot
+from config import ADMIN_ID, PERSONAL_USERNAME, bot
 from db import add_coins, get_pool
 from giftapi import GiftError, client, signature
 import gift_shop
@@ -76,7 +77,7 @@ def stage(status):
         "failed": ("delivering", "Оформляем вручную", "act"),
         "needs_review": ("delivering", "Оформляем вручную", "act"),
         "partially_completed": ("delivering", "Оформляем вручную", "act"),
-        "supplier_refunded": ("delivering", "Оформляем возврат", "act"),
+        "supplier_refunded": ("delivering", "Не выполнен, решаем вопрос", "act"),
         "refunded": ("refunded", "Монетки возвращены", "off"),
     }.get(status, ("paid", "Оплачен", "wait"))
 
@@ -133,7 +134,7 @@ async def admin_card(row):
     return sent
 
 
-async def client_card(row, head, status, footer=""):
+async def client_card(row, head, status, footer="", *, contact=False):
     """Сообщение клиенту с полной информацией о заказе. → True, если доставлено."""
     if row["product"] == cards.PRODUCT:
         try:
@@ -180,9 +181,36 @@ async def client_card(row, head, status, footer=""):
             + (f"👤 Получатель: @{name}\n" if name else "")
             + f"{amount}📍 Статус: {status}"
             + (f"\n\n{footer}" if footer else ""))
-    markup = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📦 Мои покупки", callback_data="profile_history")]])
-    return await notify(row["user_id"], text, reply_markup=markup)
+    buttons = [[InlineKeyboardButton(text="📦 Мои покупки", callback_data="profile_history")]]
+    if contact:
+        hello = f"Здравствуйте! Не выполнен {ref.removeprefix('🧾 ').replace('Заказ', 'заказ')}. Прикладываю скриншот."
+        buttons.insert(0, [InlineKeyboardButton(
+            text="💬 Написать Александру", url=f"https://t.me/{PERSONAL_USERNAME}?text={quote(hello)}")])
+    return await notify(row["user_id"], text, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+# Поставщик не называет причину, только «top-up failed». Клиенту показываем, что бывает чаще всего.
+_FAIL_REASONS = {
+    "premium": ("у получателя ещё действует прежняя подписка Premium",
+                "@username указан с ошибкой или его недавно сменили",
+                "временный сбой на стороне поставщика"),
+    "stars": ("@username указан с ошибкой или его недавно сменили",
+              "временный сбой на стороне поставщика"),
+    "steam": ("логин Steam указан с ошибкой: нужен логин для входа, а не ник",
+              "валюта или регион аккаунта не подошли",
+              "временный сбой на стороне поставщика"),
+}
+
+
+def problem_text(product):
+    """Что сказать клиенту, когда поставщик отказал и вернул деньги. "" — у товара своё сообщение."""
+    reasons = _FAIL_REASONS.get(product)
+    if not reasons:
+        return ""
+    return ("Поставщик не смог выполнить заказ. Возможные причины:\n"
+            + "\n".join(f"• {r}" for r in reasons)
+            + f"\n\nНапишите Александру @{PERSONAL_USERNAME}: пришлите номер заказа и скриншот этого сообщения. "
+              "Он оформит заказ заново или вернёт оплату. Повторно платить не нужно.")
 
 
 async def paid_card(row):
@@ -213,7 +241,13 @@ async def manual_card(row):
         await client_card(row, "⏳ Заказ задерживается", "Оформляем вручную",
                           "Автоматическая выдача не прошла, поэтому заказ оформит менеджер. "
                           "Деньги не потеряются, повторно платить не нужно. Мы напишем сюда, "
-                          "когда всё будет готово.")
+                          "когда всё будет готово.\n\n"
+                          f"Если ждать неудобно, напишите @{PERSONAL_USERNAME}: пришлите номер заказа "
+                          "и скриншот этого сообщения.", **({"contact": True} if row["product"] in _FAIL_REASONS else {}))
+    elif problem_text(row["product"]):
+        names = {"premium": "Premium не подключён", "stars": "Звёзды не отправлены", "steam": "Steam не пополнен"}
+        await client_card(row, "⚠️ " + names[row["product"]], "Не выполнен, решаем вопрос",
+                          problem_text(row["product"]), contact=True)
 
 
 async def complete(row):

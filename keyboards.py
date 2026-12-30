@@ -20,6 +20,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
+from config import duration_presets
 from config import (
     ALTERNATIVE_MODELS, ANIM_MODELS, CREDIT_PACKS, CUSTOM_EMOJI_IDS, DISABLED_MODELS, EDIT_MODELS, GEN_TOOLS,
     IMAGE_BRAND_MODELS, IMAGE_MODELS, MOTION_PRICES, PERSONAL_USERNAME, SHOP_CATEGORIES, UI_EMOJI_IDS,
@@ -575,7 +576,7 @@ def kb_vid_duration(model_key: str):
     durations = m.get("durations", {})
     rows = []
     # Сортируем по возрастанию длительности
-    for sec in sorted(durations.keys()):
+    for sec in duration_presets(durations):
         credits, price = durations[sec]
         rows.append([InlineKeyboardButton(
             text=f"🎬 {sec} секунд - {credits} кр",

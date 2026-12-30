@@ -137,9 +137,10 @@ class GiftTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conn.fetchrow.call_args.args[3], "supplier_refunded")
             self.assertEqual(json.loads(conn.fetchrow.call_args.args[5]), order["refund"])
             self.assertIn("fulfilled_at=NULL", conn.execute.call_args.args[0])
-            self.assertEqual(notice.await_count, 1)
-            self.assertEqual(notice.call_args.args[0], gift_orders.ADMIN_ID)
-            buttons = notice.call_args.kwargs["reply_markup"].inline_keyboard
+            # Владельцу — карточка с возвратом, покупателю — причины и куда написать
+            self.assertEqual([c.args[0] for c in notice.await_args_list], [gift_orders.ADMIN_ID, 123])
+            self.assertIn("скриншот", notice.await_args_list[1].args[1])
+            buttons = notice.await_args_list[0].kwargs["reply_markup"].inline_keyboard
             self.assertEqual([r[0].text for r in buttons], ["Вернуть монетами", "Закрыть вручную"])
 
     async def test_disabled_manual(self):

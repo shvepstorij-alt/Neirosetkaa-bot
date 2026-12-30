@@ -261,6 +261,7 @@
 .gift-steps{margin:12px 0 0;padding:0 0 0 20px;display:grid;gap:6px;font-size:14px;line-height:1.4;color:var(--tg-theme-hint-color,#9a98b0)}
 .gift-steps li::marker{color:var(--tg-theme-button-color,#8b7cff);font-weight:700}
 .gift-note{margin-top:10px;font-size:13px;color:var(--tg-theme-hint-color,#9a98b0)}
+.gift-note.gift-warn{color:inherit;font-weight:600}
 .gift-form small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:4px}
 .gift-line{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:10px 0}
 .gift-form input,.gift-form button{font:inherit;color:var(--ink);min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:12px}
@@ -603,6 +604,7 @@ input::placeholder,textarea::placeholder{color:var(--sub);opacity:.5}
 #gen-body .gm{padding:15px}
 #gen-body .gm-n{font-size:16px}
 #gen-body .chip{padding:12px}
+.len-own{display:block;flex:1 0 100%;margin-top:6px;font-size:14px}.len-own input{display:block;width:100%;height:36px;margin:4px 0 0;accent-color:var(--ink)}
 .bal{display:flex;flex-direction:column-reverse;margin:0;padding:16px}
 .bal .v{font-size:26px}.bal .l{font-size:14px}
 .bal:nth-child(2){--soft:#ffebe3}.referral{--soft:#d9f7ef}
@@ -1787,6 +1789,20 @@ function renderGenPhoto(b){
     +_lastResultHtml('photo');
 }
 function _vidPrice(m){ if(!m) return 0; var d=(m.durations||[]).filter(function(x){return x.d===window._vidDur;})[0]; return d?d.credits:(m.credits||0); }
+/* Длина ролика: готовые кнопки и ползунок на любую секунду, если модель это умеет */
+function _lenHtml(durs,v,save,btn){
+  var max=durs[durs.length-1].d, now=durs.filter(function(x){return x.d===window[v];})[0]||durs[0];
+  var pre=durs.filter(function(x){return [5,10,15,20,30].indexOf(x.d)>=0||x.d===max;});
+  var h=pre.map(function(x){return '<span class="chip'+(now.d===x.d?' on':'')+'" onclick="'+save+'window.'+v+'='+x.d+';renderGen()">'+x.d+' сек · '+x.credits+' кр</span>';}).join('');
+  if(pre.length===durs.length) return h;
+  window.__LEN__=window.__LEN__||{}; window.__LEN__[v]=durs;
+  return h+'<label class="len-own"><span>Своя длина: <b id="len-'+v+'">'+now.d+' сек · '+now.credits+' кр</b></span><input type="range" min="'+durs[0].d+'" max="'+max+'" step="1" value="'+now.d+'" oninput="_lenMove(this,\''+v+'\',\''+btn+'\')" onchange="'+save+'renderGen()"></label>';
+}
+function _lenMove(el,v,btn){
+  var x=window.__LEN__[v].filter(function(y){return y.d===+el.value;})[0]; if(!x) return;
+  window[v]=x.d; document.getElementById('len-'+v).textContent=x.d+' сек · '+x.credits+' кр';
+  var b=document.getElementById(btn); if(b) b.textContent=b.textContent.replace(/\d+ кр$/,x.credits+' кр');
+}
 function renderGenVideo(b){
   var M=window.__VIDMODELS__||[];
   if(!M.length){ b.innerHTML='<div class="chip" style="display:inline-block;margin-bottom:10px" onclick="window._genMode=null;renderGen()">← Разделы</div><div class="empty">Видео-модели временно недоступны</div>'; return; }
@@ -1798,7 +1814,7 @@ function renderGenVideo(b){
   if(!durs.filter(function(x){return x.d===window._vidDur;}).length) window._vidDur=durs[0].d;
   var order=['Gemini Omni','Kling','Seedance','Grok','Wan','Другое'];
   var sel=_mkSelect('vid-sel',M,window._vidModel,order,"_saveVidPrompt();window._vidModel=this.value;renderGen()");
-  var durChips=durs.map(function(x){return '<span class="chip'+(window._vidDur===x.d?' on':'')+'" onclick="_saveVidPrompt();window._vidDur='+x.d+';renderGen()">'+x.d+' сек · '+x.credits+' кр</span>';}).join('');
+  var durChips=_lenHtml(durs,'_vidDur','_saveVidPrompt();','vid-btn');
   var _va=(cur.aspects&&cur.aspects.length)?cur.aspects:['16:9','9:16','1:1'];
   if(_va.indexOf(window._vidAspect)<0) window._vidAspect=_va[0];
   var aspects=_va.map(function(a){return '<span class="chip'+(window._vidAspect===a?' on':'')+'" onclick="_saveVidPrompt();window._vidAspect=\''+a+'\';renderGen()">'+a+'</span>';}).join('');
@@ -1869,7 +1885,7 @@ function _lastResultHtml(mode){
 function _vidPoll(job,tries,kind,restore){
   var resId=_vidResId(kind);
   var res=document.getElementById(resId);
-  if(tries>150){ if(res) res.innerHTML='<div class="pm-err">Долго нет ответа. Если готово — придёт в чат бота.</div>'; restore(); return; }
+  if(tries>660){ if(res) res.innerHTML='<div class="pm-err">Долго нет ответа. Если готово — придёт в чат бота.</div>'; restore(); return; }
   _api('/api/gen/video-status',{job:job}).then(function(d){
     if(!res) res=document.getElementById(resId);
     if(!d||!d.ok){ setTimeout(function(){_vidPoll(job,tries+1,kind,restore);},4000); return; }
@@ -1991,7 +2007,7 @@ function renderGenAnim(b){
   var durs=(cur.durations&&cur.durations.length)?cur.durations:[{d:cur.duration||5,credits:cur.credits}];
   if(!durs.filter(function(x){return x.d===window._animDur;}).length) window._animDur=durs[0].d;
   var price=durs.filter(function(x){return x.d===window._animDur;})[0].credits;
-  var durChips=durs.map(function(x){return '<span class="chip'+(window._animDur===x.d?' on':'')+'" onclick="'+_sv+'window._animDur='+x.d+';renderGen()">'+x.d+' сек · '+x.credits+' кр</span>';}).join('');
+  var durChips=_lenHtml(durs,'_animDur',_sv,'anim-btn');
   var selBlock=M.length?('<div class="block"><h3>Модель</h3>'
     +_mkSelect('anim-sel',M,window._animModel,null,_sv+"window._animModel=this.value;renderGen()")
     +'<div class="mdl-desc">'+(cur.desc?_h(cur.desc)+' · ':'')+'<b>от '+durs[0].credits+' кр</b></div></div>'):'';
@@ -4010,7 +4026,8 @@ async function openTelegramGift(product){
       '<li>Оплатите удобным способом: СБП, картой или монетками</li>'+
       '<li>'+(stars?'Звёзды придут получателю':'Premium подключится получателю')+' за 1–2 минуты. Статус заказа видно здесь и в «Мои покупки», а бот пришлёт сообщение</li>'+
     '</ol>'+
-    '<div class="gift-note">Пароль и вход в аккаунт не нужны: достаточно @username.</div></div>'+
+    '<div class="gift-note">Пароль и вход в аккаунт не нужны: достаточно @username.</div>'+
+      (stars?'':'<div class="gift-note gift-warn">'+(tg?.initDataUnsafe?.user?.is_premium?'У тебя сейчас действует Premium. Пока он не закончится, новый на этот же аккаунт может не подключиться.':'Если у получателя ещё действует Premium, новый может не подключиться. Лучше дождись, пока прежняя подписка закончится.')+'</div>')+'</div>'+
     '<div class="block gift-form"><label for="gift-name">Получатель</label>'+
     '<div class="gift-line"><input id="gift-name" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33">'+
     (own?'<button type="button" id="gift-self">Себе</button>':'')+'</div>'+

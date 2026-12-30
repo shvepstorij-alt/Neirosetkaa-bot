@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import io
+import json
 import logging
 import re
 import subprocess
@@ -100,7 +101,8 @@ def _models(kind, models):
             prices = model.get("durations") or {duration: (card["credits"],)}
             card["durations"] = [dict(d=d, credits=int(p[0])) for d, p in sorted(prices.items())]
             if kind == "anim":
-                card.update(duration=duration, two_frames=bool(model.get("two_frames")))
+                card.update(duration=duration, two_frames=bool(model.get("two_frames")),
+                            two_max=model.get("two_frames_max") or 0)
         cards.append(card)
     return cards
 
@@ -324,6 +326,13 @@ def _credits(cost, have):
     return Invalid("credits", f"Нужно {cost} кр, на балансе {have} кр.", 200, need=cost, have=have)
 
 
+def _repeat(data):
+    """Что запомнить для кнопки «Повторить» в альбоме. Фото и записи клиента сюда не попадают."""
+    keep = {k: data[k] for k in ("trend", "scene", "style", "aspect", "seconds", "prompt", "title", "benefits")
+            if data.get(k)}
+    return json.dumps(dict(keep, tool=data["key"]), ensure_ascii=False)
+
+
 async def _start(uid, body, data, images, seconds=0, media=None):
     key = data["key"]
     price = body.get("price")
@@ -345,7 +354,8 @@ async def _start(uid, body, data, images, seconds=0, media=None):
         kind = "edit" if key == "clarity_4x" else "tg_tool"
         common._genvid_gc()
         state = dict(uid=uid, ts=time.time(), status="pending", kind="video" if video else "image",
-                     items=[], url="", credits=have - cost, msg="")
+                     items=[], url="", credits=have - cost, msg="",
+                     repeat=_repeat(data))
         if not await db.webgen_job_start(job, uid, kind, key, cost, params=data.get("trend", ""),
                                          worker=common._WORKER_ID):
             raise _credits(cost, await db.get_credits(uid))
@@ -531,10 +541,11 @@ async def _history(state, files, title):
                            "id BIGSERIAL PRIMARY KEY, user_id BIGINT, uri TEXT, prompt TEXT, "
                            "created_at TIMESTAMPTZ DEFAULT NOW())")
         await conn.execute("ALTER TABLE gen_history ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'image', "
-                           "ADD COLUMN IF NOT EXISTS fid TEXT")
+                           "ADD COLUMN IF NOT EXISTS fid TEXT, ADD COLUMN IF NOT EXISTS repeat TEXT")
         for item, uri in zip(state["items"], thumbs):
-            await conn.execute("INSERT INTO gen_history (user_id, uri, prompt, kind, fid) "
-                               "VALUES ($1,$2,$3,$4,$5)", uid, uri, title[:200], kind, item["fid"] or None)
+            await conn.execute("INSERT INTO gen_history (user_id, uri, prompt, kind, fid, repeat) "
+                               "VALUES ($1,$2,$3,$4,$5,$6)", uid, uri, title[:200], kind, item["fid"] or None,
+                               state.get("repeat"))
         await conn.execute("DELETE FROM gen_history WHERE user_id=$1 AND id NOT IN "
                            "(SELECT id FROM gen_history WHERE user_id=$1 ORDER BY id DESC LIMIT 40)", uid)
 

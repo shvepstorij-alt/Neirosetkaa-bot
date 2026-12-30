@@ -118,6 +118,10 @@ dialog h3{margin:20px 0 4px}
 .mdl.prv{background:var(--k)}.mdl.on{box-shadow:inset 0 0 0 2px var(--i)}.mdl.on b{font-weight:700}
 .mdl em{font-style:normal;font-size:13px;font-weight:400;color:var(--s);margin-left:8px;white-space:nowrap}
 .opt.len{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}.opt.len button{text-align:center;padding:8px 4px}.opt.len small{display:block;font-size:13px;opacity:.85;margin-top:2px}
+.opt.len{grid-template-columns:repeat(auto-fit,minmax(60px,1fr))}.own{display:block;margin-top:14px}.own span{display:flex;justify-content:space-between}.own input{display:block;width:100%;height:40px;margin:2px 0 0;accent-color:var(--i)}
+.mrow{position:relative}.mrow .mdl{padding-right:50px}
+.star{position:absolute;right:2px;top:2px;width:46px;height:46px;display:grid;place-items:center;color:var(--s)}.star svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.star.on{color:#d18a00}.star.on svg{fill:currentColor}
+.pho.duo .ps{width:96px}.pho.duo{align-items:flex-start}
 dialog:focus{outline:0}
 #kbh{position:fixed;z-index:60;right:14px;display:grid;place-items:center;width:44px;height:36px;border-radius:12px;background:var(--i);color:var(--c);box-shadow:0 2px 10px #0004}
 #kbh svg{width:22px;height:22px}
@@ -233,7 +237,7 @@ const TOOLS={
 
 /* ── Состояние ── */
 let B={credits:0,image:[],video:[],edit:[],anim:[],tools:[],trends:[],styles:[]}, cur={s:'home'}, trail=[], jobs=[], albumF='all', H=null, F=null;
-const mk=store.get('make',{mode:'image',text:{},model:{},asp:{},dur:{}}); mk.photo=null; mk.prev=mk.prev||{};
+const mk=store.get('make',{mode:'image',text:{},model:{},asp:{},dur:{}}); mk.photo=null; mk.last=null; mk.prev=mk.prev||{}; mk.fav=mk.fav||{}; let undo=null;
 const tool=k=>k==='upscale'?{key:k,name:'Улучшить фото 4x',desc:'Больше деталей и размер до 4 раз',credits:B.upscale,unit:''}:B.tools.find(t=>t.key===k);
 const setCr=n=>{if(n==null)return;B.credits=n;$('#cr').textContent=n};
 
@@ -297,20 +301,23 @@ const PH={image:'Например: такса в жёлтом дождевике
 function mdl(){const l=B[mk.mode]||[];return l.find(m=>m.key===mk.model[mk.mode])||l.find(m=>/^nb_3|muse/.test(m.key))||l[0]}
 function aspects(m){const a=mk.mode==='image'?['1:1','3:4','4:3','9:16','16:9']:mk.mode==='edit'?[]:(m?.aspects||[]);return a.filter(x=>x!=='auto')}
 function curAsp(m){const a=aspects(m);return a.includes(mk.asp[mk.mode])?mk.asp[mk.mode]:a[0]||'auto'}
-function curDur(m){const d=m?.durations||[];return d.find(x=>x.d===mk.dur[m.key])||d[0]}
+const two=m=>mk.mode==='anim'&&!!m?.two_frames;
+const durs=m=>(m?.durations||[]).filter(x=>!(two(m)&&mk.last&&m.two_max&&x.d>m.two_max));
+const preset=d=>d.filter(x=>[5,10,15,20,30].includes(x.d)||x===d[d.length-1]);
+function curDur(m){const d=durs(m);return d.find(x=>x.d===mk.dur[m.key])||d[0]}
 const priceOf=m=>curDur(m)?curDur(m).credits:m?.credits||0;
-const saveMk=()=>store.set('make',{mode:mk.mode,text:mk.text,model:mk.model,prev:mk.prev,asp:mk.asp,dur:mk.dur});
+const saveMk=()=>store.set('make',{mode:mk.mode,text:mk.text,model:mk.model,prev:mk.prev,fav:mk.fav,asp:mk.asp,dur:mk.dur});
 function make(){
-  const m=mdl(),need=mk.mode==='edit'||mk.mode==='anim',as=aspects(m),ds=m?.durations||[];
+  const m=mdl(),need=mk.mode==='edit'||mk.mode==='anim',as=aspects(m),ds=durs(m);
   if(!m)return head('Своя идея')+sw()+'<p>Этот раздел сейчас на настройке. Выбери другой режим.</p>';
   return head('Своя идея')+sw()+
-  (need?`<div class="pho" style="margin:0 0 12px">${slot(mk.photo,0)}<p><b>${mk.photo?"Фото добавлено":"Твоё фото"}</b><span class="soft">${mk.mode==="anim"?"Этот кадр превратим в ролик":"Изменим только то, что попросишь"}</span></p></div>`:'')+
+  (need?`<div class="pho${two(m)?' duo':''}" style="margin:0 0 12px">${slot(mk.photo,0,two(m)?'Первый кадр':undefined)}${two(m)?slot(mk.last,1,'Последний, по желанию'):''}<p><b>${mk.photo?"Фото добавлено":"Твоё фото"}</b><span class="soft">${mk.mode==="anim"?(two(m)&&mk.last?"Ролик начнётся с первого кадра и придёт к последнему":"Этот кадр превратим в ролик"):"Изменим только то, что попросишь"}</span></p></div>`:'')+
   `<label class="sheet" style="display:block"><textarea id="tx" maxlength="1500" placeholder="${PH[mk.mode]}" aria-label="Описание">${esc(mk.text[mk.mode]||'')}</textarea></label>
-  <div class="row"><button class="kb" data-a="idea">Подкинуть идею</button></div>
+  <div class="row"><button class="kb" data-a="idea">Подкинуть идею</button><button class="kb" data-a="clear" ${mk.text[mk.mode]?'':'hidden'}>Очистить</button>${undo&&undo.mode===mk.mode&&!mk.text[mk.mode]?'<button class="kb" data-a="undo">Вернуть текст</button>':''}</div>
   ${ideaOf(mk.text[mk.mode])?`<div class="fld"><b>Обстановка</b><div class="opt">${ideaOf(mk.text[mk.mode]).map((x,i)=>`<button data-var="${i}" class="${x[1]===mk.text[mk.mode]?'on':''}">${x[0]}</button>`).join('')}</div></div>`:''}
   <button class="pick" data-a="models">${px("palette")}<span><b>${esc(nm(m.name))}</b><span class="small soft">${esc(plain(m.desc).slice(0,110))}</span></span><span class="ln">Сменить</span></button>
   ${as.length>1?`<div class="fld"><b>Формат</b><div class="asp">${as.map(x=>`<button data-asp="${x}" class="${x===curAsp(m)?'on':''}">${x}</button>`).join('')}</div></div>`:''}
-  ${ds.length>1?`<div class="fld"><b>Длина</b><div class="opt len">${ds.map(x=>`<button data-dur="${x.d}" class="${x===curDur(m)?'on':''}">${x.d} сек<small>${x.credits} кр</small></button>`).join('')}</div></div>`:''}
+  ${ds.length>1?`<div class="fld"><b>Длина</b><div class="opt len">${preset(ds).map(x=>`<button data-dur="${x.d}" class="${x===curDur(m)?'on':''}">${x.d} сек<small>${x.credits} кр</small></button>`).join('')}</div>${preset(ds).length<ds.length?`<label class="own"><span>Своя длина <b id="lnv">${curDur(m).d} сек</b></span><input type="range" id="ln" min="${ds[0].d}" max="${ds[ds.length-1].d}" step="1" value="${curDur(m).d}"></label>`:''}</div>`:''}
   <div id="er"></div><button class="go" data-a="shoot">${{image:'Снять',video:'Снять видео',anim:'Оживить',edit:'Изменить'}[mk.mode]}${cost(priceOf(m))}</button>
   <p class="small soft" style="margin-top:18px">Готовое придёт и сюда, и в чат с ботом. Если снимок не получится, кредиты вернутся.</p>`;
 }
@@ -346,10 +353,13 @@ function fail(t,buy){const e=$('#er');if(!e)return;e.innerHTML=`<div class="err"
 /* ── Съёмка ── */
 let jn=0;
 const live=()=>jobs.filter(j=>j.st==='run');
-const persist=()=>store.set('jobs',jobs.filter(j=>j.st==='run'&&j.job).map(({job,route,title,kind,est,t0,cap})=>({job,route,title,kind,est,t0,cap})));
-async function start(j,btn){
-  if(btn&&btn.disabled)return; if(btn)btn.disabled=true;
-  if(j.price>B.credits){if(btn)btn.disabled=false;fail(`Нужно ${j.price} кр, у тебя ${B.credits}. Пополни и возвращайся, всё введённое сохранится.`,1);return}
+const persist=()=>store.set('jobs',jobs.filter(j=>j.st==='run'&&j.job).map(({job,route,title,kind,est,t0,cap,rep})=>({job,route,title,kind,est,t0,cap,rep})));
+const BIG=300; // с этой цены переспрашиваем
+async function start(j,btn,sure){
+  if(btn&&btn.disabled)return;
+  if(j.price>B.credits)return poor(j);
+  if(j.price>=BIG&&!sure)return askPay(j);
+  if(btn)btn.disabled=true;
   coin(btn);buzz('medium');
   Object.assign(j,{id:++jn,st:'run',t0:Date.now(),takes:j.takes||[]}); jobs.unshift(j);
   setTimeout(()=>{flash();show('job',{id:j.id})},btn?520:0);
@@ -391,8 +401,8 @@ async function finish(j,items){
   items.forEach(x=>j.takes.push({...x,kind:j.kind}));j.sel=j.takes.length-items.length;
   after(j);if(cur.s==='album')loadAlbum();
   if(j.route!=='/api/gen/job'){ // функции пишут историю на сервере сами
-    try{const x=items[0];if(j.kind==='video'){if(x.fid)await api('/api/gen/hist-add',{kind:'video',fid:x.fid,uri:j.src?await thumb(j.src):'',prompt:j.cap})}
-      else await api('/api/gen/hist-add',{kind:'image',uri:await thumb(x.url),fid:x.fid||'',prompt:j.cap})}catch(e){}
+    try{const x=items[0];if(j.kind==='video'){if(x.fid)await api('/api/gen/hist-add',{kind:'video',fid:x.fid,uri:j.src?await thumb(j.src):'',prompt:j.cap,repeat:j.rep})}
+      else await api('/api/gen/hist-add',{kind:'image',uri:await thumb(x.url),fid:x.fid||'',prompt:j.cap,repeat:j.rep})}catch(e){}
     H=null;if(cur.s==='album')loadAlbum();
   }
 }
@@ -446,8 +456,8 @@ function shoot(btn){
   if(need&&!mk.photo)return fail('Сначала выбери фото.');
   if(t.length<2)return fail(why({error:'prompt'}));
   const mode=mk.mode,d=curDur(m),b={model:m.key,prompt:t,aspect:curAsp(m)};
-  if(d)b.duration=d.d; if(need)b.image=mk.photo;
-  start({title:MODES[mode]+', '+nm(m.name),cap:t,mode,kind:mode==='video'||mode==='anim'?'video':'image',path:'/api/gen/'+mode,route:'/api/gen/video-status',body:b,price:priceOf(m),src:need?mk.photo:null,est:{image:25,edit:25,video:150,anim:120}[mode]*(d&&d.d>5?d.d/15+.67:1)},btn);
+  if(d)b.duration=d.d; if(need)b.image=mk.photo;const last=two(m)?mk.last:null;if(last)b.image_last=last;
+  start({title:MODES[mode]+', '+nm(m.name),cap:t,mode,kind:mode==='video'||mode==='anim'?'video':'image',path:'/api/gen/'+mode,route:'/api/gen/video-status',body:b,price:priceOf(m),src:need?mk.photo:null,last,rep:{mode,model:m.key,text:t,asp:b.aspect,dur:d?.d},est:{image:25,edit:25,video:150,anim:120}[mode]*(d&&d.d>5?d.d/15+.67:1)},btn);
 }
 function run(btn){
   const t=tool(F.key),c=TOOLS[F.key]||{min:1,max:1},tr=F.trend&&B.trends.find(x=>x.id===F.trend),p=fCost();
@@ -486,8 +496,33 @@ function openPh(i){
   const x=albumList()[i];if(!x)return;D._x=x;
   D.innerHTML=`<h2>${x.kind==='video'?'Ролик':'Снимок'}</h2>${x.kind==='video'?`<video class="big" src="/genvidf?fid=${encodeURIComponent(x.fid||'')}" poster="${esc(x.uri||'')}" controls playsinline></video>`:`<img class="big" src="${esc(x.uri)}" alt="">`}
   <p style="margin-top:12px">${esc(x.prompt||'')}</p><div id="der"></div>
-  <div class="row">${x.kind==='image'&&!x.fav?'<button class="kb" data-ph-next="anim">Оживить</button><button class="kb" data-ph-next="edit">Поправить словами</button><button class="kb" data-ph-next="upscale">Улучшить 4x</button>':''}${x.prompt&&!x.fav?'<button class="kb" data-a="reuse">Взять описание</button>':''}<button class="kb" data-a="del">${x.fav?'Убрать из любимых':'Удалить из альбома'}</button><button class="kb" data-a="close">Закрыть</button></div>`;
+  <div class="row">${x.kind==='image'&&!x.fav?'<button class="kb" data-ph-next="anim">Оживить</button><button class="kb" data-ph-next="edit">Поправить словами</button><button class="kb" data-ph-next="upscale">Улучшить 4x</button>':''}${canRepeat(x)?'<button class="kb" data-a="repeat">Повторить</button>':x.prompt&&!x.fav?'<button class="kb" data-a="reuse">Взять описание</button>':''}<button class="kb" data-a="del">${x.fav?'Убрать из любимых':'Удалить из альбома'}</button><button class="kb" data-a="close">Закрыть</button></div>`;
   openDlg();
+}
+function askPay(j){
+  D._pay=j;D.innerHTML=`<h2>Снимаем за ${j.price} кр?</h2><p>${esc(j.title)}${j.body.duration||j.body.seconds?', '+(j.body.duration||j.body.seconds)+' сек':''}. На счету ${B.credits} кр, останется ${B.credits-j.price}.</p>
+  <button class="go" data-a="pay-yes">Снять${cost(j.price)}</button><div class="row" style="margin-top:12px"><button class="kb" data-a="close">Не надо</button></div>`;openDlg();
+}
+/* Не хватает кредитов: сначала показываем, на что хватит прямо сейчас */
+function poor(j){
+  let alt='';const have=B.credits;
+  if(cur.s==='make'){
+    const fit=durs(mdl()).filter(x=>x.credits<=have).pop();
+    if(fit)alt=`<button class="kb" data-dur="${fit.d}">${fit.d} сек за ${fit.credits} кр</button>`;
+    else{const lo=m=>Math.min(m.credits,...(m.durations||[]).map(x=>x.credits)),o=(B[mk.mode]||[]).filter(m=>lo(m)<=have&&!(mk.last&&two(mdl())&&!m.two_frames)).sort((a,b)=>lo(b)-lo(a))[0];
+      if(o)alt=`<button class="kb" data-mdl="${o.key}">${esc(nm(o.name))} за ${lo(o)} кр</button>`}
+  }else if(cur.s==='tool'&&F.key==='tool_trend_video'){const fit=secs().filter(x=>x.credits<=have).pop();if(fit)alt=`<button class="kb" data-len="${fit.s}">${fit.s} сек за ${fit.credits} кр</button>`}
+  fail(`Не хватает ${j.price-have} кр: нужно ${j.price}, у тебя ${have}. ${alt?'Можно пополнить или снять то, на что хватит.':'Пополни и возвращайся, всё введённое сохранится.'}`,1);
+  if(alt)$('#er .err').insertAdjacentHTML('afterend',`<div class="row">${alt}</div>`);
+}
+/* Повтор из альбома: те же модель, длина, формат и описание; фото клиента мы не храним */
+const canRepeat=x=>{const r=x.repeat;return !!r&&!x.fav&&(r.tool?!!tool(r.tool)&&(!r.trend||B.trends.some(t=>t.id===r.trend)):(B[r.mode]||[]).some(m=>m.key===r.model))};
+const asBefore=()=>{scrollTo(0,0);$('.pho,.slots')?.insertAdjacentHTML('afterend','<p class="err ok" style="margin:0 0 12px" role="status">Всё как в прошлый раз. Осталось выбрать фото.</p>');$('.pho')?.scrollIntoView({block:'center'})};
+function repeat(r){
+  if(D.open)D.close();
+  if(r.tool){F=null;openTool(r.tool,r.trend);if(r.scene)F.scene=r.scene;if(r.style)F.style=r.style;if(r.aspect)F.asp=r.aspect;if(r.seconds)F.len=r.seconds;if(r.prompt)F.prompt=r.prompt;if(r.title)F.title=r.title;(r.benefits||[]).forEach((b,i)=>F.ben[i]=b);render();return asBefore()}
+  mk.mode=r.mode;mk.model[r.mode]=r.model;mk.text[r.mode]=r.text;if(r.asp)mk.asp[r.mode]=r.asp;if(r.dur)mk.dur[r.model]=r.dur;mk.photo=mk.last=null;saveMk();show('make');
+  if(r.mode==='anim'||r.mode==='edit')asBefore();
 }
 /* Дубль платный и снимается заново: сначала говорим, что именно будет */
 function askAgain(j){
@@ -498,16 +533,18 @@ function askAgain(j){
 }
 async function nextWith(k,uri){
   if(D.open)D.close();
-  if(k==='anim'||k==='edit'){mk.mode=k;mk.photo=uri;saveMk();show('make')}
+  if(k==='anim'||k==='edit'){mk.mode=k;mk.photo=uri;mk.last=null;saveMk();show('make')}
   else{F={photos:[uri]};openTool(k)}
 }
 
 /* ── Модели ── */
 const GR=[[/nano|banana|^nb_/i,'Nano Banana'],[/gpt/i,'GPT Image'],[/muse/i,'Muse (Meta)'],[/kling/i,'Kling'],[/seed/i,'Seedance и Seedream'],[/flux/i,'Flux'],[/grok/i,'Grok'],[/ideo/i,'Ideogram'],[/wan/i,'Wan'],[/veo|omni|gemini|^vid_/i,'Google']];
+function fillModels(){
+  const l=B[mk.mode],fv=mk.fav[mk.mode]||[],g={};if(l.some(m=>fv.includes(m.key)))g['Избранные']=l.filter(m=>fv.includes(m.key));l.filter(m=>!fv.includes(m.key)).forEach(m=>{const k=(GR.find(r=>r[0].test(m.key)||r[0].test(nm(m.name)))||[0,'Другие'])[1];(g[k]=g[k]||[]).push(m)});
+  D.innerHTML='<h2>Чем снимаем</h2>'+Object.entries(g).map(([k,a])=>`<h3>${k}</h3>`+a.map(m=>`<div class="mrow"><button class="mdl ${m===mdl()?'on':m.key===mk.prev[mk.mode]?'prv':''}" data-mdl="${m.key}"${m===mdl()?' aria-current="true"':''}><b>${esc(nm(m.name))}${m===mdl()?'<em>выбрана</em>':m.key===mk.prev[mk.mode]?'<em>была до этого</em>':''}</b><span class="xc">${m.durations?.length>1?'от ':''}${m.durations?Math.min(...m.durations.map(d=>d.credits)):m.credits} кр</span><small>${esc(plain(m.desc))}</small></button><button class="star ${fv.includes(m.key)?'on':''}" data-star="${m.key}" aria-pressed="${fv.includes(m.key)}" aria-label="${esc(nm(m.name))} в избранные"><svg viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg></button></div>`).join('')).join('');
+}
 function models(cb){
-  const l=B[mk.mode],g={};l.forEach(m=>{const k=(GR.find(r=>r[0].test(m.key)||r[0].test(nm(m.name)))||[0,'Другие'])[1];(g[k]=g[k]||[]).push(m)});
-  D.innerHTML='<h2>Чем снимаем</h2>'+Object.entries(g).map(([k,a])=>`<h3>${k}</h3>`+a.map(m=>`<button class="mdl ${m===mdl()?'on':m.key===mk.prev[mk.mode]?'prv':''}" data-mdl="${m.key}"${m===mdl()?' aria-current="true"':''}><b>${esc(nm(m.name))}${m===mdl()?'<em>выбрана</em>':m.key===mk.prev[mk.mode]?'<em>была до этого</em>':''}</b><span class="xc">${m.durations?.length>1?'от ':''}${m.durations?Math.min(...m.durations.map(d=>d.credits)):m.credits} кр</span><small>${esc(plain(m.desc))}</small></button>`).join('')).join('');
-  D._cb=cb;openDlg();$('.mdl.on',D)?.scrollIntoView({block:'center'});
+  fillModels();D._cb=cb;openDlg();$('.mdl.on',D)?.scrollIntoView({block:'center'});
 }
 /* Браузер сам обводит первую кнопку окна, и она выглядит выбранной: фокус отдаём самому окну */
 function openDlg(){D.showModal();D.focus();D.scrollTop=0}
@@ -536,17 +573,18 @@ async function media(){
 }
 async function photo(i){
   const multi=cur.s==='tool'&&(TOOLS[F.key]?.max||1)>1,fs=await choose('image/*',multi);if(!fs.length)return;
-  try{for(const f of fs){const u=await fit(f);if(cur.s==='make')mk.photo=u;else if(multi){if(F.photos[i])F.photos[i]=u;else if(F.photos.length<TOOLS[F.key].max)F.photos.push(u);i=F.photos.length}else F.photos=[u]}render()}
+  try{for(const f of fs){const u=await fit(f);if(cur.s==='make')mk[i?'last':'photo']=u;else if(multi){if(F.photos[i])F.photos[i]=u;else if(F.photos.length<TOOLS[F.key].max)F.photos.push(u);i=F.photos.length}else F.photos=[u]}render()}
   catch(e){fail(why({error:'image'}))}
 }
 
 /* ── Нажатия ── */
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='tx'){mk.text[mk.mode]=t.value;saveMk();t.style.height='auto';t.style.height=Math.max(118,t.scrollHeight)+'px'}else if(t.dataset.f)F[t.dataset.f]=t.value;else if(t.dataset.ben)F.ben[+t.dataset.ben]=t.value;else if(t.dataset.a==='consent'){F.consent=t.checked;$('#er').innerHTML=''}});
+  if(t.id==='ln'){mk.dur[mdl().key]=+t.value;saveMk();const c=curDur(mdl());$('#lnv').textContent=c.d+' сек';$('[data-a=shoot] .cost').lastChild.textContent=c.credits;$$('[data-dur]').forEach(x=>x.classList.toggle('on',+x.dataset.dur===c.d));$('#er').innerHTML='';return}
+  if(t.id==='tx'){mk.text[mk.mode]=t.value;$('[data-a=clear]').hidden=!t.value;saveMk();t.style.height='auto';t.style.height=Math.max(118,t.scrollHeight)+'px'}else if(t.dataset.f)F[t.dataset.f]=t.value;else if(t.dataset.ben)F.ben[+t.dataset.ben]=t.value;else if(t.dataset.a==='consent'){F.consent=t.checked;$('#er').innerHTML=''}});
 document.addEventListener('click',async e=>{
   if(e.target===D){D.close();return}
   const b=e.target.closest('button,[data-a],[data-rm]');if(!b)return;const d=b.dataset;
-  if(e.target.dataset.rm!=null){const i=+e.target.dataset.rm;if(cur.s==='make')mk.photo=null;else F.photos.splice(i,1);return render()}
+  if(e.target.dataset.rm!=null){const i=+e.target.dataset.rm;if(cur.s==='make')mk[i?'last':'photo']=null;else F.photos.splice(i,1);return render()}
   document.body.classList.remove('first');
   const j=cur.s==='job'&&jobs.find(x=>x.id===cur.id);
   if(d.tab){if(d.tab==='album')H=null;return show(d.tab)}
@@ -567,6 +605,7 @@ document.addEventListener('click',async e=>{
   if(d.take){j.sel=+d.take;return render()}
   if(d.af){albumF=d.af;return render()}
   if(d.ph)return openPh(+d.ph);
+  if(d.star){const f=mk.fav[mk.mode]=mk.fav[mk.mode]||[],i=f.indexOf(d.star),y=D.scrollTop,h=D.scrollHeight;i<0?f.push(d.star):f.splice(i,1);saveMk();buzz();fillModels();D.scrollTop=y+D.scrollHeight-h;return}
   if(d.mdl){const was=mdl().key;if(was!==d.mdl)mk.prev[mk.mode]=was;mk.model[mk.mode]=d.mdl;saveMk();D.close();return D._cb?D._cb():render()}
   if(d.next){b.textContent='Переношу кадр';try{return nextWith(d.next,await asPhoto(j.takes[j.sel]))}catch(x){b.textContent='Кадр уже убран с сервера, возьми его из чата';return}}
   if(d.phNext){b.textContent='Достаю оригинал';const r=await api('/api/gen/hist-src',{id:D._x.id});if(!r.ok){$('#der').innerHTML='<div class="err">Оригинал остался в чате с ботом. Сохрани его в галерею и выбери как обычное фото.</div>';b.remove();return}
@@ -575,19 +614,25 @@ document.addEventListener('click',async e=>{
     case'buy':return buy();
     case'models':return models();
     case'idea':{const l=IDEAS[mk.mode];let i;do i=Math.floor(Math.random()*l.length);while(l.length>1&&l[i][1]===mk.text[mk.mode]);mk.text[mk.mode]=l[i][1];saveMk();buzz();return render()}
+    case'clear':undo={mode:mk.mode,text:mk.text[mk.mode]};mk.text[mk.mode]='';saveMk();return render();
+    case'undo':if(undo){mk.text[undo.mode]=undo.text;undo=null;saveMk()}return render();
     case'shoot':return shoot(b);
     case'run':return run(b);
     case'rec':return record();
     case'media':return media();
     case'again':if(j.st==='done')return askAgain(j);
-    case'again-yes':{if(D.open)D.close();const n={...j,takes:j.takes,job:null,msg:null,items:null};if(j.st!=='done')jobs=jobs.filter(x=>x!==j);if(j.price>B.credits)return buy();trail.pop();return start(n,d.a==='again'?b:null)}
+    case'again-yes':{if(D.open)D.close();const n={...j,takes:j.takes,job:null,msg:null,items:null};if(j.st!=='done')jobs=jobs.filter(x=>x!==j);if(j.price>B.credits)return buy();trail.pop();return start(n,d.a==='again'?b:null,true)}
+    case'pay-yes':{const p=D._pay;D._pay=null;D.close();return p&&start(p,null,true)}
     case'edit':if(j.form){F={...j.form};return show('tool')}return show('make');
-    case'other':mk.mode=j.mode;mk.text[j.mode]=j.cap;if(j.src)mk.photo=j.src;return models(()=>show('make'));
+    case'other':mk.mode=j.mode;mk.text[j.mode]=j.cap;if(j.src){mk.photo=j.src;mk.last=j.last||null}return models(()=>show('make'));
     case'save':return save(j.takes[j.sel],j.takes[j.sel].kind==='video');
     case'fav':{b.disabled=true;let r;try{r=await api('/api/gen/fav-add',{uri:await thumb(j.takes[j.sel].url)})}catch(x){r={}}b.textContent=r.ok?'В избранном':'Не сохранилось, нажми ещё раз';b.disabled=!!r.ok;H=null;return}
     case'story':try{tg.shareToStory(new URL(j.takes[j.sel].url,location.origin).href)}catch(x){}return;
+    case'repeat':return repeat(D._x.repeat);
     case'reuse':mk.mode=D._x.kind==='video'?'video':'image';mk.text[mk.mode]=D._x.prompt;saveMk();D.close();return show('make');
-    case'del':{const r=await api(D._x.fav?'/api/gen/fav-del':'/api/gen/hist-del',{id:D._x.id});if(r.ok){D.close();H=null;return render()}$('#der').innerHTML=`<div class="err">${esc(why(r))}</div>`;return}
+    case'del':$('#der').innerHTML=`<div class="err ok" style="background:var(--k)">${D._x.fav?'Убрать из любимых?':'Удалить из альбома?'} Вернуть сюда будет нельзя.</div><div class="row"><button class="kb" data-a="del-yes">${D._x.fav?'Да, убрать':'Да, удалить'}</button><button class="kb" data-a="del-no">Оставить</button></div>`;$('#der').scrollIntoView({block:'center'});return;
+    case'del-no':$('#der').innerHTML='';return;
+    case'del-yes':{const r=await api(D._x.fav?'/api/gen/fav-del':'/api/gen/hist-del',{id:D._x.id});if(r.ok){D.close();H=null;return render()}$('#der').innerHTML=`<div class="err">${esc(why(r))}</div>`;return}
     case'close':return D.close();
   }
 });
@@ -597,8 +642,8 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-hold]'))e
 /* Черновик с фото: пополнение закрывает страницу, поэтому кладём его в базу телефона */
 const idb=(mode,f)=>new Promise((ok,no)=>{const o=indexedDB.open('fotobudka',1);o.onupgradeneeded=()=>o.result.createObjectStore('d');o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('d',mode),q=f(t.objectStore('d'));t.oncomplete=()=>{ok(q.result);o.result.close()};t.onerror=()=>no(t.error)}});
 async function keepDraft(){const j=cur.s==='job'&&jobs.find(x=>x.id===cur.id);if(j&&j.form)F={...j.form};const s=j?(j.form?'tool':'make'):cur.s;
-  if(s!=='tool'&&s!=='make')return;try{await idb('readwrite',o=>o.put({t:Date.now(),s,F,photo:mk.photo},who()))}catch(e){}}
-async function takeDraft(){try{const d=await idb('readonly',o=>o.get(who()));if(!d)return;await idb('readwrite',o=>o.delete(who()));if(Date.now()-d.t<36e5){mk.photo=d.photo;if(d.F)F=d.F;return d.s==='tool'&&!(F&&tool(F.key))?null:d.s}}catch(e){}}
+  if(s!=='tool'&&s!=='make')return;try{await idb('readwrite',o=>o.put({t:Date.now(),s,F,photo:mk.photo,last:mk.last},who()))}catch(e){}}
+async function takeDraft(){try{const d=await idb('readonly',o=>o.get(who()));if(!d)return;await idb('readwrite',o=>o.delete(who()));if(Date.now()-d.t<36e5){mk.photo=d.photo;mk.last=d.last||null;if(d.F)F=d.F;return d.s==='tool'&&!(F&&tool(F.key))?null:d.s}}catch(e){}}
 async function buy(){await keepDraft();try{tg.openTelegramLink('https://t.me/'+(B.bot||'neirosetkaa_bot')+'?start=credits');tg.close()}catch(e){}}
 
 /* ── Кнопка «скрыть клавиатуру»: лежит прямо над ней, пока человек печатает ── */

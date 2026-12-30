@@ -34,6 +34,7 @@ class AnimState(StatesGroup):
     waiting_mode       = State()   # выбор режима (1 или 2 кадра)
     waiting_first_photo = State()  # первый кадр
     waiting_last_photo  = State()  # последний кадр (если 2 кадра)
+    waiting_duration   = State()   # длина ролика: кнопкой или числом
     waiting_aspect     = State()   # формат
     waiting_prompt     = State()   # промт
     waiting_confirm    = State()   # подтверждение

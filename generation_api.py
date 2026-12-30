@@ -823,13 +823,19 @@ def _fal_video_payload(model_id: str, prompt: str, aspect_ratio: str, duration: 
 
 
 def _fallback_fits(fallback_id: str, duration: int) -> bool:
-    """Прежние версии снимают не длиннее 10 секунд: за 15 оплаченных отдать 10 нельзя."""
-    return int(duration or 0) <= 10 or not any(
-        x in fallback_id for x in ("v2.5-turbo", "wan/v2.2", "gemini-omni-flash/v1.1"))
+    """Снимет ли запасная модель ровно оплаченную длину. Kling 2.5 и Wan 2.2 умеют только
+    5 и 10 секунд, остальные — любую до своего предела."""
+    d = int(duration or 5)
+    if any(x in fallback_id for x in ("v2.5-turbo", "wan/v2.2")):
+        return d in (5, 10)
+    return d <= (10 if "gemini-omni-flash/v1.1" in fallback_id else 15)
 
 
 def _video_polls(duration: int) -> int:
-    """Сколько раз спрашивать готовность: длинные ролики считаются дольше (потолок 30 минут)."""
+    """Сколько раз спрашивать готовность: длинные ролики считаются дольше.
+    Потолок держим ниже 45 минут: после них webgen_lost_jobs_loop вернёт кредиты сам."""
+    if int(duration or 0) >= 20:
+        return 220
     return 165 if int(duration or 0) >= 15 else 150
 
 

@@ -355,6 +355,9 @@ async def confirm(message, uid, state, data, n, *, refreshed=None, notice="", ty
         prompt = gift_shop.STEAM_NOTE + "\nПроверь логин и выбери способ оплаты."
     else:
         prompt = "Проверь получателя и выбери способ оплаты."
+        if product == "premium":
+            prompt += ("\n\n⚠️ Если у получателя ещё действует Premium, новый может не подключиться. "
+                       "Лучше дождись, пока прежняя подписка закончится.")
     await _show(message, state, view, _caption(product, notice + prompt, snapshot), kb(*rows))
 
 
@@ -713,17 +716,20 @@ async def _render_order(client, row, details, status, *, card=None, footer=None)
 _default_client_card = gift_orders.client_card
 
 
-async def _client_card(row, head, status, footer=""):
+async def _client_card(row, head, status, footer="", *, contact=False):
     if row["product"] in _TITLES:
         try:
             details = json.loads(row["fields_json"])
             if details.get("card"):
                 title = "✅ Готово" if row["status"] == "completed" else f"{head}\n{status}"
-                return await _render_order(gift_orders.bot, row, details, title, footer=footer)
+                shown = await _render_order(gift_orders.bot, row, details, title, footer=footer)
+                if not contact:   # правка карточки приходит без звука: о сбое пишем ещё и отдельно
+                    return shown
         except Exception as exc:
             logging.warning("GiftAPI delivery card: %s", type(exc).__name__)
-            return False
-    return await _default_client_card(row, head, status, footer)
+            if not contact:
+                return False
+    return await _default_client_card(row, head, status, footer, contact=contact)
 
 
 gift_orders.client_card = _client_card
@@ -779,6 +785,8 @@ async def _order_status(cb, order, oid, *, provider=None, review=False):
         msg = "✅ Готово"
     else:
         msg = "⏳ " + gift_orders.stage(status)[1]
+        if status == "supplier_refunded" and gift_orders.problem_text(row["product"]):
+            msg += "\n" + gift_orders.problem_text(row["product"])
     if row["product"] not in _TITLES:
         return await cb.message.answer(f"{gift_orders.title(row)}\n{msg}", reply_markup=kb([_PURCHASES]))
     details = json.loads(row["fields_json"])

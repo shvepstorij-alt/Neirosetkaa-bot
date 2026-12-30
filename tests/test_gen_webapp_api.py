@@ -277,7 +277,7 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
         response = await self.post("job", job="1")
         self.assertEqual(response["status"], "done")
         self.assertEqual(response["items"][0]["fid"], "original")
-        self.assertEqual(self.inserts()[0][-1], "original")
+        self.assertEqual(self.inserts()[0][4], "original")
 
     async def test_photo(self):
         response = await self.post(**SINGLE)
@@ -293,7 +293,8 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
         db.webgen_job_finish.assert_awaited_once_with("1", "done")
         db.log_gen.assert_awaited_once_with(5, "edit", "tool_nobg", 7)
         cfg._record_generation.assert_called_once_with(5, cfg._photo_history)
-        uid, thumb, title, kind, fid = self.inserts()[0]
+        uid, thumb, title, kind, fid, repeat = self.inserts()[0]
+        self.assertEqual(repeat, '{"tool": "tool_nobg"}')
         self.assertEqual((uid, title, kind, fid), (5, "✨ nobg", "image", "doc0"))
         self.assertLessEqual(len(thumb), 250000)
         with Image.open(io.BytesIO(base64.b64decode(thumb.split(",")[1]))) as img:
@@ -378,7 +379,7 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
         result = await self.result(**SINGLE)
         self.assertEqual(result["status"], "done")
         self.assertIn(result["items"][0]["token"], common._GENIMG_CACHE)
-        self.assertIsNone(self.inserts()[0][-1])
+        self.assertIsNone(self.inserts()[0][4])
         db.webgen_job_finish_refund.assert_not_awaited()
 
     async def test_cancel(self):

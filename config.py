@@ -2570,9 +2570,67 @@ for _k, _v in _ANIM_AS_VIDEO.items():
 ANIM_MODELS["anim_grok"]["durations"] = {5: (49, "26₽"), 10: (89, "47₽"), 15: (129, "69₽")}
 
 
+# Длину ролика клиент выбирает сам: любая целая секунда от 5 до предела модели (схемы fal, 30.12.2026).
+# Здесь нет Mischief: он снимает только 5, 10 или 15 секунд.
+VIDEO_MAX_SECONDS = {
+    "vid_lite": 15, "vid_fast": 15, "vid_pro": 15, "anim_veo": 15, "grok_vid": 15, "anim_grok": 15,
+    "minimax_h3": 15, "minimax_h3_2k": 15, "anim_minimax": 15, "seedance_20": 15, "seedance_15": 12,
+    "flux3_max": 20, "anim_flux3max": 20, "kling_turbo": 20, "anim_kling": 20,
+    "wan_22": 30, "anim_wan": 30, "happywan": 30, "anim_happywan": 30, "muse_vid": 30, "anim_muse": 30,
+    "magi_2": 30, "anim_magi": 30, "kling_4": 30, "kling_pro": 30, "anim_kling_hd": 30,
+    "kling_45": 30, "anim_kling45": 30, "seedance_25": 30, "seedance_26f": 30, "anim_seedance": 30,
+}
+_PRICE_30 = {"muse_vid": 639, "anim_muse": 639, "kling_pro": 1879, "anim_kling_hd": 1879,
+             "kling_45": 1969, "anim_kling45": 1969}
+DURATION_PRESETS = (5, 10, 15, 20, 30)
+
+
+def _every_second(known: dict, top: int, price_30: int = 0) -> dict:
+    """Цены на каждую секунду: между известными точками — по прямой с округлением вверх."""
+    pts = {s: int(p[0]) for s, p in known.items() if s <= top}
+    last = max(pts)
+    if top > last:
+        full = -(-pts[last] * top // last)               # ровно пропорционально длине
+        pts[top] = price_30 or full + (9 - full % 10)    # и вверх до девятки, как остальные цены
+    marks, out = sorted(pts), {}
+    for a, b in zip(marks, marks[1:]):
+        for s in range(a, b + 1):
+            c = pts[a] - (-(pts[b] - pts[a]) * (s - a) // (b - a))
+            out[s] = known[s] if s in known else (c, f"{round(c * 0.533)}₽")
+    return out
+
+
+for _d in (VIDEO_MODELS, ANIM_MODELS):
+    for _k, _m in _d.items():
+        if _k in VIDEO_MAX_SECONDS:
+            _top = VIDEO_MAX_SECONDS[_k]
+            _m["durations"] = _every_second(_m["durations"], _top, _PRICE_30.get(_k, 0))
+            _m["desc"] = _m["desc"].replace("5–15 сек", f"5–{_top} сек")
+
+
+def duration_presets(durations) -> list:
+    """Длины для кнопок: 5, 10, 15, 20, 30 и предел модели."""
+    return [s for s in sorted(durations) if s in DURATION_PRESETS or s == max(durations)]
+
+
+def any_second(durations) -> bool:
+    """Можно ли назвать свою длину, а не только выбрать готовую."""
+    return len(durations) > len(duration_presets(durations))
+
+
+def typed_seconds(text: str, durations) -> int:
+    """Длина из сообщения клиента: «12», «12 сек». 0 — такой длины у модели нет."""
+    got = re.fullmatch(r"\s*(\d{1,3})\s*(?:с|сек|секунд|секунды|секунда)?\.?\s*", text or "", re.I)
+    return int(got[1]) if got and int(got[1]) in durations else 0
+
+
 def duration_prices(m: dict) -> str:
     """«5 сек — 139 кр, 10 сек — 269 кр»; пусто, если длина у модели одна."""
-    return ", ".join(f"{_s} сек — {_p[0]} кр" for _s, _p in sorted((m.get("durations") or {}).items()))
+    _t = m.get("durations") or {}
+    if not _t:
+        return ""
+    return ", ".join(f"{_s} сек — {_t[_s][0]} кр" for _s in duration_presets(_t)) + (
+        f" (можно любую длину от {min(_t)} до {max(_t)} сек)" if any_second(_t) else "")
 
 # Папки «Анимировать фото» (часть 38): несколько моделей бренда — папка с
 # выбором, одна — кнопка сразу ведёт к модели. Порядок = порядок в меню.
