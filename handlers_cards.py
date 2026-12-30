@@ -355,12 +355,13 @@ async def order_card(bot, row, head, status):
             result = await cards.reveal(db, uid, card["id"], bot)
             view = guide(card, "code") if result["ok"] else fallback(result["msg"])
     else:
-        view = status_view(info, oid)
+        from common import _order_ref_line
+        view = status_view(info, oid, await _order_ref_line(oid))
     await update(bot, uid, mid, view, oid)
     return True
 
 
-def status_view(info, oid):
+def status_view(info, oid, ref=""):
     if not info["ok"]:
         return fallback(info["msg"])
     rows = []
@@ -370,7 +371,7 @@ def status_view(info, oid):
         rows += [[button("Продолжить", f"resume:{info['cardId']}")]]
     elif info["state"] not in ("closed", "refunded"):
         rows += [[Button(text="Проверить оплату", callback_data=f"check_pay:{oid}")]]
-    return screen(f"<b>{info['title']}</b>\n{info['text']}\nЗаказ {escape(oid)}",
+    return screen(f"<b>{info['title']}</b>\n{info['text']}\n{escape(ref or 'Заказ ' + oid)}",
                   rows + [[button("Моя карта", "my"), button("Помощь", "help")]])
 
 

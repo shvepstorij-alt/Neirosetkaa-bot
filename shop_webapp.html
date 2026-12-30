@@ -4029,7 +4029,8 @@ async function openTelegramGift(product){
       '<li>'+(stars?'Звёзды придут получателю':'Premium подключится получателю')+' за 1–2 минуты. Статус заказа видно здесь и в «Мои покупки», а бот пришлёт сообщение</li>'+
     '</ol>'+
     '<div class="gift-note">Пароль и вход в аккаунт не нужны: достаточно @username.</div>'+
-      (stars?'':'<div class="gift-note gift-warn">'+(tg?.initDataUnsafe?.user?.is_premium?'У тебя сейчас действует Premium. Пока он не закончится, новый на этот же аккаунт может не подключиться.':'Если у получателя ещё действует Premium, новый может не подключиться. Лучше дождись, пока прежняя подписка закончится.')+'</div>')+'</div>'+
+      (stars?'':'<div class="gift-note gift-warn">'+(tg?.initDataUnsafe?.user?.is_premium?'У тебя сейчас действует Premium. ':'')+'Если у получателя уже есть Premium, сначала дождись, пока он закончится. Иначе новый не подключится.</div>'+
+      '<div class="gift-note"><b>Где посмотреть дату окончания:</b> Telegram → «Настройки» → «Telegram Premium». Если Premium для друга, попроси его проверить у себя.</div>')+'</div>'+
     '<div class="block gift-form"><label for="gift-name">Получатель</label>'+
     '<div class="gift-line"><input id="gift-name" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33">'+
     (own?'<button type="button" id="gift-self">Себе</button>':'')+'</div>'+

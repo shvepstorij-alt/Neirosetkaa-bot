@@ -52,6 +52,9 @@ _file_ids = {}
 _state_locks = WeakValueDictionary()
 _STALE = "Этот выбор устарел. Проверь получателя и начни заказ заново."
 _RETRY = "Попробуй ещё раз. Если не помогает — отправь /start и начни заново."
+PREMIUM_NOTE = ("⚠️ Если у получателя уже есть Premium, сначала дождись, пока он закончится. Иначе новый не подключится.\n\n"
+                "📅 Где посмотреть дату: Telegram → «Настройки» → «Telegram Premium». "
+                "Если Premium дарим другу, попроси его проверить у себя.")
 _PURCHASES = ("🧾 Покупки", "profile_history")
 _MAIN = ("‹ Главное меню", "back_main")
 
@@ -223,7 +226,7 @@ def start_screen(product, name):
                   "Ник и почта не подходят. Пароль не нужен.")
         buttons = [("Ввести логин", "gft:other:steam")]
     else:
-        prompt = "Кому отправить звёзды?" if product == "stars" else "Кому подарить Premium?"
+        prompt = "Кому отправить звёзды?" if product == "stars" else PREMIUM_NOTE + "\n\nКому подарить Premium?"
         buttons = []
         try:
             label = f"Себе @{username(name)}"
@@ -356,8 +359,7 @@ async def confirm(message, uid, state, data, n, *, refreshed=None, notice="", ty
     else:
         prompt = "Проверь получателя и выбери способ оплаты."
         if product == "premium":
-            prompt += ("\n\n⚠️ Если у получателя ещё действует Premium, новый может не подключиться. "
-                       "Лучше дождись, пока прежняя подписка закончится.")
+            prompt += "\n\n" + PREMIUM_NOTE
     await _show(message, state, view, _caption(product, notice + prompt, snapshot), kb(*rows))
 
 
@@ -703,6 +705,12 @@ async def _render_order(client, row, details, status, *, card=None, footer=None)
     oid = row["fk_order_id"]
     data = _order_data(row, details)
     ref = await _order_ref_line(oid)
+    try:
+        paid = gift_orders.paid_line(await fk_get_order(oid) or {})
+        ref += f"\n👤 Покупатель: {await gift_orders.buyer(row['user_id'])}"
+        ref += f"\n💳 {paid}" if paid else ""
+    except Exception as exc:
+        logging.warning("GiftAPI paid line: %s", type(exc).__name__)
     caption = _caption(row["product"], f"{status}\n{ref}", data, hint=footer)
     # Further delivery updates belong to this card. Open other sections separately.
     markup = kb([("🧾 Покупки", "profile_history:receipt"), ("‹ Главное меню", "new_main")])

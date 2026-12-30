@@ -1,5 +1,6 @@
 """GiftAPI delivery. Only the paid -> processing winner can submit an order."""
 import asyncio
+import datetime
 import hmac
 import json
 import logging
@@ -12,7 +13,7 @@ from uuid import UUID
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiohttp import web
 from config import ADMIN_ID, PERSONAL_USERNAME, bot
-from db import add_coins, get_pool
+from db import add_coins, fk_get_order, get_pool, get_user
 from giftapi import GiftError, client, signature
 import gift_shop
 import gift_cards as cards
@@ -99,6 +100,69 @@ async def notify(uid, text, **kwargs):
         return False
 
 
+_PAY = {"sbp": "СБП", "card": "карта", "coins": "монетки", "stars": "Telegram Stars"}
+_MSK = datetime.timezone(datetime.timedelta(hours=3))
+
+
+def paid_line(order):
+    """«3150 ₽ · СБП · оплачен 30.12.2026 20:22 МСК» по строке fk_orders."""
+    parts = [f"{order['amount_rub']} ₽"] if order.get("amount_rub") else []
+    if order.get("coins_spent"):
+        parts.append(f"{order['coins_spent']} монеток")
+    if order.get("amount_rub") and order.get("payment_method"):
+        parts.append(_PAY.get(order["payment_method"], str(order["payment_method"])))
+    if order.get("paid_at"):
+        at = order["paid_at"]
+        at = at if at.tzinfo else at.replace(tzinfo=datetime.timezone.utc)
+        parts.append(f"оплачен {at.astimezone(_MSK):%d.%m.%Y %H:%M} МСК")
+    return " · ".join(parts)
+
+
+def recipient(fields):
+    """Кому выдаём: «@ник» для Premium и Stars, логин для Steam. Пусто — товар без получателя."""
+    try:
+        data = json.loads(fields) if isinstance(fields, str) else fields or {}
+        if data.get("username"):
+            return "@" + str(data["username"]).lstrip("@")
+        return f"логин Steam {data['account']}" if data.get("account") else ""
+    except Exception:
+        return ""
+
+
+async def buyer(uid):
+    """«@ник» покупателя, без ника — имя, в крайнем случае ID."""
+    try:
+        user = await get_user(int(uid)) or {}
+        return "@" + user["username"] if user.get("username") else user.get("full_name") or f"ID {uid}"
+    except Exception:
+        return f"ID {uid}"
+
+
+async def order_info(oid, uid=None):
+    """Всё о заказе для сообщений владельцу: номер, FreeKassa, покупатель, оплата, внутренний код.
+    База не ответила — остаются код и ID покупателя: предупреждение важнее подробностей."""
+    lines = []
+    try:
+        order = await fk_get_order(oid) or {}
+        uid = uid or order.get("user_id")
+        if order.get("num"):
+            lines.append(f"🧾 Заказ #{order['num']}" + (f" · FreeKassa {order['fk_intid']}" if order.get("fk_intid") else ""))
+        user = await get_user(int(uid)) if uid else None
+        name = "@" + user["username"] if (user or {}).get("username") else (user or {}).get("full_name") or ""
+        lines.append(f"👤 Покупатель {name} ({uid})" if name else f"👤 Покупатель {uid}")
+        to = recipient(await (await get_pool()).fetchval(
+            "SELECT fields_json FROM giftapi_orders WHERE fk_order_id=$1 AND product IN ('premium','stars','steam')", oid))
+        if to:
+            lines.append(f"🎁 Получатель {to}")
+        if paid_line(order):
+            lines.append(f"💳 {paid_line(order)}")
+    except Exception as e:
+        logging.warning("order info %s: %s", oid, type(e).__name__)
+        if uid and not any("Покупатель" in x for x in lines):
+            lines.append(f"👤 Покупатель {uid}")
+    return "\n".join([*lines, f"🆔 {oid}"])
+
+
 async def admin_card(row):
     oid = row["fk_order_id"]
     actions = [("Вернуть монетами", "refund"), ("Закрыть вручную", "close")]
@@ -113,6 +177,10 @@ async def admin_card(row):
         refund = json.loads(row["refund_json"] or "{}")
         amount = f" · {refund['amount']} $" if refund.get("amount") else ""
         reason = f"Возврат поставщика{amount}. Клиенту ещё не вернули средства."
+        if row["error_msg"]:
+            reason += f"\nОтвет поставщика: {row['error_msg']}"
+        if row["product"] == "premium":
+            reason += "\nЧаще всего так бывает, если у получателя ещё действует прежний Premium."
     item = title(row)
     if row["product"] == cards.PRODUCT:
         step = await (await get_pool()).fetchval(
@@ -124,8 +192,10 @@ async def admin_card(row):
     if row["product"] in esim.PRODUCTS:
         for sim in await esim.admin_list(await get_pool(), oid):
             item += f"\nICCID {sim['iccid']} · {sim['status']}"
-    sent = await notify(ADMIN_ID, f"⚠️ {_supplier(oid)} · {oid}\n{item} · {row['price_rub']} ₽\n"
-                        f"Покупатель {row['user_id']}\n{reason}",
+    sent = await notify(ADMIN_ID, f"⚠️ {_supplier(oid)} · заказ не выполнен\n{item} · {row['price_rub']} ₽\n\n"
+                        f"{await order_info(oid, row['user_id'])}"
+                        + (f"\nНомер у поставщика: {row['giftapi_uuid']}" if row.get("giftapi_uuid") else "")
+                        + f"\n\n{reason}",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
     if sent:
         await (await get_pool()).execute(
@@ -164,12 +234,16 @@ async def client_card(row, head, status, footer="", *, contact=False):
     except Exception:
         ref = f"🧾 Заказ {oid}"
     try:
+        paid = paid_line(await fk_get_order(oid) or {})
+    except Exception:
+        paid = ""
+    try:
         name = json.loads(row["fields_json"]).get("username") or ""
     except Exception:
         name = ""
     what = (f"⭐ {row['quantity']} Telegram Stars" if row["product"] == "stars"
             else f"💎 Telegram Premium · {row['quantity']} мес.")
-    amount = f"💳 Сумма: {row['price_rub']} ₽\n"
+    amount = f"💳 Оплата: {paid}\n" if paid else f"💳 Сумма: {row['price_rub']} ₽\n"
     if row["product"] == "steam":
         details = json.loads(row["fields_json"])
         line = gift_shop.steam_line(row["quantity"], row["price_rub"], details["amount"],
@@ -178,7 +252,8 @@ async def client_card(row, head, status, footer="", *, contact=False):
         what = f"{line}\nЛогин Steam · {details['account']}\n{gift_shop.STEAM_NOTE}"
         amount = ""
     text = (f"{head}\n\n{ref}\n{what}\n"
-            + (f"👤 Получатель: @{name}\n" if name else "")
+            + f"👤 Покупатель: {await buyer(row['user_id'])}\n"
+            + (f"🎁 Получатель: @{name}\n" if name else "")
             + f"{amount}📍 Статус: {status}"
             + (f"\n\n{footer}" if footer else ""))
     buttons = [[InlineKeyboardButton(text="📦 Мои покупки", callback_data="profile_history")]]
@@ -271,11 +346,11 @@ async def complete(row):
             "UPDATE giftapi_orders SET delivered_at=NOW() WHERE fk_order_id=$1", oid)
     elif row["product"] in vps.PRODUCTS:
         if not row.get("admin_notified_at") and await notify(
-                ADMIN_ID, f"Astra VPS · {oid} выполнен, клиент не получил уведомление."):
+                ADMIN_ID, f"Astra VPS · заказ выполнен, клиент не получил уведомление.\n{title(row)}\n{await order_info(oid, row['user_id'])}"):
             await (await get_pool()).execute(
                 "UPDATE giftapi_orders SET admin_notified_at=NOW() WHERE fk_order_id=$1", oid)
     else:
-        await notify(ADMIN_ID, f"{_supplier(oid)} · {oid} доставлен, клиент не получил уведомление.")
+        await notify(ADMIN_ID, f"{_supplier(oid)} · заказ доставлен, клиент не получил уведомление.\n{title(row)}\n{await order_info(oid, row['user_id'])}")
 
 
 async def fail(oid, reason, *, version, rejected=False, review=False):
@@ -334,7 +409,7 @@ async def apply_result(oid, order):
             "attempts=0, next_retry_at=NOW()+INTERVAL '5 minutes', updated_at=NOW() "
             "WHERE external_id=$1 AND giftapi_uuid=$2 AND status='failed' RETURNING *", oid, uuid)
         if revived:
-            await notify(ADMIN_ID, f"🔄 {_supplier(oid)} · {oid}\n{title(revived)}\nЗаказ найден у поставщика "
+            await notify(ADMIN_ID, f"🔄 {_supplier(oid)}\n{title(revived)}\n{await order_info(oid)}\n\nЗаказ найден у поставщика "
                          "и ещё выполняется. Кнопки возврата и закрытия больше не актуальны.")
         return
     # Не передаём выдачу ваучера даже в параметры SQL или текст ошибки.
@@ -553,8 +628,8 @@ async def giftapi_fulfill_after_payment(order_id):
                 pass
         # A timeout/5xx can follow a successful charge. Only GET is safe now.
         if submitted and (row.get("product") == cards.PRODUCT or not code or code >= 500 or code < 400 or code == 409):
-            await notify(ADMIN_ID, f"{_supplier(order_id)} · {order_id} · ответ не подтверждён. "
-                         "Проверим автоматически, не выдавай повторно.")
+            await notify(ADMIN_ID, f"{_supplier(order_id)} · ответ не подтверждён. "
+                         f"Проверим автоматически, не выдавай повторно.\n{await order_info(order_id)}")
             return
         reason = {402: "Не хватает баланса NS Gifts. Пополни кабинет и нажми «Повторить».",
                   412: "Закупка у NS Gifts выросла больше чем на 5 %."}.get(code) if ns_topup.owns(order_id) else None

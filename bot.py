@@ -89,6 +89,7 @@ import platega         # вторая платёжка для СБП: /pay, ко
 import vpn_menu        # VPN-подборка: главное меню + раздел в /admin
 import unpaid_reminder  # Напоминание о неоплаченном заказе + раздел в /admin (24.12.2026)
 import expired_reminder  # Подписка закончилась и не продлена + раздел в /admin (24.12.2026)
+import unfulfilled_reminder  # Раз в день: оплаченные заказы без выдачи (30.12.2026)
 import learning_menu   # Обучение: курсы в боте + раздел в /admin (05.12.2026)
 
 # ── Premium-эмодзи: middleware подменяет обычные эмодзи на custom во всех
@@ -459,6 +460,7 @@ async def main():
     _spawn_bg(scheduled_broadcast_loop, "scheduled_broadcast_loop")
     _spawn_bg(unpaid_reminder.unpaid_reminder_loop, "unpaid_reminder_loop")
     _spawn_bg(expired_reminder.expired_reminder_loop, "expired_reminder_loop")
+    _spawn_bg(unfulfilled_reminder.unfulfilled_loop, "unfulfilled_loop")
     import referrals
     _spawn_bg(referrals.watch_loop, "referrals_watch_loop")
     from giftapi import client as gift_client

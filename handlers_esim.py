@@ -147,6 +147,7 @@ async def order_card(bot, row, head, status, footer):
     plan = json.loads(row["fields_json"])
     order = await fk_get_order(oid) or {}
     ref = f" · заказ #{order['num']}" if order.get("num") else ""
+    fk = f"\n🧾 FreeKassa {escape(str(order['fk_intid']))}" if order.get("fk_intid") else ""
     topup = row["product"] == "esim_topup"
     rows = [[app_button()]]
     qr = None
@@ -168,7 +169,7 @@ async def order_card(bot, row, head, status, footer):
         qr = await asyncio.to_thread(esim.qr_png, sim["qr_code_text"])
         caption = (f"<b>✅ eSIM готова{ref}</b>" + LINE + choice(plan)
                    + f" · ICCID ••{escape(sim['iccid'][-6:])}"
-                   + (f"\nНомер: <code>{escape(number)}</code>" if number else "") + "\n\n"
+                   + (f"\nНомер: <code>{escape(number)}</code>" if number else "") + fk + "\n\n"
                    "1️⃣ Установи сейчас, пока есть Wi-Fi\n"
                    "2️⃣ В поездке включи эту eSIM и «Роуминг данных»\n"
                    "3️⃣ Выбери её для мобильных данных\nСрок пойдёт с первого подключения.")
@@ -182,11 +183,11 @@ async def order_card(bot, row, head, status, footer):
         if order.get("coins_spent") and method == "СБП":
             method += " + монетки"
         action = "добавляем пакет" if topup else "готовим eSIM"
-        caption = (f"<b>{_E()} eSIM{ref}</b>" + LINE + choice(plan) + f"\n💰 Оплачено {amount}"
+        caption = (f"<b>{_E()} eSIM{ref}</b>" + LINE + choice(plan) + fk + f"\n💰 Оплачено {amount}"
                    + (f" · {method}" if method else "") + f"\n\nСтатус: ⚙️ {action}… обычно 10–60 секунд")
         rows = [[app_button("📱 Открыть в Mini App", order=oid)]]
     else:
-        caption = (f"<b>{escape(head)}{ref}</b>" + LINE + choice(plan)
+        caption = (f"<b>{escape(head)}{ref}</b>" + LINE + choice(plan) + fk
                    + f"\n💰 {amount}\nСтатус: {escape(status)}\n{escape(footer)}")
     await update_card(bot, uid, plan.get("card") or {}, caption, InlineKeyboardMarkup(inline_keyboard=rows),
                       oid=oid, qr=qr, remove_qr=row["status"] == "supplier_refunded")

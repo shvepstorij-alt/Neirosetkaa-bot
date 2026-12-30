@@ -17186,7 +17186,8 @@ async def fk_webhook_handler(request: web.Request) -> web.Response:
                 return web.Response(text="CURRENCY MISMATCH", status=400)
             if order_id.startswith("gft_") and received_amount != expected_amount:
                 await gift_orders.notify(ADMIN_ID, f"GiftAPI · {order_id} · сумма не совпадает. "
-                                         f"Получено {received_amount} ₽, счёт на {expected_amount} ₽. Проверь платёж.")
+                                         f"Получено {received_amount} ₽, счёт на {expected_amount} ₽. Проверь платёж.\n"
+                                         f"{await gift_orders.order_info(order_id)}")
                 return web.Response(text="AMOUNT MISMATCH", status=400)
             if abs(received_amount - expected_amount) > 1.0:
                 # Определяем тип заказа для правильного сообщения и логики

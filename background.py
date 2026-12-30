@@ -36,7 +36,7 @@ from db import (
 from common import (
     _check_one_gpt_code, _nsg_threshold, fk_check_order_status, fk_credit_paid_order, send_reminder,
     gpt_pool_audit, gpt_reconcile_orphans, pool_audit, pool_audit_report, tg_chunks,
-    _who_user, nsgifts_recover_stuck, _WORKER_ID,
+    _order_ref_line, _who_user, nsgifts_recover_stuck, _WORKER_ID,
     gpt_watch_card, gpt_watch_msg_remember, gpt_watch_msg_resolve,
     gpt_failure_keyboard,
     claude_watch_tick, _adm_claude_ctx,
@@ -594,6 +594,7 @@ async def fk_auto_check_loop():
                             ADMIN_ID,
                             f"🚨 <b>Оплачено, но выдачи не было</b>\n\n"
                             f"👤 {await _who_user(_nf['user_id'])}\n"
+                            f"{await _order_ref_line(_oid)}\n"
                             f"💵 {_nf['amount_rub']}₽\n"
                             f"📦 <code>{_nf['pack'] or '—'}</code>\n"
                             f"🆔 <code>{_oid}</code>\n\n"

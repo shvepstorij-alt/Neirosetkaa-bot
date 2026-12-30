@@ -300,7 +300,8 @@ async def advance(pool, oid):
     if not result:
         if alert:
             if not await gifts.notify(gifts.ADMIN_ID, f"⚠️ Astra VPS · {oid} · VPS #{alert['sid']} · "
-                                      f"Нужна сверка операции {alert['operation_id'] or oid}. Опрос продолжается."):
+                                      f"Нужна сверка операции {alert['operation_id'] or oid}. Опрос продолжается.\n"
+                                      f"{await gifts.order_info(oid)}"):
                 await pool.execute("UPDATE giftapi_orders SET admin_notified_at=NULL WHERE fk_order_id=$1 "
                                    "AND status='processing'", oid)
         return
@@ -339,7 +340,8 @@ async def notify_result(pool, result, code=None):
     if not result.get("admin_notified_at"):
         # Order refunds are always reported; only the generic balance warning is throttled.
         reason = "Пополни баланс Astra VPS." if (code or info.get("code")) == 402 else result["error_msg"]
-        if await gifts.notify(gifts.ADMIN_ID, f"⚠️ Astra VPS · {oid} · {reason} Возврат {coins} монеток."):
+        if await gifts.notify(gifts.ADMIN_ID, f"⚠️ Astra VPS · {oid} · {reason} Возврат {coins} монеток.\n"
+                                                 f"{await gifts.order_info(oid)}"):
             await pool.execute("UPDATE giftapi_orders SET admin_notified_at=NOW() WHERE fk_order_id=$1", oid)
 
 

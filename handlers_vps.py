@@ -154,6 +154,8 @@ async def order_card(row, head, status, footer):
     fields = json.loads(row["fields_json"])
     msg = fields["card"].get("msg")
     pool = await get_pool()
+    from common import _order_ref_line
+    ref = await _order_ref_line(oid)
     if not msg and fields.get("server_id"):
         msg = await pool.fetchval("SELECT card_msg FROM astravps_servers WHERE uid=$1 AND server_id=$2",
                                   uid, fields["server_id"])
@@ -161,10 +163,10 @@ async def order_card(row, head, status, footer):
         server = await pool.fetchrow("SELECT * FROM astravps_servers WHERE uid=$1 AND (order_id=$2 OR server_id=$3)",
                                      uid, oid, fields.get("server_id"))
         if server:
-            return await refresh_card(server, head, msg)
+            return await refresh_card(server, f"{head}\n{ref}", msg)
     detail = (vps.ADDONS[fields["addon"]] if fields.get("addon") else
               f"{spec(fields)} · {row['quantity']} мес.")
-    text = (f"<b>{escape(head)}</b>\n{detail} · {row['price_rub']} ₽"
+    text = (f"<b>{escape(head)}</b>\n{escape(ref)}\n{detail} · {row['price_rub']} ₽"
             f"\n{escape(status)}\n{escape(footer)}")
     message = await send_card(uid, msg, text, kb([[btn("Мои серверы", "my")]]))
     if message != fields["card"].get("msg"):
