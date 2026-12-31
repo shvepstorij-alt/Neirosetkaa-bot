@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 import common
 import config
 import db
+import gen_caption
 import gen_files
 import gen_tools as tools
 import generation_api as api
@@ -357,7 +358,7 @@ async def _start(uid, body, data, images, seconds=0, media=None):
         common._genvid_gc()
         state = dict(uid=uid, ts=time.time(), status="pending", kind="video" if video else "image",
                      items=[], url="", credits=have - cost, msg="",
-                     repeat=_repeat(data))
+                     repeat=_repeat(data), info=gen_caption.tool_info(data))
         if not await db.webgen_job_start(job, uid, kind, key, cost, params=data.get("trend", ""),
                                          worker=common._WORKER_ID):
             raise _credits(cost, await db.get_credits(uid))
@@ -459,19 +460,22 @@ async def _run_job(job, state, cost, data, images, media):
 async def _complete(job, state, cost, key, files, title):
     uid = state["uid"]
     video = state["kind"] == "video"
+    number = None
     try:
         if not await db.webgen_job_finish(job, "done"):
             logging.warning("Фотобудка: закрытие задачи %s не подтверждено", job)
         config._record_generation(uid, config._video_history if video else config._photo_history)
-        await db.log_gen(uid, "video" if video else "edit", key, cost)
+        number = await db.log_gen(uid, "video" if video else "edit", key, cost)
         state["credits"] = await db.get_credits(uid)
         await common.check_expiring_credits(uid)
     except Exception as exc:
         logging.warning("Фотобудка: учёт uid=%s: %s", uid, type(exc).__name__)
+    caption = gen_caption.build(title, cost, left=await gen_caption.balance(uid), raw=files if len(files) > 1 else files[0],
+                                video=video, number=number, **state.get("info", {}))
     # Оригинал без отправки живёт только в памяти, поэтому при сбое Telegram пробуем ещё.
     for pause in (2, 8, 0):
         try:
-            await _send(state, files, f"✅ {title} · −{cost} кр")
+            await _send(state, files, caption)
             break
         except Exception as exc:
             logging.warning("Фотобудка: отправка uid=%s: %s", uid, type(exc).__name__)
@@ -493,13 +497,14 @@ async def _send(state, files, caption):
             if url:
                 state["url"] = url
                 await bot.send_message(uid, f"{caption}\nСкачать (ссылка 24ч): {url}",
-                                       disable_web_page_preview=True)
+                                       parse_mode="HTML", disable_web_page_preview=True)
         else:
             sent = await bot.send_video(uid, BufferedInputFile(first, "video.mp4"),
-                                        caption=caption, supports_streaming=True)
+                                        caption=caption, parse_mode="HTML", supports_streaming=True)
             items[0]["fid"] = sent.video.file_id
     elif len(files) == 4:
-        album = [InputMediaDocument(media=chat._image_file(raw, i), caption=caption if i == 1 else None)
+        album = [InputMediaDocument(media=chat._image_file(raw, i), caption=caption if i == 1 else None,
+                                    parse_mode="HTML")
                  for i, raw in enumerate(files, 1)]
         sent = await bot.send_media_group(uid, media=album)
         for item, message in zip(items, sent):
@@ -507,7 +512,7 @@ async def _send(state, files, caption):
     else:
         sent = await bot.send_document(uid, chat._image_file(first), caption="📎 Оригинал без сжатия")
         items[0]["fid"] = sent.document.file_id
-        await bot.send_photo(uid, chat._image_file(first), caption=caption)
+        await bot.send_photo(uid, chat._image_file(first), caption=caption, parse_mode="HTML")
 
 
 def _thumbnail(raw, video):
@@ -597,16 +602,21 @@ async def hist_del(uid, body):
     return {}
 
 
-async def _history_file(uid, body):
-    """Файл из альбома самого клиента: по номеру записи или по file_id."""
+async def _history_row(uid, body):
+    """Запись альбома самого клиента: по номеру или по file_id."""
     pool = await db.get_pool()
     fid = body.get("fid")
     if isinstance(fid, str) and 0 < len(fid) <= 400:
-        row = await pool.fetchrow("SELECT fid, kind FROM gen_history WHERE fid=$1 AND user_id=$2 LIMIT 1", fid, uid)
+        row = await pool.fetchrow("SELECT fid, kind, prompt, repeat, created_at FROM gen_history WHERE fid=$1 AND user_id=$2 LIMIT 1", fid, uid)
     else:
-        row = await pool.fetchrow("SELECT fid, kind FROM gen_history WHERE id=$1 AND user_id=$2", _history_id(body), uid)
+        row = await pool.fetchrow("SELECT fid, kind, prompt, repeat, created_at FROM gen_history WHERE id=$1 AND user_id=$2", _history_id(body), uid)
     if not row or not row["fid"]:
         raise Invalid("nosrc", "Полного файла здесь уже нет. Он остался в чате с ботом.", 200)
+    return row
+
+
+async def _history_file(uid, body):
+    row = await _history_row(uid, body)
     return row["fid"], row["kind"] == "video"
 
 
@@ -632,15 +642,17 @@ async def file_link(uid, body):
 @_post
 async def to_chat(uid, body):
     """Ещё раз прислать работу из альбома в чат. Размер не важен: файл уже в Telegram."""
-    fid, video = await _history_file(uid, body)
+    row = await _history_row(uid, body)
+    fid, video = row["fid"], row["kind"] == "video"
+    note = dict(caption=gen_caption.album(row), parse_mode="HTML")
     try:
         if video:
-            await common.bot.send_video(uid, fid, supports_streaming=True)
+            await common.bot.send_video(uid, fid, **note, supports_streaming=True)
         else:
             try:
-                await common.bot.send_document(uid, fid)
+                await common.bot.send_document(uid, fid, **note)
             except Exception:      # у старых записей сохранено фото, а не файл
-                await common.bot.send_photo(uid, fid)
+                await common.bot.send_photo(uid, fid, **note)
     except Exception as exc:
         logging.warning("Фотобудка: повтор в чат uid=%s: %s", uid, type(exc).__name__)
         raise Invalid("send", "Не получилось прислать. Открой чат с ботом, нажми «Старт» и попробуй ещё раз.", 200) from exc

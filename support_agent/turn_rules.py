@@ -203,7 +203,7 @@ def clean(answer, context):
     history = '\n'.join(str(m.get('text') or '') for m in context.get('history', []) if m.get('role') in ('client','owner','assistant'))
     current = history + '\n' + burst
     has_order = (known.get('order_number') or ev.get('order_number') or
-                 re.search(r'(?i)(?:#|№|заказ\w*\s*[:№#]?|freekassa\s*:?)\s*\d{3,}', current))
+                 re.search(r'(?i)(?:#|№|заказ\w*\s*[:№#]?|(?:free\s*)?kassa\s*:?)\s*\d{3,}', current))
     has_email = (any(v for k,v in known.items() if 'email' in k or 'mail' in k) or
                  re.search(r'(?i)\[email скрыт\]|[\w.+-]+@[\w.-]+\.\w+',current))
     if context.get('outage') and not ev.get('wait_owner') and (ORDER.search(burst) or re.search(r'(?i)активац|промокод|NAVSEX|2\s*[-–—]\s*5 мин', reply)):
@@ -278,8 +278,8 @@ def clean(answer, context):
             continue
         if paid and re.search(r'(?i)'+ASK+r'.{0,60}чек', line):
             continue
-        if has_order and re.search(r'(?i)'+ASK+r'.{0,65}(?:номер\s+(?:заказ|платеж|free)|№ заказа)', line):
-            line = re.sub(r'(?i)(?:\bи\s+)?номер\s+(?:заказа|платежа|freekassa)(?: из бота)?(?:\s*\([#№]\d+\))?(?:\s+(?:и|или)\s+|,\s*)?', '', line)
+        if has_order and re.search(r'(?i)'+ASK+r'.{0,65}(?:номер\s+(?:заказ|платеж|free|kassa)|№ заказа)', line):
+            line = re.sub(r'(?i)(?:\bи\s+)?номер\s+(?:заказа|платежа|(?:free)?kassa)(?: из бота)?(?:\s*\([#№]\d+\))?(?:\s+(?:и|или)\s+|,\s*)?', '', line)
             if not re.search(r'(?i)скрин|причин|что именно|тариф|почт|чек|парол', line):
                 continue
         if has_email and re.search(r'(?i)'+ASK+r'.{0,60}(?:почт[уы]|e-?mail)', line):

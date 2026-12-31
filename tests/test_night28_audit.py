@@ -62,7 +62,7 @@ class Owner29AnswersTests(unittest.TestCase):
         for topic in ('claude_paid_consent', 'claude_kyc_failed', 'claude_appstore_not_ended',
                       'claude_suspended_new_account', 'codex_403', 'session_key_safety', 'payment_stars'):
             self.assertTrue(usable_answer(topic), topic)
-        self.assertIn('FreeKassa', usable_answer('claude_appstore_not_ended'))
+        self.assertIn('Kassa', usable_answer('claude_appstore_not_ended'))
         self.assertIn('возврат', usable_answer('session_key_safety'))
 
     def test_facts_29_11(self):

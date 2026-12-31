@@ -61,7 +61,7 @@ def build(rows, who) -> tuple:
                                         f"{r['coins_spent']} монет" if r["coins_spent"] else ""))) or "0 ₽"
         date = r["paid_at"].replace(tzinfo=dt.timezone.utc).astimezone(MSK)
         lines.append(f"<b>#{r['num']}</b> · {escape(_what(r))} · {paid}\n"
-                     + (f"FreeKassa {r['fk_intid']}\n" if r["fk_intid"] else "") + f"Покупатель {who[r['user_id']]}"
+                     + (f"Номер Kassa {r['fk_intid']}\n" if r["fk_intid"] else "") + f"Покупатель {who[r['user_id']]}"
                      + (f"\nПолучатель @{escape(r['recipient'].lstrip('@'))}" if r["recipient"] else "") + f"\n{date:%d.%m %H:%M} МСК\n"
                      + _STATUS.get(r["gst"], "нет отметки о выдаче"))
     if total > len(rows):

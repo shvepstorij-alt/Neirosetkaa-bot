@@ -48,14 +48,14 @@ def render(o, *, product='', paid_at='', stars=None):
     else:
         lines.append('💰 Сумма заказа: <b>' + e(amount + coins) + ' ₽</b>')
         if amount:
-            label = {'card':'Банковская карта', 'sbp':'СБП'}.get(method, 'Платёж через FreeKassa')
+            label = {'card':'Банковская карта', 'sbp':'СБП'}.get(method, 'Платёж через Kassa')
             lines.append('💳 ' + label + ': ' + e(amount) + ' ₽')
         if coins:
             lines.append('🪙 Монетками: ' + e(coins) + ' ₽')
     if paid_at:
         lines.append('🕒 Оплачено: ' + e(paid_at) + ' (UTC+5)')
     if o.get('fk_intid'):
-        lines.append('Платёж FreeKassa: <code>' + e(o['fk_intid']) + '</code>')
+        lines.append('Номер Kassa: <code>' + e(o['fk_intid']) + '</code>')
     if o.get('promo_code'):
         lines.append('🎟 Промокод: <code>' + e(o['promo_code']) + '</code>')
     lines[-1] += '</blockquote>'

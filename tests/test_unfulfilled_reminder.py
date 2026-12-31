@@ -29,7 +29,7 @@ class Reminder(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await unf.run_once(self.pool, AT(10)))
         call = self.bot.send_message.await_args
         self.assertEqual(call.args[0], unf.ADMIN_ID)
-        for part in ("#16211", "FreeKassa 358572629", "Покупатель @client (7)", "Получатель @friend", "Telegram Premium · 12 мес.", "3150 ₽", "поставщик отказал", "30.12 21:01 МСК", "chatgpt · Go"):
+        for part in ("#16211", "Номер Kassa 358572629", "Покупатель @client (7)", "Получатель @friend", "Telegram Premium · 12 мес.", "3150 ₽", "поставщик отказал", "30.12 21:01 МСК", "chatgpt · Go"):
             self.assertIn(part, call.args[1])
         data = [b.callback_data for r in call.kwargs["reply_markup"].inline_keyboard for b in r]
         self.assertEqual(data, ["adm_gft:problems", "unf:ok:15353"])   # подарок одной кнопкой не закрыть

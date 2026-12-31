@@ -389,7 +389,7 @@ def _without_owner_templates(reply):
     bonus choice) name the token page — they are instructions, not access data. Only they are removed before the
     access-data check; anything else in the reply is still checked."""
     # An order reference («Заказ #11900:», «FreeKassa 350…») is ours, not the client's access data.
-    text = re.sub(r'(?i)(?:заказ\w*|order)\s*(?:№|#)?\s*\d{3,12}|#\s?\d{3,12}|free\s*kassa\s*:?\s*\d{5,20}', ' ', str(reply or ''))
+    text = re.sub(r'(?i)(?:заказ\w*|order)\s*(?:№|#)?\s*\d{3,12}|#\s?\d{3,12}|(?:free\s*)?kassa\s*:?\s*\d{5,20}', ' ', str(reply or ''))
     try:
         from .paid_notice import TOKEN_STEPS_MANUAL, TOKEN_STEPS_AUTO
         from .media_batch import TOKEN_AS_FILE

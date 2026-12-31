@@ -19,6 +19,7 @@ from aiogram.types import (
 import common
 import config
 import db
+import gen_caption
 import gen_tools as tools
 import generation_api as api
 from config import dp
@@ -438,16 +439,16 @@ async def _original(msg, result, video, caption, kb):
 
 async def _preview(msg, result, video, caption, kb):
     if isinstance(result, list):
-        group = [InputMediaPhoto(media=_image_file(raw, i), caption=caption if i == 1 else None)
+        group = [InputMediaPhoto(media=_image_file(raw, i), caption=caption if i == 1 else None, parse_mode="HTML")
                  for i, raw in enumerate(result, 1)]
         await common.safe_send_media(msg.answer_media_group, media=group, op_name="tool_album")
         await msg.answer("✨ Все четыре кадра готовы!", reply_markup=kb)
     elif video:
         await common.safe_send_media(msg.answer_video, BufferedInputFile(result, "video.mp4"),
-                                     supports_streaming=True, caption=caption, reply_markup=kb,
+                                     supports_streaming=True, caption=caption, parse_mode="HTML", reply_markup=kb,
                                      op_name="tool_video")
     else:
-        await common.safe_send_media(msg.answer_photo, _image_file(result), caption=caption,
+        await common.safe_send_media(msg.answer_photo, _image_file(result), caption=caption, parse_mode="HTML",
                                      reply_markup=kb, op_name="tool_photo")
 
 
@@ -521,14 +522,16 @@ async def run_confirmed(cb: CallbackQuery, state: FSMContext):
         wait = await show_text(msg, f"⏳ {_name(data)}\nГотовлю результат…", reply_markup=None)
         result = await _generate(data, photos, media_url)
         left = await db.get_credits(uid)
-        caption = f"✅ Готово! {_name(data)}\n💸 Списано {cost} кр | Остаток: {left} кр"
+        info = dict(gen_caption.tool_info(data), left=left, raw=result, video=video)
+        caption = gen_caption.build(_name(data), cost, **info)
         kb = _after(data)
         preview = await _original(msg, result, video, caption, kb)
         delivered = True
         await db.webgen_job_finish(job, "done")
         config._record_generation(uid, config._video_history if video else config._photo_history)
         try:
-            await db.log_gen(uid, "video" if video else "edit", key, cost)
+            number = await db.log_gen(uid, "video" if video else "edit", key, cost)
+            caption = gen_caption.build(_name(data), cost, number=number, **info)
             await common.check_expiring_credits(uid)
         except Exception as exc:
             await common.notify_admin_error(f"{context} {key}: учёт после доставки", exc)

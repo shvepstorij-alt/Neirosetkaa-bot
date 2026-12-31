@@ -58,7 +58,7 @@ class OwnerRulesTests(unittest.TestCase):
         self.assertIn('бесплатный тариф', usable_answer('renewal'))
         self.assertIn('нельзя перенести', usable_answer('transfer'))
         self.assertIn('не обязателен', usable_answer('receipt'))
-        self.assertIn('FreeKassa', usable_answer('receipt'))
+        self.assertIn('Kassa', usable_answer('receipt'))
         self.assertIn('деньги не возвращаются', usable_answer('account_ban'))
         self.assertNotIn('Grok', ' '.join(DOCUMENTED_FACTS))
         self.assertTrue(any('ChatGPT, Claude и Perplexity' in fact for fact in DOCUMENTED_FACTS))

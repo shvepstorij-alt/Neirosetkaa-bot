@@ -147,7 +147,7 @@ async def order_card(bot, row, head, status, footer):
     plan = json.loads(row["fields_json"])
     order = await fk_get_order(oid) or {}
     ref = f" · заказ #{order['num']}" if order.get("num") else ""
-    fk = f"\n🧾 FreeKassa {escape(str(order['fk_intid']))}" if order.get("fk_intid") else ""
+    fk = f"\n🧾 Номер Kassa {escape(str(order['fk_intid']))}" if order.get("fk_intid") else ""
     topup = row["product"] == "esim_topup"
     rows = [[app_button()]]
     qr = None

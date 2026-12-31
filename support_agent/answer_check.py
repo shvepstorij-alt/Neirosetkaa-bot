@@ -452,7 +452,7 @@ async def check_answer(ai,answer,facts,images=None):
     region_issue=public_region_issue(text,facts)
     if region_issue:return {'supported':False,'reason':region_issue}
     fields=facts.get('case_fields',{})
-    if fields.get('payment_reference_supplied') and re.search(r'(?:пришлите|укажите|сообщите|отправьте)[^.!?\n]{0,80}номер\s+(?:заказа|платежа)',text,re.I):
+    if fields.get('payment_reference_supplied') and re.search(r'(?:пришлите|укажите|сообщите|отправьте)[^.!?\n]{0,80}номер\s+(?:заказа|платежа|kassa)',text,re.I):
         return {'supported':False,'reason':'Этап: полнота обращения. Номер заказа/платежа уже указан в текущем пакете клиента; повторный запрос отклонён. Наличие номера не подтверждает оплату или возврат.'}
     if fields.get('payment_provider_supplied') and re.search(r'(?:уточните|сообщите|укажите)[^.!?\n]{0,60}способ\s+оплат',text,re.I):
         return {'supported':False,'reason':'Этап: полнота обращения. Платёжный сервис уже назван в текущем пакете; повторное уточнение способа оплаты отклонено.'}

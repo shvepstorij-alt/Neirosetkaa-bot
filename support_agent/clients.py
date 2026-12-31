@@ -586,7 +586,7 @@ class OpenAI:
         form=aiohttp.FormData()
         form.add_field('model',self.audio_model)
         form.add_field('language','ru')
-        form.add_field('prompt','ChatGPT, Claude, Codex, Cursor, Grok, Perplexity, Midjourney, Suno, CapCut, HeyGen, Higgsfield, ElevenLabs, Kling, Gemini, App Store, iCloud, VPN, СБП, FreeKassa, FKwallet, sessionKey, Pro, Plus, Go')
+        form.add_field('prompt','ChatGPT, Claude, Codex, Cursor, Grok, Perplexity, Midjourney, Suno, CapCut, HeyGen, Higgsfield, ElevenLabs, Kling, Gemini, App Store, iCloud, VPN, СБП, Kassa, FreeKassa, FKwallet, sessionKey, Pro, Plus, Go')
         if self.audio_model.startswith('gpt-4o'):
             form.add_field('include[]','logprobs')
         form.add_field('response_format','json')

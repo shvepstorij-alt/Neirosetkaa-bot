@@ -146,7 +146,7 @@ async def order_info(oid, uid=None):
         order = await fk_get_order(oid) or {}
         uid = uid or order.get("user_id")
         if order.get("num"):
-            lines.append(f"🧾 Заказ #{order['num']}" + (f" · FreeKassa {order['fk_intid']}" if order.get("fk_intid") else ""))
+            lines.append(f"🧾 Заказ #{order['num']}" + (f" · Номер Kassa {order['fk_intid']}" if order.get("fk_intid") else ""))
         user = await get_user(int(uid)) if uid else None
         name = "@" + user["username"] if (user or {}).get("username") else (user or {}).get("full_name") or ""
         lines.append(f"👤 Покупатель {name} ({uid})" if name else f"👤 Покупатель {uid}")

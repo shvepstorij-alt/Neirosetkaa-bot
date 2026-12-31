@@ -910,7 +910,7 @@ async def shop_paid_forward(cb: CallbackQuery):
         _pl = _sc.get("plans", [])
         plan = _pl[_idx]["name"] if 0 <= _idx < len(_pl) else ""
     _onum = f"#{_num}" if _num else order_id
-    _fk_line = f"\nНомер FreeKassa: {_fk}" if _fk else ""
+    _fk_line = f"\nНомер Kassa: {_fk}" if _fk else ""
     _txt = (f"Приветствую! Оплатил заказ {_onum}\n"
             f"Сервис: {svc}\nТариф: {plan}{_fk_line}\nID: {order_id}")
     import urllib.parse as _uq
@@ -918,7 +918,7 @@ async def shop_paid_forward(cb: CallbackQuery):
     _hint = ("Готово! Нажми кнопку — отправишь Александру подтверждение с номером платежа 👇"
              if _fk else
              "Нажми кнопку — отправишь Александру подтверждение оплаты 👇\n"
-             "<i>(если оплата только что прошла, номер FreeKassa подтянется чуть позже)</i>")
+             "<i>(если оплата только что прошла, номер Kassa подтянется чуть позже)</i>")
     try:
         await cb.message.answer(
             _hint, parse_mode="HTML",
@@ -1796,7 +1796,7 @@ async def payment_issue_handler(cb: CallbackQuery):
                     f"⏰ {_time_module.strftime('%d.%m %H:%M')}{pending_info}\n\n"
                     f"<i>Авто-проверка не нашла оплаченных заказов. "
                     f"Возможно клиент платил через FK без orderId или платёж ещё в обработке.</i>\n\n"
-                    f"Проверь личный кабинет FreeKassa или попроси у клиента чек.",
+                    f"Проверь личный кабинет Kassa или попроси у клиента чек.",
                     parse_mode="HTML"
                 )
             except Exception as e:
@@ -2253,9 +2253,9 @@ async def check_pay_handler(cb: CallbackQuery):
             status_label = ""
             if fk_status:
                 if fk_status.get("status") == "failed":
-                    status_label = "\n\n<b>Статус в FreeKassa:</b> платёж отклонён"
+                    status_label = "\n\n<b>Статус оплаты:</b> платёж отклонён"
                 elif fk_status.get("status") == "new":
-                    status_label = "\n\n<b>Статус в FreeKassa:</b> ожидает оплаты"
+                    status_label = "\n\n<b>Статус оплаты:</b> ожидает оплаты"
 
             await show_text(cb.message,
                 f"⏳ <b>Платёж пока не виден.</b>{status_label}\n"
@@ -2317,7 +2317,7 @@ async def report_pay_handler(cb: CallbackQuery):
             f"👤 {user_label} ({await _who_user(uid)})\n"
             f"🆔 Заказ: <code>{order_id}</code>{order_info}\n\n"
             f"<b>Что делать:</b>\n"
-            f"1. Проверить FreeKassa личный кабинет - есть ли платёж\n"
+            f"1. Проверить Kassa личный кабинет - есть ли платёж\n"
             f"2. Если есть - зачислить вручную через ⚖️ Управление балансами\n"
             f"3. Ответить клиенту в @{username or 'личке'}",
             parse_mode="HTML"

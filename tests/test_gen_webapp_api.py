@@ -422,20 +422,22 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
     async def test_download_and_resend_from_album(self):
         self.assertEqual((await self.post("file", id=11))["error"], "nosrc")      # чужая или удалённая запись
         self.assertEqual(self.pool.fetchrow.await_args.args[1:], (11, 5))
-        self.pool.fetchrow.return_value = dict(fid="doc", kind="image")
+        self.pool.fetchrow.return_value = dict(fid="doc", kind="image", prompt="кот", repeat=None, created_at=None)
+        note = dict(caption=gen.gen_caption.album(self.pool.fetchrow.return_value), parse_mode="HTML")
+        self.assertIn("кот", note["caption"])
         self.bot.download_file.side_effect = lambda path: io.BytesIO(PHOTO)
         got = await self.post("file", fid="doc")
         self.assertEqual(self.pool.fetchrow.await_args.args[1:], ("doc", 5))
         self.assertEqual(got["name"], "neirosetka.png")
         self.assertEqual(common._GENIMG_CACHE[got["url"].split("t=")[1]][0], PHOTO)
         self.assertTrue((await self.post("to-chat", id=11))["ok"])
-        self.bot.send_document.assert_awaited_with(5, "doc")
+        self.bot.send_document.assert_awaited_with(5, "doc", **note)
         self.bot.send_document.side_effect = RuntimeError      # старая запись с обычным фото
         self.assertTrue((await self.post("to-chat", id=11))["ok"])
-        self.bot.send_photo.assert_awaited_with(5, "doc")
+        self.bot.send_photo.assert_awaited_with(5, "doc", **note)
 
     async def test_large_video_download(self):
-        self.pool.fetchrow.return_value = dict(fid="cl ip", kind="video")
+        self.pool.fetchrow.return_value = dict(fid="cl ip", kind="video", prompt="", repeat=None, created_at=None)
         self.assertEqual((await self.post("file", id=11))["url"], "/genvidf?fid=cl%20ip")
         self.bot.get_file.side_effect = RuntimeError("file is too big")
         with patch.object(gen.gen_files, "source", AsyncMock(return_value="https://v3b.fal.media/x.mp4")), \
@@ -443,7 +445,8 @@ class PhotoBoothTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.post("file", id=11))["ok"])
             self.assertEqual((await self.post("file", id=11))["error"], "big")
         self.assertTrue((await self.post("to-chat", id=11))["ok"])
-        self.bot.send_video.assert_awaited_with(5, "cl ip", supports_streaming=True)
+        self.bot.send_video.assert_awaited_with(5, "cl ip", caption="🖼 <b>Из альбома</b>", parse_mode="HTML",
+                                                supports_streaming=True)
 
     async def test_hist_del_and_src(self):
         await self.post("hist-del", id=11, user_id=42)

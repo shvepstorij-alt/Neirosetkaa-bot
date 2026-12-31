@@ -16,7 +16,7 @@ _AMOUNT = re.compile(r'(?i)(?:сумма(?:\s+(?:платежа|операции
                      r'(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)([.,]\d{2})?(?![\d.,])')
 _DATE = re.compile(r'(?<!\d)(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d\d-\d\d)(?!\d)')
 _PURPOSE = re.compile(r'(?i)(?:назначение(?: платежа)?|описание|purpose|получатель)\s*[:\-]?\s*([^\n]{1,180})')
-_REFERENCE = re.compile(r'(?i)(?:заказ\w*|order|free\s*kassa|fk_intid|invoice)\s*[:#№-]*\s*(\d{3,20})\b')
+_REFERENCE = re.compile(r'(?i)(?:заказ\w*|order|(?:free\s*)?kassa|fk_intid|invoice)\s*[:#№-]*\s*(\d{3,20})\b')
 
 
 def extract(text):

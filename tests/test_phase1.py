@@ -167,7 +167,7 @@ class SupportPhaseOne(unittest.IsolatedAsyncioTestCase):
         form = api.request.call_args.kwargs['data']
         fields = {part[0]['name']:part[2] for part in form._fields}
         self.assertEqual(fields['language'],'ru')
-        self.assertIn('FreeKassa',fields['prompt'])
+        self.assertIn('Kassa',fields['prompt'])
 
     def order(self):
         return {'num':888,'status':'paid','amount_rub':1490,'paid_at':'2026-12-10T20:10:00+03:00',

@@ -81,7 +81,7 @@ class PriceTests(unittest.TestCase):
 class ScenarioTests(unittest.TestCase):
     def test_refund_coins_giveaway_generation(self):
         refund = scenario('хочу возврат')
-        self.assertIn('FreeKassa', refund['reply'])
+        self.assertIn('Kassa', refund['reply'])
         self.assertIn('не обещаю', refund['reply'])
         self.assertNotIn('верну деньги', refund['reply'].casefold())
         coins = scenario('как потратить монетки')

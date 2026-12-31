@@ -143,7 +143,7 @@ def render(data, card):
              f"<b>{data['title']}</b>", '',
              f"👤 {e(who)} · <code>{o['user_id']}</code>",
              f"💳 Сумма заказа: {o.get('amount_rub') or 0} ₽ · статус: {e(status)}",
-             f"🧾 FreeKassa: <code>{e(str(o.get('fk_intid') or '—'))}</code>",
+             f"🧾 Номер Kassa: <code>{e(str(o.get('fk_intid') or '—'))}</code>",
              f"🆔 <code>{e(oid)}</code>"]
     if data.get('paid_label'):
         lines.append('Оплачено: ' + e(data['paid_label']))

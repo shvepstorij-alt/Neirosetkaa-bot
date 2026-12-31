@@ -55,6 +55,7 @@ from common import (
 )
 
 import html as _html_mod
+import gen_caption
 
 # Страховка от «мёртвых» соединений в долгих сессиях (fal.ai polling, апскейл).
 _LONG_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=30, sock_read=180)
@@ -476,7 +477,7 @@ async def go_image(cb: CallbackQuery, state: FSMContext):
         )
         if not img_bytes:
             raise RuntimeError("Поставщик не вернул изображение")
-        await log_gen(uid, "image", key, _img_cost)
+        _gnum = await log_gen(uid, "image", key, _img_cost)
         _record_generation(uid, _photo_history)
         await check_expiring_credits(uid)
         cr = await get_credits(uid)
@@ -501,7 +502,8 @@ async def go_image(cb: CallbackQuery, state: FSMContext):
         await safe_send_media(
             cb.message.answer_photo,
             BufferedInputFile(img_bytes, "image.png"),
-            caption=f"🎉 Готово! {model_title_n(m['name'])}\n💸 Списано {_img_cost} кредитов | Остаток: {cr} кредитов",
+            caption=gen_caption.build(m["name"], _img_cost, left=cr, what="Фото по описанию", prompt=prompt,
+                                      aspect=aspect, raw=img_bytes, number=_gnum),
             parse_mode="HTML",
             reply_markup=kb_after("image", key),
             op_name=f"img_photo_{key}",
@@ -1196,11 +1198,13 @@ async def go_video(cb: CallbackQuery, state: FSMContext):
                 max_attempts=2, base_delay=10.0, op_name=f"fal video {key}")
         size_mb = len(vid_bytes) / 1024 / 1024
         logging.info(f"Video ready: {len(vid_bytes)} bytes ({size_mb:.1f} MB), duration={duration_sec}s")
-        await log_gen(uid, "video", key, credits_cost)
+        _gnum = await log_gen(uid, "video", key, credits_cost)
         _record_generation(uid, _video_history)
         await check_expiring_credits(uid)
         cr = await get_credits(uid)
-        caption = f"🎉 Готово! {model_title_n(m['name'])} | {m['res']} | {duration_sec} сек\n💸 Списано {credits_cost} кредитов | Остаток: {cr} кредитов"
+        caption = gen_caption.build(m["name"], credits_cost, left=cr, what="Видео по описанию", prompt=prompt,
+                                    aspect=aspect, res=m["res"], seconds=duration_sec, raw=vid_bytes, video=True,
+                                    number=_gnum)
         # Останавливаем прогресс-бар, но сообщение НЕ удаляем: заливка видео в
         # Telegram занимает от десятков секунд до нескольких минут, и всё это время
         # клиент видел пустоту — казалось, что бот пропал. Показываем статус
@@ -1227,8 +1231,7 @@ async def go_video(cb: CallbackQuery, state: FSMContext):
                 upload_url = await upload_large_file(vid_bytes, f"video_original_{key}.mp4")
                 if upload_url:
                     await cb.message.answer(
-                        f"🎉 <b>Готово! {model_title_n(m['name'])}</b>\n"
-                        f"💸 Списано {credits_cost} кредитов | Остаток: {cr} кредитов\n\n"
+                        f"{caption}\n\n"
                         f"📁 Файл {size_mb:.1f} МБ - слишком большой для Telegram.\n"
                         f"Скачай оригинал по ссылке (доступна 24 часа):\n"
                         f"<a href='{upload_url}'>{upload_url}</a>",
@@ -1591,8 +1594,8 @@ async def do_upscale(message: Message, state: FSMContext):
         await safe_send_media(
             message.answer_document,
             BufferedInputFile(out_bytes, "upscaled.png"),
-            caption=(f"✅ <b>Фото улучшено!</b> 📁 Оригинал без сжатия\n"
-                     f"💸 Списано {_up_cost} кр | Остаток: {new_cr} кр"),
+            caption=gen_caption.build("Улучшение фото", _up_cost, left=new_cr, what="Оригинал без сжатия",
+                                      label="Инструмент", raw=out_bytes),
             parse_mode="HTML",
             op_name="upscale_document",
         )
@@ -1994,11 +1997,12 @@ async def go_edit_confirmed(cb: CallbackQuery, state: FSMContext):
             max_attempts=2, base_delay=4.0, op_name=f"Edit {model_key}"
         )
 
-        await log_gen(uid, "edit", model_key, edit_cost)
+        _gnum = await log_gen(uid, "edit", model_key, edit_cost)
         _record_generation(uid, _photo_history)
         await check_expiring_credits(uid)
         cr_left = await get_credits(uid)
-        caption = f"🎉 Готово! 🖌️ Редактирование - {model_title_n(m['name'])}\n💸 Списано {edit_cost} кр | Остаток: {cr_left} кр"
+        caption = gen_caption.build(m["name"], edit_cost, left=cr_left, what="Правка фото", prompt=prompt,
+                                    raw=result_bytes, number=_gnum)
         await safe_send_media(
             cb.message.answer_document,
             BufferedInputFile(result_bytes, "edited_original.png"),
@@ -2569,10 +2573,13 @@ async def go_anim_confirmed(cb: CallbackQuery, state: FSMContext):
         )
         size_mb = len(vid_bytes) / 1024 / 1024
         logging.info(f"Animation ready ({m['name']}): {size_mb:.1f} MB")
-        await log_gen(uid, "animate", model_key, anim_cost)
+        _gnum = await log_gen(uid, "animate", model_key, anim_cost)
         _record_generation(uid, _anim_history)
         await check_expiring_credits(uid)
         cr_left = await get_credits(uid)
+        caption = gen_caption.build(m["name"], anim_cost, left=cr_left, what="Оживление фото", prompt=prompt,
+                                    aspect=aspect, res=m.get("res", ""), seconds=anim_seconds, raw=vid_bytes,
+                                    video=True, number=_gnum)
         kb_after_anim = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Ещё раз", callback_data="menu_anim"),
              _eib("Купить кредиты", "menu_buy")],
@@ -2598,8 +2605,7 @@ async def go_anim_confirmed(cb: CallbackQuery, state: FSMContext):
                 upload_url = await upload_large_file(vid_bytes, "animation_original.mp4")
                 if upload_url:
                     await cb.message.answer(
-                        f"✅ <b>Готово! 🏃 Анимация фото</b>\n"
-                        f"💵 Списано {anim_cost} кр | Остаток: {cr_left} кр\n\n"
+                        f"{caption}\n\n"
                         f"📁 Файл {size_mb:.1f} МБ - слишком большой для Telegram.\n"
                         f"Скачай оригинал по ссылке (доступна 24 часа):\n"
                         f"<a href='{upload_url}'>{upload_url}</a>",
@@ -2633,11 +2639,8 @@ async def go_anim_confirmed(cb: CallbackQuery, state: FSMContext):
             await safe_send_media(
                 cb.message.answer_video,
                 BufferedInputFile(vid_bytes, "animation.mp4"),
-                caption=(
-                    f"✅ Готово! 🏃 Анимация фото\n"
-                    f"💵 Списано {anim_cost} кр | Остаток: {cr_left} кр\n\n"
-                    f"👇 Ниже - оригинал без сжатия"
-                ),
+                caption=caption + "\n\n👇 Ниже - оригинал без сжатия",
+                parse_mode="HTML",
                 reply_markup=kb_after_anim,
                 supports_streaming=True,
                 op_name="anim_video",
@@ -3147,9 +3150,11 @@ async def _mot_confirm_and_run(msg_obj, state: FSMContext, uid: int, edit: bool)
         )
         size_mb = len(vid_bytes) / 1024 / 1024
         logging.info(f"Motion Control ready: {len(vid_bytes)} bytes ({size_mb:.1f} MB)")
-        await log_gen(uid, "motion", MOTION_MODEL_ID, price)
+        _gnum = await log_gen(uid, "motion", MOTION_MODEL_ID, price)
         _record_generation(uid, _motion_history)
         cr_left = await get_credits(uid)
+        caption = gen_caption.build("Kling Motion Control", price, left=cr_left, what="Перенос движения", prompt=prompt,
+                                    aspect=aspect, seconds=duration, raw=vid_bytes, video=True, number=_gnum)
 
         kb_after_mot = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Ещё раз", callback_data="menu_motion"),
@@ -3175,8 +3180,7 @@ async def _mot_confirm_and_run(msg_obj, state: FSMContext, uid: int, edit: bool)
                 upload_url = await upload_large_file(vid_bytes, "motion_control_original.mp4")
                 if upload_url:
                     await msg_obj.answer(
-                        f"🎭 <b>Готово! Motion Control · {duration} сек</b>\n"
-                        f"💸 Списано {price} кр | Остаток: {cr_left} кр\n\n"
+                        f"{caption}\n\n"
                         f"📁 Файл {size_mb:.1f} МБ - слишком большой для Telegram.\n"
                         f"Скачай оригинал по ссылке (доступна 24 часа):\n"
                         f"<a href='{upload_url}'>{upload_url}</a>",
@@ -3210,11 +3214,8 @@ async def _mot_confirm_and_run(msg_obj, state: FSMContext, uid: int, edit: bool)
                 bot.send_video,
                 chat_id=msg_obj.chat.id,
                 video=BufferedInputFile(vid_bytes, "motion_control.mp4"),
-                caption=(
-                    f"🎭 Готово! Motion Control · {duration} сек\n"
-                    f"💸 Списано {price} кр | Остаток: {cr_left} кр\n\n"
-                    f"👇 Ниже - оригинал без сжатия"
-                ),
+                caption=caption + "\n\n👇 Ниже - оригинал без сжатия",
+                parse_mode="HTML",
                 reply_markup=kb_after_mot,
                 supports_streaming=True,
                 op_name="motion_video",

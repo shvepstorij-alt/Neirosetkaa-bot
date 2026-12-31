@@ -1,4 +1,4 @@
-"""«Приветствую! Оплатил заказ #10502 / Сервис / Тариф / Номер FreeKassa / ID» —
+"""«Приветствую! Оплатил заказ #10502 / Сервис / Тариф / Номер Kassa (раньше FreeKassa) / ID» —
 the message the shop bot prepares for the client after payment (owner 13.11.2026).
 
 The assistant answers with the next step for that service and tariff: send e-mail and
@@ -15,7 +15,7 @@ _BOT_ORDER = re.compile(r'(?i)номер\s+заказа:?\s*#?\s*(\d{3,12})')
 _FIELD = {
     'service': re.compile(r'(?im)^\s*Сервис:\s*(.{1,80})$'),
     'plan': re.compile(r'(?im)^\s*Тариф:\s*(.{0,80})$'),
-    'fk': re.compile(r'(?im)^\s*Номер\s+(?:FreeKassa|заказа):\s*(\d{3,18})\s*$'),
+    'fk': re.compile(r'(?im)^\s*Номер\s+(?:(?:Free)?Kassa|заказа):\s*(\d{3,18})\s*$'),
 }
 
 
@@ -205,7 +205,7 @@ def owner_note(found, kind, status, diagnostic=''):
              '━━━━━━━━━━━━',
              '📦 Заказ: <b>' + ('#' + found['order'] if found.get('order') else 'номер не указан') + '</b>']
     if found.get('fk'):
-        lines.append('💳 FreeKassa: ' + esc(found['fk']))
+        lines.append('💳 Номер Kassa: ' + esc(found['fk']))
     lines.append('🗂 Статус в магазине: ' + _STATUS.get(str(status).casefold(), str(status)))
     if diagnostic:
         lines.append('<i>' + esc(str(diagnostic)[:200]) + '</i>')

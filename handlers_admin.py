@@ -3976,7 +3976,7 @@ async def _build_profit_text(since_sql: str, label: str) -> str:
     lines.append(
         f"\n━━━━━━━━━━━━━\n"
         f"💵 Выручка: <b>{total_rev}₽</b> (≈ ${_rev_usd:,.0f})\n"
-        f"🏦 Комиссия FreeKassa 2%: <b>−{commission}₽</b> (≈ −${_com_usd:,.0f})\n"
+        f"🏦 Комиссия Kassa 2%: <b>−{commission}₽</b> (≈ −${_com_usd:,.0f})\n"
         f"📉 Затраты: <b>{total_cost}₽</b> (≈ ${_cost_usd:,.0f})\n"
         f"💰 <b>Прибыль: {profit:+}₽</b> (≈ ${_prof_usd:+,.0f}) · маржа {margin}%\n"
         f"<i>Курс конвертации: {_rate:.0f} ₽/$</i>"
@@ -4344,10 +4344,10 @@ async def _partners_menu():
             f"Комиссия FK {_fee:.0f}%: −{_comm:.0f} ₽ · партнёрам: −{_psum:.0f} ₽\n"
             f"💰 Тебе чистыми: <b>{_own - _comm:.0f} ₽</b>\n"
             f"Выплачено партнёрам: {_pout:.0f} ₽ · к выплате {_psum - _pout:.0f} ₽\n")
-    lines.append(f"\n🏦 Комиссия FreeKassa: <b>{_fee:.0f}%</b> "
+    lines.append(f"\n🏦 Комиссия Kassa: <b>{_fee:.0f}%</b> "
                  f"<i>(только для отчётов, доли партнёров не меняет)</i>")
     kb_rows = [[InlineKeyboardButton(text="➕ Добавить партнёра", callback_data="adm_p_add")],
-               [InlineKeyboardButton(text="🏦 Комиссия FreeKassa", callback_data="adm_p_fee")]]
+               [InlineKeyboardButton(text="🏦 Комиссия Kassa", callback_data="adm_p_fee")]]
     for r in rows:
         _nm = ("@" + r["username"]) if r.get("username") else str(r["user_id"])
         kb_rows.append([InlineKeyboardButton(
@@ -4379,7 +4379,7 @@ async def adm_partner_fee_start(cb: CallbackQuery, state: FSMContext):
     except Exception:
         _cur = 0.0
     await cb.message.answer(
-        f"Введи <b>комиссию FreeKassa в процентах</b> (сейчас {_cur:.0f}%).\n\n"
+        f"Введи <b>комиссию Kassa в процентах</b> (сейчас {_cur:.0f}%).\n\n"
         f"Она нужна только для отчётов: в разделе клиентов будет видно, "
         f"сколько ушло комиссии и сколько осталось чистыми. "
         f"На доли партнёров не влияет.",
@@ -4397,7 +4397,7 @@ async def adm_partner_fee_save(message: Message, state: FSMContext):
         return
     await set_setting("fk_fee_pct", str(_v))
     await state.clear()
-    await message.answer(f"✅ Комиссия FreeKassa: <b>{_v:.0f}%</b>", parse_mode="HTML")
+    await message.answer(f"✅ Комиссия Kassa: <b>{_v:.0f}%</b>", parse_mode="HTML")
 
 
 @dp.callback_query(F.data == "adm_p_add")
@@ -4780,7 +4780,7 @@ async def adm_partner_clients(cb: CallbackQuery, state: FSMContext):
     else:
         lines.append(f"Оплачено клиентами: <b>{_t_paid:.0f} ₽</b>")
         if _fee > 0:
-            lines.append(f"Комиссия FreeKassa {_fee:.0f}%: <b>−{_comm:.0f} ₽</b>")
+            lines.append(f"Комиссия Kassa {_fee:.0f}%: <b>−{_comm:.0f} ₽</b>")
         lines.append(f"Доля партнёра: <b>−{_t_part:.0f} ₽</b>")
         lines.append(f"💰 Тебе чистыми: <b>{_t_paid - _comm - _t_part:.0f} ₽</b>\n")
         for c in rows[:40]:

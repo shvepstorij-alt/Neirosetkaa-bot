@@ -6,7 +6,7 @@ from .completion_claims import has_completion_claim
 
 _ASK = re.compile(r'(?i)пришлите|напишите|укажите|сообщите')
 _CASE_FACT = re.compile(
-    r'(?i)номер\s+заказа|номер\s+платежа|free\s*kassa|freekassa|фри\s*касс|fk_intid|'
+    r'(?i)номер\s+заказа|номер\s+платежа|(?:free\s*)?kassa|freekassa|фри\s*касс|fk_intid|'
     r'текст\s+ошибки|скриншот')
 _OUTCOME = re.compile(
     r'(?i)оплат\w*\s+(?:уже\s+)?(?:отмечен\w*|получен\w*|прошл\w*|подтвержден\w*)|'

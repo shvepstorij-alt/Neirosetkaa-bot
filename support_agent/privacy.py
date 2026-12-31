@@ -102,7 +102,7 @@ _PUBLIC_STEP = re.compile(
 # The shop bot prepares «Оплатил заказ #N / Номер FreeKassa: … / ID: shop_…» for the client.
 # Order numbers are not credentials; without this the most common first message was hidden.
 _ORDER_LINES = re.compile(
-    r'(?im)^\s*(?:ID:\s*shop_[\w-]{3,60}|Номер\s+(?:FreeKassa|заказа):\s*[\w-]{1,40}|'
+    r'(?im)^\s*(?:ID:\s*shop_[\w-]{3,60}|Номер\s+(?:(?:Free)?Kassa|заказа):\s*[\w-]{1,40}|'
     r'Монетки:[^\n]{0,60})\s*$|оплатил\w*\s+заказ\s*#?\s*[\w-]{1,40}')
 
 
@@ -142,7 +142,7 @@ def sensitive(text):
     # An explicitly labelled public order reference is not an OTP merely
     # because the number happens to contain 4–8 digits on the following line.
     # Only the detection copy changes; output scrub still masks card-sized IDs.
-    text=re.sub(r'(?i)((?:номер\s+(?:заказа|платежа)|заказ\w*\s*[#№]|free\s*kassa|фри\s*касс\w*|\bintid\b)\s*[:#№]?\s*)\d{1,18}\b',
+    text=re.sub(r'(?i)((?:номер\s+(?:заказа|платежа)|заказ\w*\s*[#№]|(?:free\s*)?kassa|фри\s*касс\w*|\bintid\b)\s*[:#№]?\s*)\d{1,18}\b',
                 r'\1[номер заказа]',text)
     # Discussing a required field is not supplying its value. Keep that intent
     # so support can answer e.g. whether Apple ID credentials are required.

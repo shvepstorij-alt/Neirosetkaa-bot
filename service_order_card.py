@@ -105,7 +105,7 @@ def render(data, card, *, event=True):
     if method in ('card','sbp') and o.get('amount_rub'):
         lines.append('Способ: ' + {'card':'Банковская карта','sbp':'СБП'}[method])
     if o.get('fk_intid'):
-        lines.append(f"🧾 FreeKassa: <code>{e(o['fk_intid'])}</code>")
+        lines.append(f"🧾 Номер Kassa: <code>{e(o['fk_intid'])}</code>")
     for key, label in [('created_at','Создан'), ('paid_at','Оплачен')]:
         if data['dates'].get(key):
             lines.append(label + ': ' + data['dates'][key] + ' (UTC+5)')

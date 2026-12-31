@@ -287,7 +287,7 @@ async def _choose_and_redirect(order_id: str, amount: float):
             logging.error(f"platega create {order_id}: {e}")
             try:
                 await bot.send_message(ADMIN_ID, f"⚠️ <b>Platega не создала счёт</b> — клиент "
-                                                 f"отправлен в FreeKassa.\n🆔 <code>{_esc(order_id)}</code>\n"
+                                                 f"отправлен в Kassa.\n🆔 <code>{_esc(order_id)}</code>\n"
                                                  f"<code>{_esc(str(e)[:200])}</code>", parse_mode="HTML")
             except Exception:
                 pass
@@ -405,7 +405,7 @@ async def _confirm(order_id: str, tx_id: str, amount: float, source: str) -> boo
                 f"🟣 <b>Оплата через Platega</b> · {expected:.0f}₽\n🆔 <code>{_esc(order_id)}</code>\n"
                 f"Счёт Platega: <code>{_esc(tx_id)}</code>\n"
                 f"Сегодня через Platega: <b>{s['paid']}</b> из {cfg['target']} оплат"
-                + (" — цель дня выполнена, дальше ссылки ведут в FreeKassa." if s['paid'] >= cfg['target'] else ""),
+                + (" — цель дня выполнена, дальше ссылки ведут в Kassa." if s['paid'] >= cfg['target'] else ""),
                 parse_mode="HTML")
         except Exception:
             pass
@@ -554,7 +554,7 @@ async def cmd_platega(message: Message):
         f"Сегодня: счетов <b>{s['links']}</b>, оплачено <b>{s['paid']}</b> на {s['paid_sum']:.0f}₽\n"
         + ("➡️ Сейчас ссылки СБП ведут в <b>Platega</b>." if (configured() and cfg['enabled'] and
            s['paid'] < cfg['target'] and s['links'] < cfg['max_links'])
-           else "➡️ Сейчас ссылки СБП ведут в <b>FreeKassa</b>.")
+           else "➡️ Сейчас ссылки СБП ведут в <b>Kassa</b>.")
         + "\n\n<code>/platega on</code> · <code>/platega off</code>\n"
           "<code>/platega target 5</code> — сколько оплат в день через Platega\n"
           "<code>/platega max 15</code> — максимум счетов в день (если клиенты бросают оплату)",

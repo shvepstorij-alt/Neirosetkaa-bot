@@ -62,7 +62,7 @@ class PaidActivationTests(unittest.TestCase):
             self.assertNotEqual(reply, canned)
         self.assertNotEqual(reply, text_for('human'))
         self.assertIn('номер заказа', reply.casefold())
-        self.assertIn('FreeKassa', reply)
+        self.assertIn('Kassa', reply)
         self.assertIn('скриншот', reply.casefold())
         self.assertIn('Александр', reply)
         self.assertIn('окно активации в боте', reply)

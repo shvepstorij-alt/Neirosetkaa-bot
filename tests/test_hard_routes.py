@@ -74,7 +74,7 @@ class OrderNumber(unittest.TestCase):
 
     def test_freekassa_only(self):
         out = run('freekassa 346894753 не пришло', 'Пришлите номер заказа и скриншот экрана, Александр проверит.')
-        self.assertEqual(out['reply'], 'Номер FreeKassa 346894753 получил. Пришлите скриншот экрана, Александр проверит.')
+        self.assertEqual(out['reply'], 'Номер Kassa 346894753 получил. Пришлите скриншот экрана, Александр проверит.')
 
     def test_from_history_tail(self):
         history = [{'role': 'client', 'text': 'номер заказа 55123', 'at': 1}]

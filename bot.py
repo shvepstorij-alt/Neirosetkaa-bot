@@ -401,7 +401,7 @@ async def main():
                 await bot.send_message(
                     ADMIN_ID,
                     "🚨 <b>HTTP-сервер не запустился</b>\n\n"
-                    "Вебхуки FreeKassa и мини-приложения не работают — "
+                    "Вебхуки Kassa и мини-приложения не работают — "
                     "оплаты не будут подтверждаться.\n"
                     f"Причина: <code>{type(_e_http).__name__}: {str(_e_http)[:200]}</code>\n\n"
                     "Проверь переменную FK_WEBHOOK_PORT и перезапусти деплой.",

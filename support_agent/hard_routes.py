@@ -109,8 +109,8 @@ _ORDER_PATTERNS = (
     re.compile(r'(?i)заказ\w*\s+(\d{3,})'),
     re.compile(r'#\s?(\d{3,})'),
 )
-_FREEKASSA = re.compile(r'(?i)(?:free\s*kassa|фри\s*касс\w*)\s*[:№#]?\s*№?\s*#?\s*(\d{3,})')
-_ASKS_ORDER = re.compile(r'(?i)номер\w*\s+заказа')
+_FREEKASSA = re.compile(r'(?i)(?:(?:free\s*)?kassa|фри\s*касс\w*)\s*[:№#]?\s*№?\s*#?\s*(\d{3,})')
+_ASKS_ORDER = re.compile(r'(?i)номер\w*\s+(?:заказа|kassa)')
 _VERB = r'(?:Подскажите|Напишите|Пришлите|Уточните|Сообщите|Укажите|Отправьте|подскажите|напишите|пришлите|уточните|сообщите|укажите|отправьте)'
 
 
@@ -159,7 +159,7 @@ def _order_act(answer, burst, context):
     reply = str(answer.get('reply') or '')
     rest = _drop_order_request(reply)
     # Only the shop lookup may say «вижу»; here the number came from the client's own words.
-    head = ('Номер заказа #' + order + ' получил.') if order else ('Номер FreeKassa ' + fk + ' получил.')
+    head = ('Номер заказа #' + order + ' получил.') if order else ('Номер Kassa ' + fk + ' получил.')
     greet = re.match(r'(?i)((?:здравствуйте|добрый\s+(?:день|вечер)|доброе\s+утро|привет)[^.!?\n]{0,30}[.!?]?)\s*', rest)
     if greet:
         new = greet.group(1).strip() + ' ' + head + ' ' + rest[greet.end():]
@@ -265,7 +265,7 @@ def _paidissue_act(answer, burst, context):
     text = _faq('activation_failed')
     history = ' '.join(str(m.get('text') or '') for m in (context or {}).get('history') or () if isinstance(m, dict))
     has_number = bool(re.search(r'#\s?\d{3,}|заказ\w*\s*(?:№|номер)?\s*\d{3,}|\b\d{9}\b', burst + ' ' + history))
-    asks_already = bool(re.search(r'(?i)номер\w*\s+заказ|скрин', str(answer.get('reply') or '')))
+    asks_already = bool(re.search(r'(?i)номер\w*\s+(?:заказ|kassa)|скрин', str(answer.get('reply') or '')))
     if has_number or asks_already:
         text = ''  # the number is known (another rule answers) or the draft already asks for it
     if not text:
@@ -446,7 +446,7 @@ def _paid_free_detect(burst, context, answer):
     if _WRONG_PLAN.search(burst) or _REFUND.search(burst) or re.search(r'(?m)^\s*#?\d{3,}\s*$', burst):
         return False  # another rule owns it, or the client is answering with a number
     asked = [m for m in (context or {}).get('history') or () if isinstance(m, dict) and m.get('role') in ('assistant', 'owner')]
-    if asked and re.search(r'(?i)номер\w*\s+заказ', str(asked[-1].get('text') or '')):
+    if asked and re.search(r'(?i)номер\w*\s+(?:заказ|kassa)', str(asked[-1].get('text') or '')):
         return False
     if evidence.get('order_action') or evidence.get('paid_notice') or evidence.get('owner_step_ack') or evidence.get('continue_step'):
         return False
@@ -460,7 +460,7 @@ def _paid_free_detect(burst, context, answer):
     if (re.search(r'(?i)скрин|\[клиент\s+прислал|чек', burst) or (context or {}).get('images')) and not _paid_service_step(burst, context):
         return False  # a screenshot may be the order itself: the normal flow reads it
     history = ' '.join(str(m.get('text') or '') for m in (context or {}).get('history') or () if isinstance(m, dict))
-    if re.search(r'(?i)#\s?\d{4,}|заказ\w*\s*(?:№|номер)?\s*\d{4,}|free\s*kassa|\b\d{9}\b', burst + ' ' + history):
+    if re.search(r'(?i)#\s?\d{4,}|заказ\w*\s*(?:№|номер)?\s*\d{4,}|(?:free\s*)?kassa|\b\d{9}\b', burst + ' ' + history):
         return False
     # bench 15: the generic «что дальше» text itself asks for the order number — a known service step still wins.
     return 'номер заказа' not in str(answer.get('reply') or '') or bool(_paid_service_step(burst, context))

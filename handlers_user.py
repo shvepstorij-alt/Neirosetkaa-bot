@@ -90,7 +90,7 @@ async def _support_resend_prompt(message: Message, payload: str):
         "📨 <b>Повторная активация по обращению в личке</b>\n\n"
         f"👤 {await _who_user(_cuid)}\n"
         + (f"📦 {_plan}\n" if _plan else "")
-        + f"🧾 Заказ #{_o['num']}" + (f" · FreeKassa {_o['fk_intid']}" if _o["fk_intid"] else "") + "\n"
+        + f"🧾 Заказ #{_o['num']}" + (f" · Номер Kassa {_o['fk_intid']}" if _o["fk_intid"] else "") + "\n"
         + f"💳 Статус оплаты: <b>{_o['status']}</b>" + (f" · {_o['amount_rub']} ₽" if _o["amount_rub"] is not None else "") + "\n"
         + f"🆔 <code>{_oid}</code>\n\n"
         + ("Клиенту придёт новое сообщение с кнопкой активации. Код возьму тот, что закреплён за заказом; если его нет — новый из пула."
@@ -806,7 +806,7 @@ def _purchase_card(p) -> str:
              f"📅 {date_str} · 💰 <b>{p['amount_rub'] or 0}₽</b>" + (f" · {pm}" if pm else ""),
              f"💳 Оплата: {pay_state}" + (f" · 📦 Выдача: {give_state}" if give_state else "")]
     if p["fk_intid"]:
-        lines.append(f"🔖 Номер платежа FreeKassa: <code>{tg_name(str(p['fk_intid']))}</code>")
+        lines.append(f"🔖 Номер Kassa: <code>{tg_name(str(p['fk_intid']))}</code>")
     if p["promo_code"]:
         lines.append(f"🏷 Промокод: <code>{tg_name(p['promo_code'])}</code>")
     return "\n".join(lines)

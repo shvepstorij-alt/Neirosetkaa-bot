@@ -28,14 +28,14 @@ class Info(unittest.IsolatedAsyncioTestCase):
     async def test_owner_sees_everything(self):
         await gift_orders.admin_card(ROW)
         text = self.notify.await_args.args[1]
-        for part in ("Заказ #16205 · FreeKassa 358572629", "Покупатель @buyer (7)", "Получатель @friend", "3150 ₽ · СБП · оплачен 30.12.2026 20:22 МСК",
+        for part in ("Заказ #16205 · Номер Kassa 358572629", "Покупатель @buyer (7)", "Получатель @friend", "3150 ₽ · СБП · оплачен 30.12.2026 20:22 МСК",
                      "gft_ns_1", "uuid-1", "для @friend", "provider top-up failed", "прежний Premium"):
             self.assertIn(part, text)
 
     async def test_client_sees_number_and_payment(self):
         await gift_orders.client_card(ROW, "x", "y", contact=True)
         text = self.notify.await_args.args[1]
-        for part in ("#16205 · FreeKassa 358572629", "оплачен 30.12.2026 20:22 МСК", "Покупатель: @buyer", "Получатель: @friend"):
+        for part in ("#16205 · Номер Kassa 358572629", "оплачен 30.12.2026 20:22 МСК", "Покупатель: @buyer", "Получатель: @friend"):
             self.assertIn(part, text)
 
     async def test_alert_survives_database_failure(self):

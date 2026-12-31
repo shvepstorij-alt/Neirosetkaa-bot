@@ -18,7 +18,7 @@ def requested_reference(question, context=''):
     """Public order numbers only; ambiguous bare IDs stay ambiguous by design."""
     text=str(question or '')
     matches=[]
-    patterns=[('fk_intid',r'(?:free\s*kassa|фри\s*касс\w*|freekassa|\bintid\b|\bfk\b)\s*(?:номер\s*)?[:#№\s-]*(\d{1,18})\b'),
+    patterns=[('fk_intid',r'(?:(?:free\s*)?kassa|фри\s*касс\w*|freekassa|\bintid\b|\bfk\b)\s*(?:номер\s*)?[:#№\s-]*(\d{1,18})\b'),
               ('shop_num',r'заказ\w*\s*[#№]\s*(\d{1,18})\b'),
               ('ambiguous',r'(?:номер\s+заказа|номер\s+платежа)\s*[:#№\s-]*(\d{1,18})\b')]
     spans=[]
@@ -77,7 +77,7 @@ def _matches_reference(row,reference):
 def _intake(question, context=''):
     """Ask for the missing case facts. Do not state a payment or activation result."""
     blob = f'{question}\n{context}'
-    parts = ['Пришлите номер заказа из сообщения бота или номер платежа FreeKassa. Проверю оплату именно вашего заказа.']
+    parts = ['Пришлите номер заказа из сообщения бота или номер Kassa. Проверю оплату именно вашего заказа.']
     if re.search(r'активир', str(question or ''), re.I):
         parts.append('Напишите, что именно не получается: текст ошибки или скриншот без паролей, токенов и платёжных данных.')
     if re.search(r'chatgpt|чат\s*гпт|\bplus\b|плюс', blob, re.I):
@@ -97,9 +97,9 @@ def status_reply(facts, question, reference=None, context=''):
     reference=reference or requested_reference(question)
     if not reference:
         return _answer(_intake(question, context),
-                       'Этап: выбор заказа для проверки оплаты. Номер заказа или FreeKassa не указан. Последние заказы не выбраны вместо него.')
+                       'Этап: выбор заказа для проверки оплаты. Номер заказа или номер Kassa не указан. Последние заказы не выбраны вместо него.')
     if reference.get('kind')=='multiple':
-        return _answer('Пришлите, пожалуйста, один номер заказа или платежа FreeKassa, который нужно проверить.',
+        return _answer('Пришлите, пожалуйста, один номер заказа или номер Kassa, который нужно проверить.',
                        'Этап: выбор заказа. Получено несколько номеров='+str(reference.get('count',0))+'. Проверка разных заказов не смешивалась.')
     lookup=facts.get('order_lookup',{})
     if not isinstance(lookup,dict):lookup={}

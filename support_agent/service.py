@@ -2574,8 +2574,8 @@ class Service:
         apple_intake=apple_region_intake_reply(facts,raw_batch)
         if apple_intake and not image:return apple_intake
         facts=dict(facts,case_fields={
-            'payment_reference_supplied':bool(re.search(r'(?:номер\s+(?:заказа|платежа)|intid|заказ\s*№)\s*[:#№]?\s*\d{3,12}(?!\d)',raw_batch,re.I)),
-            'payment_provider_supplied':bool(re.search(r'free\s*kassa|фр[ие]кас[с]?а',raw_batch,re.I))})
+            'payment_reference_supplied':bool(re.search(r'(?:номер\s+(?:заказа|платежа|kassa)|intid|заказ\s*№)\s*[:#№]?\s*\d{3,12}(?!\d)',raw_batch,re.I)),
+            'payment_provider_supplied':bool(re.search(r'(?:free\s*)?kassa|фр[ие]кас[с]?а',raw_batch,re.I))})
         site_rows=self.store.db.execute('SELECT media FROM messages WHERE chat=? AND role=\'client\' AND mid>=? AND mid<=? ORDER BY mid',
                                         (job['chat'],batch_first,job['mid'])).fetchall()
         sites=[]

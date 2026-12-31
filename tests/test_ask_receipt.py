@@ -26,7 +26,7 @@ class AskReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Отправьте Александру чек об оплате и номер вашего заказа", text)
         self.assertIn("#15", text)
         self.assertNotIn("в течение часа", text)
-        self.assertEqual(ready, "Приветствую! Оплатил заказ #15\nНомер FreeKassa: 357072548\n"
+        self.assertEqual(ready, "Приветствую! Оплатил заказ #15\nНомер Kassa: 357072548\n"
                                 "Сервис: Grok\nТариф: Супер <1 мес> (20$)\nСумма: 1692 ₽ + 99 монеток")
 
     async def test_paid_by_coins_has_no_receipt(self):

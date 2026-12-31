@@ -56,7 +56,7 @@ def reply(facts,current,history=()):
     # Actual access values must remain in the existing manual-intake route.
     from .privacy import sensitive
     if sensitive(value) or '@' in value or re.search(r'\[.*(?:скрыт|данные доступа)',value,re.I):return None
-    if re.search(r'возврат|чардж|взлом|не\s+приходит\s+код|код\s+не\s+приходит|номер\s+заказа|free\s*kassa',value,re.I):return None
+    if re.search(r'возврат|чардж|взлом|не\s+приходит\s+код|код\s+не\s+приходит|номер\s+заказа|(?:free\s*)?kassa',value,re.I):return None
     email_topic=bool(re.search(r'почт|g\s*mail|джимейл|гмейл|гмайл|outlook|аутлук|яндекс|mail\.ru|rambler',value,re.I))
     last=next((str(r.get('text','')) for r in reversed(list(history)[-8:])
                if isinstance(r,dict) and r.get('role') in ('assistant','owner')),'')

@@ -8,6 +8,7 @@ import datetime
 import datetime as _dt_tz
 import time as _time_module
 import asyncpg
+import gen_caption
 import gift_orders
 import gift_shop
 import aiohttp
@@ -500,7 +501,7 @@ async def unmark_generation_active(user_id: int):
         _active_generations.discard(user_id)
 
 
-FK_CARD_PENDING = "🧾 <b>FreeKassa:</b> <i>номер появится, когда клиент откроет оплату</i>"
+FK_CARD_PENDING = "🧾 <b>Номер Kassa:</b> <i>номер появится, когда клиент откроет оплату</i>"
 
 
 async def fk_card_line(order_id: str) -> str:
@@ -519,7 +520,7 @@ async def fk_card_line(order_id: str) -> str:
     except Exception:
         _fk = ""
     if _fk:
-        return f"🧾 <b>FreeKassa:</b> <code>{_fk}</code>\n"
+        return f"🧾 <b>Номер Kassa:</b> <code>{_fk}</code>\n"
     return FK_CARD_PENDING + "\n"
 
 
@@ -550,10 +551,10 @@ async def fk_note_intid(order_id: str, fk_no) -> None:
         if not _raw:
             return
         _d = _j_fn.loads(_raw)
-        _t = str(_d.get("t") or "")
+        _t = str(_d.get("t") or "").replace("<b>FreeKassa:</b>", "<b>Номер Kassa:</b>")
         if FK_CARD_PENDING not in _t or not _d.get("m"):
             return
-        _new = _t.replace(FK_CARD_PENDING, f"🧾 <b>FreeKassa:</b> <code>{_fk}</code>")
+        _new = _t.replace(FK_CARD_PENDING, f"🧾 <b>Номер Kassa:</b> <code>{_fk}</code>")
         # Перепроверка прямо перед правкой: оплата могла прийти только что и
         # уже переписать карточку — тогда старый текст поверх не кладём.
         if ((await fk_get_order(order_id)) or {}).get("status", "pending") != "pending":
@@ -615,11 +616,11 @@ async def fk_note_card_only(order_id: str, fk_no: str) -> None:
         if (_o.get("status") or "pending") != "pending":
             return
         _d = _j_nc.loads(_raw)
-        _t = str(_d.get("t") or "")
+        _t = str(_d.get("t") or "").replace("<b>FreeKassa:</b>", "<b>Номер Kassa:</b>")
         if FK_CARD_PENDING in _t:
             await bot.edit_message_text(
                 chat_id=ADMIN_ID, message_id=int(_d["m"]),
-                text=_t.replace(FK_CARD_PENDING, f"🧾 <b>FreeKassa:</b> <code>{fk_no}</code>"),
+                text=_t.replace(FK_CARD_PENDING, f"🧾 <b>Номер Kassa:</b> <code>{fk_no}</code>"),
                 parse_mode="HTML", disable_web_page_preview=True)
         await set_setting(f"admcard:{order_id}", "")
     except Exception as _e_nc:
@@ -3729,7 +3730,7 @@ async def api_admin_gpt_unbound_handler(request: web.Request) -> web.Response:
                     "plan": _pname, "amount": 0 if _is_st else int(r["amount_rub"] or 0),
                     "promo": r["promo_code"] or "",
                     "pm": ("звёзды (цена каталога " + str(int(r["amount_rub"] or 0)) + " ₽)") if _is_st else
-                          ("FreeKassa" if int(r["amount_rub"] or 0) > 0 else "монетки"),
+                          ("Kassa" if int(r["amount_rub"] or 0) > 0 else "монетки"),
                     "paid": (_fin_from_db(_pa, _off).strftime("%d.%m %H:%M") if _pa else ""),
                     "code": _s.get("code") or "", "lastTry": _last,
                     "kind": _k, "level": _lvl, "why": _why})
@@ -4441,7 +4442,7 @@ async def _fin_collect(conn, a_dt, b_dt, off, cfg, detail: bool = True,
     services.sort(key=lambda x: (-x["revenue"], -x["cnt"]))
     out["services"] = services
 
-    _SRC = [("fk", "FreeKassa (СБП / карта)"), ("stars", "Telegram Stars"), ("coins", "Монетки (не деньги)")]
+    _SRC = [("fk", "Kassa (СБП / карта)"), ("stars", "Telegram Stars"), ("coins", "Монетки (не деньги)")]
     out["sources"] = [{"key": k3, "label": l3, **src[k3]} for k3, l3 in _SRC if src[k3]["n"]]
 
     _RU = {"ph": "Филиппинские", "ios": "iOS", "unknown": "Маршрут не определён",
@@ -5061,7 +5062,7 @@ def _adm_feed_item(r, s, off, stamt: dict) -> dict:
         "starsAmount": stamt.get(r["order_id"], 0),
         "coins": coins,
         "method": ("Stars" if is_stars else ("Монетки" if (amt == 0 and coins > 0) else
-                   ("FreeKassa" + (" + монетки" if coins > 0 else "") if amt > 0 else ""))),
+                   ("Kassa" + (" + монетки" if coins > 0 else "") if amt > 0 else ""))),
         "promo": r["promo_code"] or "", "fk": r["fk_intid"] or "",
         "status": r["status"] or "",
         "date": when.strftime("%d.%m %H:%M") if when else "",
@@ -5895,7 +5896,7 @@ async def api_admin_delivery_handler(request: web.Request) -> web.Response:
                 "starsAmount": _stamt.get(r["order_id"], 0),
                 "status": r["status"] or "", "fk": "",
                 "method": ("Stars" if is_stars else ("Монетки" if (amt == 0 and coins > 0) else
-                           ("FreeKassa" + (" + монетки" if coins > 0 else "") if amt > 0 else ""))),
+                           ("Kassa" + (" + монетки" if coins > 0 else "") if amt > 0 else ""))),
                 "promo": r["promo_code"] or "",
                 "date": when.strftime("%d.%m %H:%M") if when else "",
                 "stage": s["label"], "stageKey": s["key"], "level": s["level"],
@@ -11239,7 +11240,7 @@ async def _a9_gpt_success(user_id: int, order_id: str, code: str, plan_name: str
         _o = await fk_get_order(order_id) or {}
         _num = _o.get("num")
         _ordline = (f"🧾 Заказ {'#' + str(_num) if _num else order_id}"
-                    + (f" · FreeKassa {_o.get('fk_intid')}" if _o.get("fk_intid") else ""))
+                    + (f" · Номер Kassa {_o.get('fk_intid')}" if _o.get("fk_intid") else ""))
         await gpt_card_client_success(order_id, 
             user_id,
             client_success_text("chatgpt", plan_name, account=email or "",
@@ -13263,7 +13264,7 @@ async def _run_activation_job(
             _fkno_ok = (_ord_ok or {}).get("fk_intid") or ""
             _num_ok = (_ord_ok or {}).get("num")
             _onum_ok = f"#{_num_ok}" if _num_ok else order_id
-            _ordline_ok = f"🧾 Заказ {_onum_ok}" + (f" · FreeKassa {_fkno_ok}" if _fkno_ok else "")
+            _ordline_ok = f"🧾 Заказ {_onum_ok}" + (f" · Номер Kassa {_fkno_ok}" if _fkno_ok else "")
             # Заменяем сообщение клиента на поздравление и убираем кнопку «Нужна помощь».
             # Единый вид успеха (client_success_text). Если сообщения активации
             # нет (force-повтор через новый веб-апп) или правка не удалась —
@@ -15420,7 +15421,7 @@ async def _fk_num_line(order_id: str) -> str:
         if _num:
             _parts.append(f"Заказ <b>#{_num}</b>")
         if _fk:
-            _parts.append(f"FreeKassa <code>{_fk}</code>")
+            _parts.append(f"Номер Kassa <code>{_fk}</code>")
         if not _parts:
             return ""
         return "\U0001f9fe " + " \u00b7 ".join(_parts) + "\n"
@@ -15853,7 +15854,7 @@ async def _order_ref_line(order_id: str) -> str:
         _fk = _o.get("fk_intid") or ""
         _num = _o.get("num")
         _onum = f"#{_num}" if _num else order_id
-        return f"\U0001f9fe Заказ {_onum}" + (f" · FreeKassa {_fk}" if _fk else "")
+        return f"\U0001f9fe Заказ {_onum}" + (f" · Номер Kassa {_fk}" if _fk else "")
     except Exception:
         return f"\U0001f9fe Заказ {order_id}"
 
@@ -16318,11 +16319,11 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
             if order_id.startswith("gft_") and (_fkchk or {}).get("currency", "RUB") != "RUB":
                 if await (await get_pool()).fetchval(
                         "SELECT 1 FROM giftapi_orders WHERE fk_order_id=$1 AND product='payment_card'", order_id):
-                    await _gift_payment_review(order_id, _exp, _recv, "FreeKassa (валюта)")
+                    await _gift_payment_review(order_id, _exp, _recv, "Kassa (валюта)")
                     return False
             if order_id.startswith("gft_") and (_recv != _exp or (_fkchk or {}).get("status") != "paid"):
                 if (_fkchk or {}).get("status") == "paid" and _recv != _exp:
-                    await _gift_payment_review(order_id, _exp, _recv, "FreeKassa")
+                    await _gift_payment_review(order_id, _exp, _recv, "Kassa")
                 return False
             if fk_amount_short(_recv, _exp):
                 logging.error(f"FK AMOUNT MISMATCH ({source}) order={order_id} exp={_exp} recv={_recv}")
@@ -16700,7 +16701,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
                     _num_g = (_ord_g or {}).get("num")
                     _onum_g = f"#{_num_g}" if _num_g else order_id
                     _ordline_g = (f"🧾 Заказ {_onum_g}"
-                                  + (f" · FreeKassa {_fkno_g}" if _fkno_g else "") + "\n")
+                                  + (f" · Номер Kassa {_fkno_g}" if _fkno_g else "") + "\n")
                     _base_gpt = (
                         f"🎉 <b>Оплата прошла!</b>\n\n"
                         f"📦 <b>{service_name}</b> — {amount_rub}₽\n"
@@ -16905,7 +16906,7 @@ async def fk_credit_paid_order(order_id: str, payment: dict, source: str = "webh
         if _num_no:
             _fk_parts.append(f"Заказ <b>#{_num_no}</b>")
         if _fk_no:
-            _fk_parts.append(f"FreeKassa <code>{_fk_no}</code>")
+            _fk_parts.append(f"Номер Kassa <code>{_fk_no}</code>")
         _fk_line = ("\U0001f9fe " + " \u00b7 ".join(_fk_parts) + "\n") if _fk_parts else ""
         _coins_spent = int((db_order_admin or {}).get("coins_spent") or 0)
         try:
@@ -17065,7 +17066,7 @@ async def fk_webhook_handler(request: web.Request) -> web.Response:
                         f"🚨 <b>Webhook заблокирован - неизвестный IP</b>\n\n"
                         f"IP: <code>{client_ip}</code>\n"
                         f"Body: <code>{_fk_body_preview(raw_body)}</code>\n\n"
-                        f"<b>Если это FreeKassa с новым IP</b> - установи в Railway "
+                        f"<b>Если это Kassa с новым IP</b> - установи в Railway "
                         f"переменную <code>FK_IP_CHECK=disabled</code> чтобы временно принимать "
                         f"платежи. Подпись webhook всё равно проверяется!",
                         parse_mode="HTML"
@@ -17182,7 +17183,7 @@ async def fk_webhook_handler(request: web.Request) -> web.Response:
             if (order_id.startswith("gft_") and data.get("CURRENCY", data.get("currency", "RUB")) != "RUB"
                     and await (await get_pool()).fetchval(
                         "SELECT 1 FROM giftapi_orders WHERE fk_order_id=$1 AND product='payment_card'", order_id)):
-                await _gift_payment_review(order_id, expected_amount, received_amount, "FreeKassa (валюта)")
+                await _gift_payment_review(order_id, expected_amount, received_amount, "Kassa (валюта)")
                 return web.Response(text="CURRENCY MISMATCH", status=400)
             if order_id.startswith("gft_") and received_amount != expected_amount:
                 await gift_orders.notify(ADMIN_ID, f"GiftAPI · {order_id} · сумма не совпадает. "
@@ -24252,14 +24253,18 @@ async def api_gen_image_handler(request: web.Request) -> web.Response:
                                       "msg": "Поставщик не вернул изображение.<br>"
                                              + generation_refund_text(_refunded)})
         await webgen_job_finish(_wjob, "done")
+        _gnum = None
         try:
-            await _log_gen(int(uid), "image", _key, _cost)
+            _gnum = await _log_gen(int(uid), "image", _key, _cost)
         except Exception:
             pass
         _fid = None   # оригинал в Telegram: по нему альбом мини-аппа достаёт полный размер
         try:
             _sent = await bot.send_photo(int(uid), BufferedInputFile(_img, "image.png"),
-                                         caption=f"🎨 {m.get('name','')} · −{_cost} кр")
+                                         caption=gen_caption.build(
+                                             m.get("name", ""), _cost, left=await gen_caption.balance(uid),
+                                             what="Фото по описанию", prompt=_prompt, aspect=_aspect,
+                                             raw=_img, number=_gnum), parse_mode="HTML")
             _fid = _sent.photo[-1].file_id if _sent and _sent.photo else None
         except Exception:
             pass
@@ -24316,11 +24321,14 @@ async def _run_video_job(job_id, uid, key, m, prompt, aspect, duration, cost):
         if not vid or len(vid) < 1000:
             raise Exception("empty")
         size_mb = len(vid) / 1024 / 1024
+        _gnum = None
         try:
-            await _log_gen(int(uid), "video", key, cost)
+            _gnum = await _log_gen(int(uid), "video", key, cost)
         except Exception:
             pass
-        _cap = f"🎬 {m.get('name','')} · {duration}с · −{cost} кр"
+        _cap = gen_caption.build(m.get("name", ""), cost, left=await gen_caption.balance(uid),
+                                 what="Видео по описанию", prompt=prompt, aspect=aspect, res=m.get("res", ""),
+                                 seconds=duration, raw=vid, video=True, number=_gnum)
         _url = None
         _tok = None
         _fid = None
@@ -24330,13 +24338,13 @@ async def _run_video_job(job_id, uid, key, m, prompt, aspect, duration, cost):
                 raise Exception("upload_failed")
             try:
                 await bot.send_message(int(uid), f"{_cap}\nСкачать (ссылка 24ч): {_url}",
-                                       disable_web_page_preview=True)
+                                       parse_mode="HTML", disable_web_page_preview=True)
             except Exception:
                 pass
         else:
             try:
                 _sent = await bot.send_video(int(uid), BufferedInputFile(vid, "video.mp4"),
-                                             caption=_cap, supports_streaming=True)
+                                             caption=_cap, parse_mode="HTML", supports_streaming=True)
                 try:
                     _fid = _sent.video.file_id if _sent and _sent.video else None
                     await gen_files.remember(_fid, _box)
@@ -24550,14 +24558,18 @@ async def api_gen_edit_handler(request: web.Request) -> web.Response:
                                       "msg": "Поставщик не вернул изображение.<br>"
                                              + generation_refund_text(_refunded)})
         await webgen_job_finish(_wjob, "done")
+        _gnum = None
         try:
-            await _log_gen(int(uid), "edit", _key, _cost)
+            _gnum = await _log_gen(int(uid), "edit", _key, _cost)
         except Exception:
             pass
         _fid = None   # оригинал в Telegram: по нему альбом мини-аппа достаёт полный размер
         try:
             _sent = await bot.send_photo(int(uid), BufferedInputFile(_out, "edited.png"),
-                                         caption=f"🖌 {m.get('name','')} · −{_cost} кр")
+                                         caption=gen_caption.build(
+                                             m.get("name", ""), _cost, left=await gen_caption.balance(uid),
+                                             what="Правка фото", prompt=_prompt,
+                                             raw=_out, number=_gnum), parse_mode="HTML")
             _fid = _sent.photo[-1].file_id if _sent and _sent.photo else None
         except Exception:
             pass
@@ -24583,11 +24595,14 @@ async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, du
         if not vid or len(vid) < 1000:
             raise Exception("empty")
         size_mb = len(vid) / 1024 / 1024
+        _gnum = None
         try:
-            await _log_gen(int(uid), "anim", key, cost)
+            _gnum = await _log_gen(int(uid), "anim", key, cost)
         except Exception:
             pass
-        _cap = f"🎞 {m.get('name','Анимация')} · −{cost} кр"
+        _cap = gen_caption.build(m.get("name", "Анимация"), cost, left=await gen_caption.balance(uid),
+                                 what="Оживление фото", prompt=prompt, aspect=aspect, res=m.get("res", ""),
+                                 seconds=duration, raw=vid, video=True, number=_gnum)
         _url = None
         _tok = None
         _fid = None
@@ -24601,13 +24616,13 @@ async def _run_anim_job(job_id, uid, key, m, prompt, img_bytes, aspect, cost, du
                 raise Exception("upload_failed")
             try:
                 await bot.send_message(int(uid), f"{_cap}\nСкачать (ссылка 24ч): {_url}",
-                                       disable_web_page_preview=True)
+                                       parse_mode="HTML", disable_web_page_preview=True)
             except Exception:
                 pass
         else:
             try:
                 _sent = await bot.send_video(int(uid), BufferedInputFile(vid, "anim.mp4"),
-                                             caption=_cap, supports_streaming=True)
+                                             caption=_cap, parse_mode="HTML", supports_streaming=True)
                 try:
                     _fid = _sent.video.file_id if _sent and _sent.video else None
                     await gen_files.remember(_fid, _box)
@@ -27364,7 +27379,7 @@ async def _ask_for_receipt(user_id, order_id, service_name, delayed_note=""):
     paid = " + ".join(([f"{rub} ₽"] if rub else []) + ([f"{coins} монеток"] if coins else []))
     text = _uq_rc.quote("\n".join(line for line in [
         f"{RECEIPT_TEXT} {shown}",
-        f"Номер FreeKassa: {fk_no}" if fk_no else f"ID заказа: {order_id}",
+        f"Номер Kassa: {fk_no}" if fk_no else f"ID заказа: {order_id}",
         f"Сервис: {svc or _strip_tg_html(service_name)}",
         f"Тариф: {plan}" if plan else "",
         f"Сумма: {paid}" if paid else ""] if line))

@@ -3050,10 +3050,11 @@ async def is_blocked(user_id: int, conn=None) -> bool:
         return bool(row and row["is_blocked"])
 
 async def log_gen(user_id: int, gen_type: str, model: str, credits: int):
+    """Записывает генерацию и отдаёт её номер (он же в подписи у клиента)."""
     pool = await get_pool()
     async with pool.acquire() as conn:
-        await conn.execute(
-            "INSERT INTO generations (user_id, type, model, credits) VALUES ($1,$2,$3,$4)",
+        return await conn.fetchval(
+            "INSERT INTO generations (user_id, type, model, credits) VALUES ($1,$2,$3,$4) RETURNING id",
             user_id, gen_type, model, credits
         )
 

@@ -138,7 +138,7 @@ async def build_report(conn, start, end, counts):
               if end == start + dt.timedelta(days=1)
               else f"По Кызылорде · с 00:00 до {end:%H:%M}"), '',
              f"Оплаченных заказов: <b>{money['orders']}</b>",
-             f"Поступления FreeKassa: <b>{money['money']:,.0f} ₽</b>", '',
+             f"Поступления Kassa: <b>{money['money']:,.0f} ₽</b>", '',
              '<b>Подтверждённые активации за период</b>']
     for table, name in (('gpt_codes', 'ChatGPT'), ('claude_codes', 'Claude'),
                         ('perplexity_codes', 'Perplexity')):
