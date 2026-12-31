@@ -196,6 +196,29 @@ async def orders(pool, sid):
             ON CONFLICT DO NOTHING""",sid)
 
 
+OPENED = ("view","card:","menu_","back_main","tab:","shop_svc:","es:","/start","gen:","vpn:")
+
+
+async def totals(pool):
+    """Свежие итоги всех рассылок одним запросом: для списка и сравнения.
+    Полный отчёт считается только при открытии, поэтому сохранённые в stats цифры отстают."""
+    rows = await pool.fetch("""WITH e AS (
+            SELECT e.sbc_id,e.user_id,e.at,e.kind,e.target,e.meta FROM bc_events e
+            JOIN scheduled_broadcasts s ON s.id=e.sbc_id
+            WHERE s.summarized_at IS NULL AND NOT s.hidden AND e.kind IN ('click','action','purchase')),
+        c AS (SELECT sbc_id,user_id,min(at) at FROM e WHERE kind='click' GROUP BY 1,2)
+        SELECT e.sbc_id, count(*) FILTER (WHERE e.kind='click') clicks,
+            count(DISTINCT e.user_id) FILTER (WHERE e.kind='click') clicked,
+            count(DISTINCT e.user_id) FILTER (WHERE e.kind='action' AND EXISTS (
+                SELECT 1 FROM unnest($1::text[]) p WHERE starts_with(e.target,p))) opened,
+            count(DISTINCT e.user_id) FILTER (WHERE e.kind='purchase') paid,
+            coalesce(sum((e.meta->>'amount')::numeric) FILTER (WHERE e.kind='purchase'),0)::float8 revenue,
+            count(*) FILTER (WHERE e.kind='purchase' AND c.at<=e.at) after_click,
+            coalesce(sum((e.meta->>'amount')::numeric) FILTER (WHERE e.kind='purchase' AND c.at<=e.at),0)::float8 after_revenue
+        FROM e LEFT JOIN c USING (sbc_id,user_id) GROUP BY 1""", list(OPENED))
+    return {r["sbc_id"]: {k: v for k, v in dict(r).items() if k != "sbc_id"} for r in rows}
+
+
 def summarize(events, buttons):
     people, hours, delays = {}, {}, []
     clicks = [dict(text=b["text"],type=b["type"],count=0,unique=0) for b in sum(buttons,[])]
@@ -239,7 +262,7 @@ def summarize(events, buttons):
                 delays.append((t-p["delivered"]).total_seconds())
                 stats["clicked"]+=1
         elif k=="action":
-            if v.startswith(("view","card:","menu_","back_main","tab:","shop_svc:","es:","/start","gen:","vpn:")):
+            if v.startswith(OPENED):
                 p["opened"]=True
             if v.startswith(("checkout:","pay:","shop_confirm:","buy:","shop_pay_","pay_fk:","gft:pay:")):
                 p["checkout"]=True

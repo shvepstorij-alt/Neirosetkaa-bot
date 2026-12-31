@@ -115,8 +115,24 @@ def _brief(d):
                 thumb=(media[0].get("preview") if media else ""), kind=(media[0]["type"] if media else "text"),
                 buttons=sum(len(r) for r in d["buttons"]), audience=d["audience"], repeat=d["repeat"],
                 ok=st.get("ok"), total=st.get("total"), clicks=st.get("clicks"), clicked=st.get("clicked"),
-                paid=st.get("paid"), revenue=st.get("revenue"), started_at=d["started_at"],
+                paid=st.get("paid"), revenue=st.get("revenue"), opened=st.get("opened"),
+                after_click=st.get("after_click"), after_revenue=st.get("after_revenue"), started_at=d["started_at"],
                 finished_at=d["finished_at"])
+
+
+async def _with_totals(pool, rows):
+    """Строки рассылок со свежими итогами. Сбой подсчёта не прячет сам список."""
+    items = [sb.unpack(r) for r in rows]
+    try:
+        fresh = await bt.totals(pool)
+    except Exception:
+        logging.exception("sbc totals")
+        return items
+    empty = dict(clicks=0, clicked=0, opened=0, paid=0, revenue=0, after_click=0, after_revenue=0)
+    for d in items:
+        if d.get("bc_id") and not d.get("summarized_at"):
+            d["stats"] = {**(d.get("stats") or {}), **fresh.get(d["id"], empty)}
+    return items
 
 
 @admin
@@ -124,7 +140,7 @@ async def api_list(body, pool):
     rows = await pool.fetch(f"""SELECT * FROM scheduled_broadcasts WHERE NOT hidden
         ORDER BY {_STATUS_ORDER}, CASE WHEN status IN ('sent','cancelled','failed') THEN NULL ELSE run_at END,
         coalesce(finished_at,updated_at) DESC LIMIT 300""")
-    return _ok(items=[_brief(sb.unpack(r)) for r in rows], now=datetime.now(sb.UTC))
+    return _ok(items=[_brief(d) for d in await _with_totals(pool, rows)], now=datetime.now(sb.UTC))
 
 
 @admin
@@ -231,7 +247,7 @@ async def api_report(body, pool):
 async def api_compare(body, pool):
     rows = await pool.fetch("""SELECT * FROM scheduled_broadcasts WHERE NOT hidden AND bc_id IS NOT NULL
         ORDER BY started_at DESC LIMIT 30""")
-    return _ok(items=[_brief(sb.unpack(r)) for r in rows])
+    return _ok(items=[_brief(d) for d in await _with_totals(pool, rows)])
 
 
 @admin

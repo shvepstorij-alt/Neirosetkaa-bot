@@ -153,6 +153,25 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             r = await sbc_api.api_list(Req({"initData": "x"}))
         self.assertEqual(r.status, 403)
 
+    async def test_list_shows_live_totals_without_opening_report(self):
+        base = dict(title="Т", status="sent", run_at=None, audience={}, content={}, buttons=[], options={}, repeat=None,
+                    started_at=None, finished_at=None, bc_id="x", summarized_at=None)
+        rows = [dict(base, id=1, stats={"ok": 10, "total": 12}), dict(base, id=2, stats={"ok": 5, "clicked": 9}),
+                dict(base, id=3, stats={"clicked": 7}, summarized_at=datetime.now(UTC)),
+                dict(base, id=4, stats={}, status="draft", bc_id=None)]
+        live = {1: dict(clicks=4, clicked=3, opened=2, paid=1, revenue=500.0, after_click=1, after_revenue=500.0)}
+        pool = Mock(fetch=AsyncMock(return_value=rows))
+        with patch.object(sbc_api, "_uid", return_value=config.ADMIN_ID), \
+             patch.object(sbc_api, "get_pool", AsyncMock(return_value=pool)):
+            with patch.object(bt, "totals", AsyncMock(return_value=live)):
+                for call in (sbc_api.api_list, sbc_api.api_compare):
+                    got = json.loads((await call(Req({}))).text)["items"]
+                    self.assertEqual([x["clicked"] for x in got], [3, 0, 7, None])
+                    self.assertEqual((got[0]["ok"], got[0]["clicks"], got[0]["after_revenue"]), (10, 4, 500.0))
+            with patch.object(bt, "totals", AsyncMock(side_effect=RuntimeError)):
+                got = json.loads((await sbc_api.api_list(Req({}))).text)["items"]
+                self.assertEqual([x["clicked"] for x in got], [None, 9, 7, None])
+
     async def test_save_requires_time_for_schedule(self):
         with patch.object(sbc_api, "_uid", return_value=config.ADMIN_ID), \
              patch.object(sbc_api, "get_pool", AsyncMock(return_value=Mock())):

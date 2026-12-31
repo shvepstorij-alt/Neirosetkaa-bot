@@ -3738,7 +3738,7 @@ function sbcRender(){
     if(x.status==='sent'||x.status==='sending')chip=(x.status==='sending'?'Идёт · ':'Отправлено ')+sbcN(x.ok)+' из '+sbcN(x.total);
     var thumb=x.thumb?'<img src="data:image/jpeg;base64,'+x.thumb+'">':'<span>'+(x.kind==='video'?'🎬':x.kind==='document'?'📄':x.kind==='animation'?'🎞':'✉️')+'</span>';
     var when=x.status==='sent'?sbcMsk(x.started_at):(x.run_at?sbcMsk(x.run_at):'без времени');
-    var extra=(x.status==='sent'&&x.clicks!=null)?'<div class="sbc-kpi">👆 '+sbcN(x.clicked||0)+' нажали · 💳 '+sbcN(x.paid||0)+' купили'+(x.revenue?' · '+sbcN(x.revenue)+' ₽':'')+'</div>':'';
+    var extra=((x.status==='sent'||x.status==='sending')&&x.clicks!=null)?'<div class="sbc-kpi">👆 '+sbcN(x.clicked||0)+' нажали ('+sbcN(x.clicks||0)+' раз) · 🚪 '+sbcN(x.opened||0)+' открыли раздел<br>💳 После нажатия: '+sbcN(x.after_click||0)+' зак.'+(x.after_revenue?' · '+sbcN(x.after_revenue)+' ₽':'')+'<br>🛍 Всего купили: '+sbcN(x.paid||0)+(x.revenue?' · '+sbcN(x.revenue)+' ₽':'')+'</div>':'';
     return '<div class="sbc-item" onclick="sbcOpen('+x.id+',\''+x.status+'\')"><div class="sbc-th">'+thumb+(x.media>1?'<i>'+x.media+'</i>':'')+'</div>'
       +'<div class="sbc-b"><b>'+esc(x.title)+'</b><div class="sbc-s">'+when+' · '+esc(sbcAudName(x.audience))+(x.repeat?' · 🔁':'')+'</div>'
       +'<span class="sbc-chip '+st[1]+'">'+chip+'</span>'+extra+'</div></div>';
@@ -4003,7 +4003,7 @@ function sbcCompareScreen(){setTimeout(function(){sbcTargets(function(){api('/ap
   if(!(d.items||[]).length){el.innerHTML='<div class="note">Пока нет отправленных рассылок.</div>';return;}
   el.innerHTML='<div class="sbc-cmp"><div class="hd"><span>Рассылка</span><span>Доставл.</span><span>Нажали</span><span>Купили</span><span>₽</span></div>'+d.items.map(function(x){
     return '<div onclick="leaf(function(){return sbcReportScreen('+x.id+')})"><span><b>'+esc(x.title)+'</b><em>'+sbcMsk(x.started_at)+'</em></span><span>'+sbcN(x.ok)+'</span><span>'+sbcPct(x.clicked||0,x.ok)+'</span><span>'+sbcN(x.paid||0)+'</span><span>'+sbcN(x.revenue||0)+'</span></div>';}).join('')+'</div>'
-    +'<div class="sbc-hint">Цифры обновляются, когда открываешь отчёт рассылки.</div>';});});},0);
+    +'<div class="sbc-hint">«Купили» — все, кто оплатил заказ в окне после получения, даже без нажатия на кнопку. Покупки обновляются раз в час.</div>';});});},0);
   return hdr('Сравнение рассылок')+'<div class="wrap" id="sbc_cmp"><div class="note">Загружаю…</div></div>';}
 
 SCREENS["Техобслуживание"]=function(){
