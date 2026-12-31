@@ -283,6 +283,7 @@ async def handle(cb):
 
 
 async def loop():
+    from aiogram.exceptions import TelegramRetryAfter
     from db import get_pool
     await initialize()
     while True:
@@ -292,6 +293,11 @@ async def loop():
             for row in rows:
                 try:
                     await update(row['order_id'])
+                except TelegramRetryAfter as exc:
+                    # Telegram просит подождать: карточки остались dirty, продолжим со следующего круга.
+                    logging.warning('Service card refresh paused %ss by Telegram flood control', exc.retry_after)
+                    await asyncio.sleep(min(int(exc.retry_after or 30), 600))
+                    break
                 except Exception:
                     logging.exception('Service card refresh failed: %s', row['order_id'])
         except Exception:
